@@ -2,6 +2,18 @@
 
 Each entry says what was chosen, why, and what would change it. Newest first.
 
+## 23. Voice uses programs already on the computer
+
+VS Code gives extension panels no microphone. Revim records with ffmpeg and transcribes with whisper.cpp, so sound never leaves the computer. **Revisit** when VS Code offers extensions a speech interface.
+
+## 22. Claude Code can answer questions, without tools
+
+People who have Claude Code already have a sign-in and a plan. Revim starts it with no tools, no project folder and no extensions, so an answer cannot change anything. Work that changes code runs in a visible terminal instead. Codex and Gemini CLI are left out until the same limits can be set for them.
+
+## 21. A running agent leaves a note, and the editor checks the process
+
+An agent starts its own Revim server, which the editor cannot see. The server writes its name and times to `.revim` and removes the note when it ends. The editor also checks that the process runs.
+
 ## 20. The master specification is one Markdown file, and the portal is built from it (2026-12-26)
 
 The HTML portal is generated from the documents in this repository, and a check fails when they differ. **Deviation from the specification:** `docs/design/` is one design book instead of 14 files, and `research/` has one file per question instead of 27 folders. Most would have been empty.

@@ -1,0 +1,43 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "osv-scanner",
+  "name": "OSV-Scanner",
+  "kind": "scanner",
+  "interface": "cli",
+  "does": [
+    "dependency-scan"
+  ],
+  "summary": "Checks dependencies against the OSV vulnerability database.",
+  "homepage": "https://github.com/google/osv-scanner",
+  "repository": "https://github.com/google/osv-scanner",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "osv-scanner"
+    ],
+    "files": [
+      "osv-scanner.toml"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "network"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "reports": "sarif",
+  "verify": [
+    "osv-scanner",
+    "--version"
+  ],
+  "limits": [
+    "Sends package names and versions to osv.dev unless used offline."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "2.8.1",
+    "released": "2026-12-22",
+    "source": "https://github.com/google/osv-scanner"
+  }
+}

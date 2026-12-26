@@ -1,0 +1,42 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "openhands",
+  "name": "OpenHands",
+  "kind": "agent",
+  "interface": "process",
+  "does": [
+    "write-code"
+  ],
+  "summary": "Agent platform that works in a container.",
+  "homepage": "https://github.com/OpenHands/OpenHands",
+  "repository": "https://github.com/OpenHands/OpenHands",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "openhands"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source",
+    "execute",
+    "network",
+    "send-source"
+  ],
+  "cost": {
+    "kind": "usage",
+    "note": "Free with a local model, otherwise billed by the model provider."
+  },
+  "needs": [
+    "container"
+  ],
+  "limits": [
+    "Needs a container runtime for its sandbox."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "1.60.0",
+    "released": "2026-12-24",
+    "source": "https://github.com/OpenHands/OpenHands"
+  }
+}

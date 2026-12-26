@@ -22,6 +22,6 @@ mountEditor(document.getElementById("revim")!, {
   onMessage(listener) { deliver = listener; },
   getState: () => state,
   setState(next) { state = next; },
-  capabilities: { edit: false, source: false, liveSync: false, explanations: false, analyze: false, ask: false },
+  capabilities: { edit: false, source: false, liveSync: false, explanations: false, analyze: false, ask: false, project: false },
   mascot: name => mascots[name] ?? ""
 });

@@ -7,14 +7,14 @@ const os = require("node:os");
 const path = require("node:path");
 const { build } = require("esbuild");
 
-let ai, agent, vscode, folder;
+let ai, agent, voice, vscode, folder;
 test.before(async () => {
   folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "revim-ai-")));
   fs.mkdirSync(path.join(folder, "src"));
   fs.writeFileSync(path.join(folder, "src", "pay.ts"), 'const apiKey = "sk-live-abcdefghijklmnopqrstuvwxyz123456";\nexport const pay = 1;\n');
   fs.writeFileSync(path.join(folder, ".env"), "TOKEN=hidden-value\n");
-  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
-  ({ ai, agent, vscode } = require(path.join(folder, "bundle.cjs")));
+  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as voice from "./src/voice"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
+  ({ ai, agent, voice, vscode } = require(path.join(folder, "bundle.cjs")));
   vscode = vscode.default ?? vscode;
 });
 test.after(() => fs.rmSync(folder, { recursive: true, force: true }));
@@ -152,4 +152,78 @@ test("setup commands quote paths and match each agent's syntax", { skip: process
   assert.equal(agent.setupFor("codex", server, node).terminal, `codex mcp add revim -- node ${quoted} mcp`);
   assert.equal(agent.setupFor("gemini", server, node).terminal, `gemini mcp add --scope project revim node ${quoted} mcp`);
   assert.deepEqual(JSON.parse(agent.setupFor("cursor", server, node).config), { mcpServers: { revim: { command: "node", args: [server, "mcp"] } } });
+});
+
+test("Claude Code answers with its own sign-in, without tools, project folder or project extensions", { skip: process.platform === "win32" && "the stand-in is a script" }, async t => {
+  const bin = path.join(folder, "bin"), log = path.join(folder, "claude-call.json");
+  fs.mkdirSync(bin, { recursive: true });
+  let answer = { result: good, is_error: false };
+  const install = () => fs.writeFileSync(path.join(bin, "claude"), `#!${process.execPath}\nlet text = ""; process.stdin.on("data", part => text += part).on("end", () => { require("fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), text, cwd: process.cwd() })); console.log(${JSON.stringify(JSON.stringify(answer))}); });\n`, { mode: 0o755 });
+  install();
+  const saved = process.env.PATH; process.env.PATH = `${bin}${path.delimiter}${saved}`; t.after(() => { process.env.PATH = saved; });
+  vscode.answers.push(detail => detail.items.find(item => item.provider === "claude-code"), detail => detail.items.find(item => item.label === "sonnet"));
+  assert.equal(await new ai.Assistant(vscode.context).choose(), true);
+  assert.equal(ai.modelLabel(), "sonnet, through Claude Code");
+  vscode.answers.push("Send Map Only");
+  assert.equal((await ask()).explanation.title, "Paying");
+  const { args, text, cwd } = JSON.parse(fs.readFileSync(log, "utf8"));
+  assert.equal(args[args.indexOf("--tools") + 1], "");
+  assert.equal(args[args.indexOf("--model") + 1], "sonnet");
+  for (const flag of ["-p", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"]) assert.ok(args.includes(flag), flag);
+  assert.match(text, /What does pay do/);
+  assert.ok(!args.join(" ").includes("What does pay do"), "the question is not visible in the process list");
+  assert.notEqual(cwd, folder);
+  assert.ok(!args.includes("--effort"), "effort is left to the model until someone chooses");
+  const assistant = new ai.Assistant(vscode.context);
+  await assistant.set("effort", "high"); await assistant.set("model", "opus"); await assistant.set("model", "not-offered"); await assistant.set("effort", "extreme");
+  assert.deepEqual([assistant.choice().model, assistant.choice().effort], ["opus", "high"]);
+  await ask();
+  const later = JSON.parse(fs.readFileSync(log, "utf8")).args;
+  assert.deepEqual([later[later.indexOf("--model") + 1], later[later.indexOf("--effort") + 1]], ["opus", "high"]);
+  answer = { result: "Please run /login", is_error: true }; install();
+  await assert.rejects(ask(), /Claude Code said: Please run \/login/);
+});
+test("only plain model names reach a terminal", () => {
+  for (const name of ["opus", "claude-opus-5-6", "opus[1m]", "openai/gpt-5", "qwen3:8b"]) assert.ok(agent.isModelName(name), name);
+  for (const name of ["", "-x", "a b", "a;b", "$(x)", "a`b", "a'b", "a\nb"]) assert.equal(agent.isModelName(name), false, name);
+  assert.equal(agent.agentName("claude-code"), "Claude Code");
+});
+
+test("an answer-only question changes nothing, and picked files go along even when only the map is shared", async t => {
+  const { requests, url } = await serve(t, (_request, response) => chat(response, good));
+  local(url); vscode.answers.push("Send Map Only");
+  const reply = await new ai.Assistant(vscode.context).ask(document(), vscode.Uri.file(folder), "What is this?", "pay", new AbortController().signal, { answerOnly: true, files: ["src/pay.ts", ".env"], notes: ["One file changed"] });
+  assert.equal(reply.preview, undefined); assert.deepEqual(reply.edits, []);
+  const sent = JSON.stringify(requests[0].body);
+  assert.match(sent, /export const pay/); assert.match(sent, /One file changed/); assert.match(sent, /Answer only/);
+  assert.doesNotMatch(sent, /hidden-value|sk-live-/);
+  assert.deepEqual(new ai.Assistant(vscode.context).choice().efforts, [], "effort is not offered where it is not known to work");
+});
+test("speech becomes text on this computer and the sound is deleted", { skip: !["darwin", "linux"].includes(process.platform) && "recording is offered on macOS and Linux" }, async t => {
+  assert.equal(voice.pausedAfterSpeech("silence_start: 0"), false);
+  assert.equal(voice.pausedAfterSpeech("silence_start: 0\nsilence_end: 1.2\nsilence_start: 3.4"), true);
+  const bin = path.join(folder, "voice-bin"), log = path.join(folder, "sound-path"), model = path.join(folder, "model.bin");
+  fs.mkdirSync(bin); fs.writeFileSync(model, "x");
+  const script = (name, body) => fs.writeFileSync(path.join(bin, name), `#!${process.execPath}\nconst fs = require("fs");\n${body}\n`, { mode: 0o755 });
+  script("ffmpeg", `const out = process.argv.at(-1); fs.writeFileSync(${JSON.stringify(log)}, out); process.stdin.on("data", () => { fs.writeFileSync(out, "sound"); process.exit(0); });`);
+  script("whisper-cli", 'console.log(" [BLANK_AUDIO] What does pay do?\\n");');
+  const saved = process.env.PATH; process.env.PATH = `${bin}${path.delimiter}${saved}`; t.after(() => { process.env.PATH = saved; });
+  assert.equal(voice.voiceReady(), false);
+  vscode.settings.whisperModel = model;
+  assert.equal(voice.voiceReady(), true);
+  const messages = [], recorder = new voice.Voice(message => messages.push(message)), done = recorder.start(false);
+  for (let tries = 0; !fs.existsSync(log) && tries < 100; tries += 1) await new Promise(resolve => setTimeout(resolve, 50));
+  await new Promise(resolve => setTimeout(resolve, 100));
+  recorder.stop(); await done;
+  assert.deepEqual(messages.map(item => item.state), ["recording", "writing", "idle"]);
+  assert.equal(messages.at(-1).text, "What does pay do?");
+  assert.equal(fs.existsSync(path.dirname(fs.readFileSync(log, "utf8"))), false);
+});
+test("handing work to the agent types a fixed request, never the person's words", async () => {
+  const context = { ...vscode.context, extensionUri: vscode.Uri.file(path.join(__dirname, "..")) };
+  await agent.startWork(context, vscode.Uri.file(folder), "opus", "high");
+  const { text } = vscode.asked.at(-1).detail;
+  assert.match(text, /^claude ["']Call the Revim tool revim_selection and do what the person asks there\.["'] --mcp-config .+claude-mcp\.json["']? --model opus --effort high$/);
+  await agent.startWork(context, vscode.Uri.file(folder), "$(touch x)", "high; x");
+  assert.doesNotMatch(vscode.asked.at(-1).detail.text, /touch|; x|--model|--effort/);
 });

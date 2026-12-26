@@ -195,7 +195,9 @@ test("module comments become documented claims with evidence; licence headers do
   assert.equal(a.summary, "Turns orders into invoices.");
   const claim = a.claims.find(item => item.plane === "documented");
   assert.ok(document.evidence.some(item => item.id === claim.evidenceRefs[0] && item.source.path === "src/a.ts"));
-  assert.deepEqual(a.sources[1], { path: "src/a.ts", line: 2, symbol: "invoice" });
+  const { fingerprint, ...source } = a.sources[1];
+  assert.deepEqual(source, { path: "src/a.ts", line: 2, symbol: "invoice" });
+  assert.match(fingerprint, /^[\w-]{12}$/);
   assert.equal(b.summary, "Exports b.");
   assert.ok(!b.claims?.some(item => item.plane === "documented"));
 });

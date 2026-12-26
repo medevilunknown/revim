@@ -1,0 +1,39 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "inspect-ai",
+  "name": "Inspect",
+  "kind": "library",
+  "interface": "sdk",
+  "does": [
+    "evaluate-agents"
+  ],
+  "summary": "Runs repeatable evaluations of models and agents.",
+  "homepage": "https://github.com/UKGovernmentBEIS/inspect_ai",
+  "repository": "https://github.com/UKGovernmentBEIS/inspect_ai",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "inspect"
+    ],
+    "packages": [
+      "inspect-ai"
+    ]
+  },
+  "permissions": [
+    "network",
+    "execute"
+  ],
+  "cost": {
+    "kind": "usage",
+    "note": "Free software. Evaluations call models, which may cost money."
+  },
+  "limits": [
+    "An evaluation says how a model did on those tasks, not on yours."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.3.298",
+    "released": "2026-12-16",
+    "source": "https://github.com/UKGovernmentBEIS/inspect_ai"
+  }
+}

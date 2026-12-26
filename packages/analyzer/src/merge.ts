@@ -77,7 +77,7 @@ export function mergeGeneratedDocument(
     .filter(node => !generatedIds.has(node.id))
     .filter(node => typeof node.id === "string");
   const retainedIds = new Set(retainedNodes.map(node => node.id));
-  const isGeneratedEvidence = (id: string) => /^(?:import-site|doc|route-site|table-site|query-site|request-site):/.test(id);
+  const isGeneratedEvidence = (id: string) => /^(?:import-site|doc|route-site|table-site|query-site|request-site|setup-file):/.test(id);
   const manualEvidence = (Array.isArray(previous.evidence) ? previous.evidence : [])
     .filter(item => typeof item?.id === "string" && !isGeneratedEvidence(item.id));
   const evidence = [...generated.evidence, ...manualEvidence];
@@ -135,7 +135,7 @@ export function mergeGeneratedDocument(
         typeof relationship?.id === "string" &&
         typeof relationship.source === "string" &&
         typeof relationship.target === "string" &&
-        !/^(?:import|source-ref|group-dependency|request|data-access|table-reference|table-definition):/.test(relationship.id) &&
+        !/^(?:import|source-ref|group-dependency|request|data-access|table-reference|table-definition|setup):/.test(relationship.id) &&
         validNodeIds.has(relationship.source) &&
         validNodeIds.has(relationship.target)
       )

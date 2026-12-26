@@ -1,0 +1,36 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "llama-cpp",
+  "name": "llama.cpp",
+  "kind": "model-runtime",
+  "interface": "process",
+  "does": [
+    "run-local-models"
+  ],
+  "summary": "Runs open models on ordinary hardware.",
+  "homepage": "https://github.com/ggml-org/llama.cpp",
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "llama-server",
+      "llama-cli"
+    ]
+  },
+  "permissions": [],
+  "cost": {
+    "kind": "free"
+  },
+  "needs": [
+    "memory"
+  ],
+  "limits": [
+    "You choose, download and check model files yourself."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "1.2.0",
+    "released": "2026-12-16",
+    "source": "https://github.com/ggml-org/llama.cpp"
+  }
+}

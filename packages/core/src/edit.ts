@@ -2,7 +2,7 @@
 import { GraphIndex } from "./graph.js";
 import { layeredLayout } from "./layout.js";
 import { repairReferences } from "./patch.js";
-import { isInCode, requirementBasis, type RevimPriority, type RevimRequirement } from "./vision.js";
+import { criterionTests, isInCode, requirementBasis, type RevimPriority, type RevimRequirement } from "./vision.js";
 import type { RevimCertainty, RevimClaim, RevimDocument, RevimKind, RevimNode, RevimPlane, RevimRelationship, RevimTone, SourceReference } from "./index.js";
 
 /** The complete set of changes. There is deliberately no operation that touches source code or runs anything. */
@@ -290,7 +290,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
         if (edit.result) {
           for (const key of ["result", "checkedBy", "checkedAt", "basis"] as const) delete criterion[key];
           if (edit.result !== "unchecked") Object.assign(criterion, { result: edit.result, checkedBy: author, checkedAt: now.toISOString() });
-          if (edit.result === "passed") criterion.basis = requirementBasis(new GraphIndex(next), requirement.nodeIds ?? []);
+          if (edit.result === "passed") criterion.basis = requirementBasis(new GraphIndex(next), requirement.nodeIds ?? [], criterionTests(next, criterion));
           done.push(`recorded ${edit.result}`);
         }
         log(requirement, `${criterion.text.slice(0, 120)}: ${done.join(", ")}`);

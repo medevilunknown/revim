@@ -1,0 +1,36 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "lm-studio",
+  "name": "LM Studio",
+  "kind": "model-runtime",
+  "interface": "http",
+  "does": [
+    "run-local-models"
+  ],
+  "summary": "Desktop app that runs open models and serves them locally.",
+  "homepage": "https://lmstudio.ai",
+  "repository": "https://github.com/lmstudio-ai/lms",
+  "licence": "LicenseRef-Proprietary",
+  "detect": {
+    "commands": [
+      "lms"
+    ]
+  },
+  "permissions": [
+    "network"
+  ],
+  "cost": {
+    "kind": "unknown",
+    "note": "Check the current terms on its site."
+  },
+  "needs": [
+    "memory"
+  ],
+  "limits": [
+    "Its command line tool is MIT; the app itself is not open source."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "source": "https://github.com/lmstudio-ai/lms"
+  }
+}

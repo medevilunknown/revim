@@ -1,0 +1,48 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "eslint",
+  "name": "ESLint",
+  "kind": "quality",
+  "interface": "cli",
+  "does": [
+    "lint"
+  ],
+  "summary": "Checks JavaScript and TypeScript, with many plug-ins.",
+  "homepage": "https://github.com/eslint/eslint",
+  "repository": "https://github.com/eslint/eslint",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "eslint"
+    ],
+    "packages": [
+      "eslint"
+    ],
+    "files": [
+      "eslint.config.js",
+      "eslint.config.mjs",
+      "eslint.config.ts",
+      ".eslintrc.json",
+      ".eslintrc.js",
+      ".eslintrc.cjs"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source",
+    "execute"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "reports": "sarif with a formatter",
+  "limits": [
+    "Its configuration is code from the project and runs when it starts."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "10.17.0",
+    "released": "2026-12-11",
+    "source": "https://github.com/eslint/eslint"
+  }
+}

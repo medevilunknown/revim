@@ -1,0 +1,33 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "motion",
+  "name": "Motion",
+  "kind": "design-system",
+  "interface": "sdk",
+  "does": [
+    "animation"
+  ],
+  "summary": "Animation for React and plain JavaScript.",
+  "homepage": "https://motion.dev",
+  "repository": "https://github.com/motiondivision/motion",
+  "licence": "MIT",
+  "detect": {
+    "packages": [
+      "motion",
+      "framer-motion"
+    ]
+  },
+  "permissions": [],
+  "cost": {
+    "kind": "free",
+    "note": "The library is free. Extra examples and tools are sold separately."
+  },
+  "limits": [
+    "Respect the reduced motion setting."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "15.0.3",
+    "source": "https://github.com/motiondivision/motion"
+  }
+}

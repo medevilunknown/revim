@@ -1,0 +1,41 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "ollama",
+  "name": "Ollama",
+  "kind": "model-runtime",
+  "interface": "http",
+  "does": [
+    "run-local-models"
+  ],
+  "summary": "Runs open models on this computer.",
+  "homepage": "https://github.com/ollama/ollama",
+  "repository": "https://github.com/ollama/ollama",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "ollama"
+    ]
+  },
+  "permissions": [
+    "network"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "needs": [
+    "memory"
+  ],
+  "verify": [
+    "ollama",
+    "--version"
+  ],
+  "limits": [
+    "Models need several gigabytes of memory and disk, and each has its own licence."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.40.26",
+    "released": "2026-12-24",
+    "source": "https://github.com/ollama/ollama"
+  }
+}

@@ -16,6 +16,7 @@
     "assets": "npm run build -w @revim/core -w @revim/editor && node scripts/build-assets.mjs --png",
     "benchmark": "npm run build && node scripts/benchmark.mjs",
     "test:host": "node apps/vscode-extension/test-host/launch.cjs",
+    "registry": "npm run build -w @revim/core && node scripts/registry.mjs",
     "docs": "npm run build && node scripts/build-master-artifact.mjs",
     "docs:check": "node --test scripts/streaming-cost.test.mjs && node scripts/build-master-artifact.mjs --check"
   },

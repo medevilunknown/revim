@@ -42,7 +42,7 @@ function connect(t, folder, { modern = false, name = "Test Agent" } = {}) {
     const text = result.content[0].text;
     return result.isError ? { failed: true, text } : JSON.parse(text);
   };
-  return { request, start, call };
+  return { request, start, call, child };
 }
 const read = folder => JSON.parse(fs.readFileSync(path.join(folder, "architecture.revim"), "utf8"));
 
@@ -52,7 +52,7 @@ for (const modern of [false, true]) test(`an agent using the ${modern ? "2026-07
   const hello = await start();
   assert.ok(hello.result, JSON.stringify(hello));
   const { result: { tools } } = await request("tools/list");
-  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_edit", "revim_explain", "revim_find", "revim_node", "revim_overview", "revim_refresh", "revim_resources", "revim_show", "revim_undo", "revim_vision"]);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_changes", "revim_context", "revim_edit", "revim_explain", "revim_find", "revim_node", "revim_overview", "revim_problems", "revim_refresh", "revim_resources", "revim_selection", "revim_show", "revim_task", "revim_tools", "revim_undo", "revim_vision"]);
   assert.match((await call("revim_overview")).text, /revim_refresh/);
   assert.equal((await call("revim_refresh")).files, 2);
   assert.equal((await call("revim_refresh")).changed, false, "refreshing twice changes nothing");
@@ -188,4 +188,52 @@ test("the resource inventory starts nothing and names no person, folder or secre
   assert.ok(found.computer.cores > 0 && found.computer.memoryGB > 0);
   assert.equal(fs.existsSync(marker), false);
   for (const secret of ["sk-not-to-be-shown", "secret contents", folder, os.userInfo().username, os.hostname()]) assert.equal(run.stdout.includes(secret), false, secret);
+});
+
+test("a task ties a request to what changed, and says when another one overlapped", async t => {
+  const folder = project(t), agent = connect(t, folder);
+  await agent.start();
+  await agent.call("revim_refresh");
+  const task = await agent.call("revim_task", { action: "start", title: "Charge twice", request: "Please charge people twice" });
+  fs.writeFileSync(path.join(folder, "src", "pay.ts"), "// Charges a customer once.\nexport const pay = 2;\n");
+  const done = await agent.call("revim_task", { action: "finish" });
+  assert.equal(done.task, task.id);
+  assert.match(done.summary, /src\/pay\.ts: Code changed inside pay/);
+  assert.equal(done.note, undefined);
+  const [kept] = JSON.parse(fs.readFileSync(path.join(folder, ".revim", "tasks.json"), "utf8"));
+  assert.deepEqual([kept.author, kept.request], ["Test Agent", "Please charge people twice"]);
+  assert.match((await agent.call("revim_task", { action: "finish" })).text, /No task was started/);
+  const one = await agent.call("revim_task", { action: "start", title: "One" });
+  await agent.call("revim_task", { action: "start", title: "Two" });
+  assert.match((await agent.call("revim_task", { action: "finish", id: one.id })).note, /Another task/);
+});
+test("an agent sees what the person pointed at, and asks when a name fits two parts", async t => {
+  const folder = project(t), agent = connect(t, folder);
+  await agent.start();
+  await agent.call("revim_refresh");
+  assert.deepEqual((await agent.call("revim_selection")).selected, []);
+  fs.mkdirSync(path.join(folder, ".revim"), { recursive: true });
+  fs.writeFileSync(path.join(folder, ".revim", "selection.json"), JSON.stringify({ references: ["revim:part/file:src/pay.ts"], objective: "Make it safer", at: "2026-01-01" }));
+  const shared = await agent.call("revim_selection");
+  assert.equal(shared.objective, "Make it safer");
+  assert.match(shared.context, /^Make it safer/);
+  assert.deepEqual(shared.files, ["src/main.ts", "src/pay.ts"]);
+  assert.match((await agent.call("revim_context", { references: ["nothing"] })).text, /not on the map/);
+  assert.match((await agent.call("revim_changes")).text, /not in a Git repository/);
+  assert.equal((await agent.call("revim_problems")).total, 0);
+});
+
+test("an open editor can see which agent is connected, only while it is", async t => {
+  const folder = project(t), note = child => path.join(folder, ".revim", `agent-${child.pid}.json`);
+  const early = connect(t, folder, { name: "claude-code" });
+  await early.start();
+  assert.equal(fs.existsSync(path.join(folder, ".revim")), false, "a folder without a map is left alone");
+  assert.equal(spawnSync(process.execPath, [server, folder]).status, 0);
+  await early.call("revim_overview");
+  const seen = JSON.parse(fs.readFileSync(note(early.child), "utf8"));
+  assert.equal(seen.name, "claude-code"); assert.ok(seen.lastUsedAt >= seen.connectedAt);
+  assert.deepEqual(Object.keys(seen).sort(), ["connectedAt", "lastUsedAt", "name"], "nothing about the work is noted");
+  const gone = new Promise(resolve => early.child.on("exit", resolve));
+  early.child.stdin.end(); await gone;
+  assert.equal(fs.existsSync(note(early.child)), false);
 });

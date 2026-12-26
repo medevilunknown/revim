@@ -3,10 +3,12 @@ import { QUESTIONS, requirementStatus, requirementsFor, type GraphEdit, type Gra
 import { el, icon, iconButton } from "./dom.js";
 import { CERTAINTY, PLANES, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { describeDiff, type History } from "./history.js";
+import { createComposer } from "./composer.js";
 import type { EditorHost } from "./host.js";
 import { listIcons } from "./icons.js";
 import { createVisionPanel, stateBadge } from "./vision.js";
 import type { ViewEdge } from "./view.js";
+import { createWorkPanels, type WorkActions } from "./work.js";
 
 export interface InspectorContext {
   host: EditorHost;
@@ -34,6 +36,7 @@ export interface InspectorContext {
   selectedNode(): RevimNode | undefined;
   openVision(requirementId?: string): void;
   refresh(): void;
+  work: Omit<WorkActions, "host" | "document" | "index" | "reveal" | "refresh">;
 }
 
 const TONES: RevimTone[] = ["violet", "blue", "green", "teal", "cyan", "amber", "orange", "pink", "neutral"];
@@ -73,32 +76,8 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
   const badge = (certainty: keyof typeof CERTAINTY) => el("span", { class: `badge ${certainty}`, title: CERTAINTY[certainty].detail }, CERTAINTY[certainty].label);
   const paragraph = (text: string, className = "") => el("p", { class: className }, text);
 
-  // One form is reused between panels, so a half-typed question survives live updates.
-  let subject: string | undefined;
-  let busy = false;
-  const question = el("textarea", { rows: 2, maxlength: 4000, "aria-label": "Ask your AI" });
-  const send = el("button", { type: "submit" }, "Ask");
-  const answer = el("p", { class: "quiet", role: "status" });
-  const askForm = el("form", { class: "ask-form" }, question, el("div", {}, answer, send));
-  askForm.addEventListener("submit", event => {
-    event.preventDefault();
-    if (busy) ctx.host.post({ type: "stopAsking" });
-    else if (question.value.trim()) ctx.host.post({ type: "ask", question: question.value.trim(), ...(subject ? { nodeId: subject } : {}) });
-    else question.focus();
-  });
-  question.addEventListener("keydown", event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!busy) askForm.requestSubmit(); } });
-  function setAssistant(state: "busy" | "idle" | "error", message: string): void {
-    busy = state === "busy";
-    send.textContent = busy ? "Stop" : "Ask";
-    answer.textContent = message;
-    answer.classList.toggle("error", state === "error");
-  }
-  const askBox = (nodeId: string | undefined, title: string) => {
-    if (!ctx.host.capabilities.ask || ctx.readOnly()) return null;
-    subject = nodeId;
-    question.placeholder = `Ask about ${title}, or describe a change to the map`;
-    return askForm;
-  };
+  const composer = createComposer(ctx.host);
+  const askBox = (nodeId: string | undefined, title: string) => ctx.host.capabilities.ask && !ctx.readOnly() ? composer.show(nodeId, title) : null;
   /** Replaces the panel without taking the cursor away from someone who is typing a question. */
   const show = (...content: Array<Node | string>) => {
     const typing = document.activeElement;
@@ -107,6 +86,8 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
   };
 
   const vision = createVisionPanel({ heading, section, nodeRow, capped, show }, { ctx, host: ctx.host, index: ctx.index, document: ctx.document });
+
+  const work = createWorkPanels({ heading, section, nodeRow, capped, show }, { ...ctx.work, host: ctx.host, document: ctx.document, index: ctx.index, reveal: ctx.reveal, refresh: ctx.refresh });
 
   function requirementsOf(id: string): Node {
     const index = ctx.index();
@@ -146,6 +127,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
       heading(nodeIcon(node), nodeTone(node), nodeTitle(node), kindLabel(node.kind), ...sectionTools()),
       el("div", { class: "ask" }, el("h3", {}, "Ask Revim"), el("div", { class: "chips" }, ...(Object.keys(QUESTIONS) as Question[]).map(question =>
         el("button", { type: "button", class: "chip", onclick: () => ctx.explain(id, question) }, QUESTIONS[question]))), askBox(id, nodeTitle(node))),
+      work.harnessOf(node) ?? "",
       section("overview", "Overview", status.label,
         paragraph(nodeSummary(node) ?? "No description recorded."), paragraph(status.detail, "quiet"),
         children.length ? el("div", { class: "rows" }, el("h4", {}, `Inside: ${plural(children.length, "part")}`), ...capped(children, 6, child => nodeRow(child, child.id))) : null),
@@ -153,6 +135,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
         ...(documented.length ? documented.map(claim => el("div", { class: "claim" }, paragraph(claim.text), badge(claim.certainty)))
           : [paragraph("No comment, manifest or requirement states a purpose. Revim does not guess one.", "quiet")])),
       requirementsOf(id),
+      work.problemsOf(id) ?? "",
       section("how", "How it works", symbols.length ? plural(symbols.length, "export") : undefined,
         symbols.length ? el("div", { class: "rows" }, ...capped(symbols, 6, source => sourceRow(source, source.symbol)))
           : paragraph(children.length ? "Open it to see its parts and how they connect." : "No exported symbols were detected.", "quiet")),
@@ -184,7 +167,8 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
           el("span", {}, diff!.nodes.added.includes(id) ? "Added" : diff!.nodes.removed.includes(id) ? "Removed" : "Changed", el("small", {}, new Date(snapshot.time).toLocaleString())))))
           : paragraph("No recorded change to this node.", "quiet")),
       !ctx.readOnly() && section("appearance", "Appearance", node.presentation ? "Customised" : undefined, appearance(node)) || "",
-      el("div", { class: "inspector-foot" }, el("button", { type: "button", class: "text-button", onclick: () => ctx.copyPrompt(id) }, icon("copy"), "Copy context for your AI agent"))
+      el("div", { class: "inspector-foot stacked" }, el("button", { type: "button", class: "text-button", onclick: () => ctx.work.workOn([id]) }, icon("send"), "Work on this with your agent"),
+        el("button", { type: "button", class: "text-button", onclick: () => ctx.copyPrompt(id) }, icon("copy"), "Copy context for an explanation"))
     );
     if (preview && sources[0]) ctx.host.post({ type: "previewSource", nodeId: id, source: { path: sources[0].path, line: sources[0].line ?? 1 } });
   }
@@ -242,10 +226,9 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
     const form = el("form", { class: "inline-form" }, name, el("button", { type: "submit" }, "Save view"));
     form.addEventListener("submit", event => { event.preventDefault(); if (name.value.trim()) ctx.saveView(name.value.trim()); });
     show(
-      heading(scope ? nodeIcon(scope) : "project", scope ? nodeTone(scope) : "violet", scope ? nodeTitle(scope) : document.project.name, scope ? kindLabel(scope.kind) : "Architecture overview", ...sectionTools()),
-      ask ? el("div", { class: "ask" }, el("h3", {}, "Ask your AI"), ask, el("div", { class: "ask-links" },
-        el("button", { type: "button", class: "text-button", onclick: () => ctx.host.post({ type: "chooseAi" }) }, "Choose an AI"),
-        el("button", { type: "button", class: "text-button", onclick: () => ctx.host.post({ type: "connectAgent" }) }, "Connect your coding agent"))) : "",
+      heading(scope ? nodeIcon(scope) : "project", scope ? nodeTone(scope) : "violet", scope ? nodeTitle(scope) : document.project.name, scope ? kindLabel(scope.kind) : document.project.map === "engineering" ? "Engineering Map" : "Architecture overview", ...sectionTools()),
+      ask ? el("div", { class: "ask" }, el("h3", {}, "Ask your AI"), ask) : "",
+      (scope && work.harnessOf(scope)) ?? "",
       section("scope", "At a glance", plural(nodes.length, "part"), paragraph((scope ? nodeSummary(scope) : document.project.description) ?? "Select a part to see what it does, or open it to look inside."),
         scopeId ? el("button", { type: "button", class: "text-button", onclick: () => ctx.reveal(scopeId) }, "Inspect this part from outside") : null),
       scopeId || (ctx.readOnly() && !document.vision && !document.requirements?.length) ? "" : section("vision", "Vision", document.requirements?.length ? plural(document.requirements.length, "requirement") : undefined,
@@ -267,6 +250,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
     show(
       heading("history", "neutral", "Visual history", plural(snapshots.length, "snapshot"), iconButton("add", "Save a checkpoint", ctx.checkpoint)),
       paragraph("How the architecture changed while Revim was watching. Viewing the past does not restore source code; use Git for that.", "quiet padded"),
+      ...work.requests(),
       el("ol", { class: "timeline" }, ...snapshots.map((snapshot, position) => ({ snapshot, position })).reverse().map(({ snapshot, position }) => {
         const diff = ctx.history.change(position);
         return el("li", { "aria-current": active === position ? "true" : undefined },
@@ -277,5 +261,5 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
       snapshots.length ? "" : paragraph("Nothing recorded yet. Save a checkpoint, or edit source files and Revim will record what changes.", "quiet padded")
     );
   }
-  return { showNode, showEdge, showOverview, showHistory, showVision: vision.showVision, openRequirement: vision.open, setAssistant };
+  return { showNode, showEdge, showOverview, showHistory, showVision: vision.showVision, openRequirement: vision.open, composer, work };
 }

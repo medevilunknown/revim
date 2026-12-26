@@ -1,0 +1,47 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "biome",
+  "name": "Biome",
+  "kind": "quality",
+  "interface": "cli",
+  "does": [
+    "lint",
+    "format"
+  ],
+  "summary": "Formats and checks JavaScript, TypeScript and CSS.",
+  "homepage": "https://github.com/biomejs/biome",
+  "repository": "https://github.com/biomejs/biome",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "biome"
+    ],
+    "packages": [
+      "@biomejs/biome"
+    ],
+    "files": [
+      "biome.json",
+      "biome.jsonc"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "verify": [
+    "biome",
+    "--version"
+  ],
+  "limits": [
+    "Fewer plug-ins than ESLint."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "2.6.12",
+    "released": "2026-12-22",
+    "source": "https://github.com/biomejs/biome"
+  }
+}

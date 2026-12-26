@@ -15,8 +15,8 @@ Status on 2026-12-26: **implemented.** A person can install Revim, open a reposi
 |---|---|---|---|
 | 1 | Watch five people use it on their own project | Every later choice depends on it | Notes on where each got stuck are in the repository |
 | 2 | Accuracy test on 20 public projects | Trust in the map | Found, missed and wrong are published per relationship |
-| 3 | Notice changes inside functions | A confirmed result can be out of date today | A changed function body asks for a new check |
-| 4 | Compare two Git revisions on the map | Reviewers of AI changes need it | A branch can be compared without checking it out |
+| 3 | Run a harness and the question box with real agents and models | Only stand-ins have been used | Runs with two agents are recorded with their versions |
+| 4 | See changes in Docker, workflow and infrastructure files | They change how a product runs, and the change view ignores them | A changed workflow appears under What changed |
 | 5 | Marketplace package | Installing should not need a build | A stranger installs it in under two minutes |
 
 ## Phases
@@ -27,7 +27,7 @@ The phases of the [master specification](REVIM-MASTER-SPECIFICATION.md#part-43-d
 |---|---|---|
 | 0. Understand and establish | Done | Independent review of the threat model |
 | 1. Reliable visualization | Done | Frame rate measurement, matrix view |
-| 2. Vision to reality | Done, first version | Content fingerprint, contradictions |
+| 2. Vision to reality | Done, first version | Contradictions |
 | 3. Independent core and integrations | Done for the terminal, MCP and HTML | A published package for other tools |
 | 4. Resources and cost | Started: inventory, budget as text | Cost records with source and date |
 | 5. Agent workflow and sandbox | Designed | One container backend with a test for each limit |

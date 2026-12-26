@@ -3,9 +3,11 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { LANGUAGE_NAMES, MAX_SOURCE_FILES } from "@revim/analyzer";
 import { parseRevim } from "@revim/format";
-import { REQUIREMENT_STATES, visionReport } from "@revim/core";
+import { HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, visionReport, type Intent, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
+import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
+import { describeRun, harnessDigest } from "./runner.js";
 import { MapStore } from "./store.js";
 
 declare const REVIM_VERSION: string;
@@ -37,14 +39,111 @@ const HELP = `Revim: see what your AI builds.
   revim export <file.revim> [out]          Write a self-contained, read-only HTML view
   revim edit <edits.json|-> [folder]       Apply a list of map edits. - reads standard input
   revim gaps [folder]                      List requirements and what nobody has confirmed
+  revim changes [--since <commit>] [--until <commit>] [--json] [folder]
+                                           Say what changed in the code since a commit (default: the last one)
+  revim context <part> [--do <text>] [--intent <name>] [folder]
+                                           Print focused context for an agent. Names no secrets, holds no source code
+  revim import <report> [folder]           Add a SARIF, JUnit XML or stack trace report to the map
+  revim tools [--all] [--json] [--map] [--computer] [folder]
+                                           Show the agents, tools and checks around the project, and what to keep or add.
+                                           --map draws them in engineering.revim; --computer includes tools only this computer has
+  revim harness [add <name>] [folder]      List chains of agents and checks, or add one: ${HARNESS_PRESETS.map(item => item.id).join(", ")}
+  revim run <harness> [--do <text>] [--here] [--show] [--approve <code>] [folder]
+                                           Show the exact commands of a harness and run them after you agree
   revim resources [--json]                 List this computer's hardware and developer tools
   revim mcp [folder]                       Serve the map to a coding agent over MCP (stdin and stdout)
 
 --force regenerates an existing document and preserves layout, names, groups and notes.
-Reads ${LANGUAGE_NAMES}. Nothing is executed and nothing uses the network.
+Reads ${LANGUAGE_NAMES}. Nothing uses the network, and only "revim run" executes anything.
 An export includes file paths, symbol names and descriptions, but no source code.`;
 
-function main(args: string[]): void {
+/** Splits `--name value` and `--flag` from the rest. An unknown option is an error, so that a typo is not ignored. */
+function readOptions<V extends string, F extends string>(args: string[], values: V[], flags: F[]): { options: Partial<Record<V, string> & Record<F, true>>; positional: string[] } {
+  const options: Record<string, string | true> = {}, positional: string[] = [];
+  for (let at = 0; at < args.length; at += 1) {
+    if (!args[at].startsWith("--")) { positional.push(args[at]); continue; }
+    const name = args[at].slice(2);
+    if ((flags as string[]).includes(name)) options[name] = true;
+    else if ((values as string[]).includes(name) && args[at + 1] !== undefined) options[name] = args[at += 1];
+    else throw new Error(`Unknown or incomplete option --${name}.`);
+  }
+  return { options: options as Partial<Record<V, string> & Record<F, true>>, positional };
+}
+
+/** What the editor asks for, in a process of its own so that a large project never blocks VS Code. One JSON answer on standard output. */
+function bridge(root: string, action: string): void {
+  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}") as { map?: string; since?: string; references?: unknown; objective?: unknown; preset?: string; file?: string };
+  const store = new MapStore(root);
+  const answer = ((): unknown => {
+    switch (action) {
+      case "records": return { tasks: store.tasks(), findings: store.findings(), runs: store.runs() };
+      case "baseline": {
+        const { document, revision } = store.at(input.since ?? "HEAD", store.read(input.map).document);
+        return { label: `${revision.commit.slice(0, 7)} ${revision.subject}`, nodes: document.nodes, relationships: document.relationships };
+      }
+      case "tools": { const { statuses, advice } = store.tools(); return { statuses, advice, presets: HARNESS_PRESETS.map(({ id, title, summary }) => ({ id, title, summary })) }; }
+      case "tools-map": return { file: store.refreshTools().file };
+      case "harness": return store.addHarness(String(input.preset));
+      case "changes": { const { from, changeset, after } = store.changes(); const names = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.title])); return { text: `Since ${from.commit.slice(0, 7)} ${from.subject}:\n${describeChangeset(changeset, { nameOf: id => names.get(id) ?? id, limit: 40 })}` }; }
+      case "select": store.share(input.references, input.objective); return {};
+      case "import": return store.importReport(fs.readFileSync(String(input.file), "utf8")).map(run => ({ tool: run.tool, findings: run.findings.length, placed: run.findings.filter(item => item.path).length, passed: run.passed }));
+      default: throw new Error(`Unknown request ${action}`);
+    }
+  })();
+  process.stdout.write(JSON.stringify(answer));
+}
+
+async function ask(question: string): Promise<boolean | undefined> {
+  if (!process.stdin.isTTY) return undefined;
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  try { return /^y(?:es)?$/i.test((await terminal.question(`${question} [y/N] `)).trim()); } finally { terminal.close(); }
+}
+
+function tools(rest: string[]): void {
+  const { options, positional } = readOptions(rest, [], ["all", "json", "map", "computer"]);
+  const store = new MapStore(positional[0] ?? process.cwd());
+  if (options.map) {
+    const { file, changed, parts, problems } = store.refreshTools({ computer: options.computer });
+    console.log(`${changed ? "Wrote" : "Already up to date:"} ${file} (${parts} parts)`);
+    problems.forEach(problem => console.log(`Left out ${problem}`));
+    return;
+  }
+  const { statuses, advice, problems } = store.tools();
+  if (options.json) { console.log(JSON.stringify({ tools: statuses, advice, problems }, null, 2)); return; }
+  for (const state of Object.keys(TOOL_STATES) as ToolState[]) {
+    const items = statuses.filter(item => item.state === state);
+    if (!items.length || !options.all && state !== "in-project" && state !== "installed") continue;
+    console.log(`\n${TOOL_STATES[state].label}`);
+    for (const { tool, reason } of items) console.log(`  ${tool.name} (${TOOL_KINDS[tool.kind]}): ${tool.does.map(job => TOOL_JOBS[job]).join(", ")}${state === "available" ? "" : `. ${reason}`}`);
+  }
+  console.log(advice.length ? "\nAdvice, from the map and the names above" : store.exists() ? "\nNothing to add, replace or remove stands out." : "\nRun revim in this folder first to get advice that fits the code.");
+  for (const item of advice) console.log(`  ${item.text}. ${item.why}`);
+  problems.forEach(problem => console.log(`Left out ${problem}`));
+  if (!options.all) console.log("\n--all also lists tools that were not found. Tools were found by name; none was started.");
+}
+
+async function run(rest: string[]): Promise<void> {
+  const { options, positional } = readOptions(rest, ["do", "approve"], ["here", "show"]);
+  if (!positional[0]) throw new Error("Name a harness. List them with: revim harness");
+  const store = new MapStore(positional[1] ?? process.cwd()), harness = store.harness(positional[0]);
+  const objective = options.do ?? "", where = options.here ? "here" as const : "copy" as const;
+  const digest = harnessDigest(harness, objective, where);
+  console.log(describeRun(harness, objective, where));
+  if (options.show) { console.log(`\nNothing ran. To run exactly this without a question, for example from a schedule: --approve ${digest}`); return; }
+  if (options.approve !== undefined) { if (options.approve !== digest) throw new Error(`The approval ${options.approve} is not for these commands`); }
+  else {
+    const answer = await ask("\nRun these commands?");
+    if (answer !== true) { console.log(answer === undefined ? `Nothing ran, because nobody can answer here. After reading the commands above, add --approve ${digest}` : "Nothing ran."); process.exitCode = 1; return; }
+  }
+  const record = await store.run({ harness, objective, where, approvedDigest: digest, confirm: ask, echo: text => { process.stdout.write(text); } });
+  console.log(`\n${{ passed: "Every step passed", failed: "A step failed", blocked: "Stopped before the end" }[record.state]}.`);
+  for (const step of record.steps) console.log(`  ${{ passed: "passed", failed: "failed", blocked: "stopped", "not-run": "not run" }[step.state]}: ${step.title}${step.attempt > 1 ? ` (try ${step.attempt})` : ""}${step.reason ? `. ${step.reason}` : ""}`);
+  if (record.summary) console.log(`\n${record.summary}`);
+  if (record.patch) console.log(`\nYour files are unchanged. The change is in ${record.patch}. Look at it, then apply it with: git apply ${record.patch}`);
+  if (record.state !== "passed") process.exitCode = 1;
+}
+
+async function main(args: string[]): Promise<void> {
   if (args.includes("--help") || args.includes("-h")) { console.log(HELP); return; }
   const [command, ...rest] = args;
   if (command === "mcp") {
@@ -52,9 +151,56 @@ function main(args: string[]): void {
     serve(new MapStore(rest[0] ?? process.cwd()), REVIM_VERSION);
     return;
   }
+  if (command === "bridge") { bridge(rest[0], rest[1]); return; }
+  if (command === "tools") { tools(rest); return; }
+  if (command === "run") { await run(rest); return; }
+  if (command === "harness") {
+    const adding = rest[0] === "add", folder = rest[adding ? 2 : 0] ?? process.cwd();
+    const store = new MapStore(folder);
+    if (adding) {
+      if (!rest[1]) throw new Error(`Choose from ${HARNESS_PRESETS.map(item => item.id).join(", ")}.`);
+      const { flowId, missing } = store.addHarness(rest[1]);
+      missing.forEach(item => console.log(`Not included: ${item}`));
+      console.log(`Added to engineering.revim. Nothing ran. See its commands with: revim run ${flowId.replace(/^flow:/, "")} --show`);
+      return;
+    }
+    const found = store.harnesses();
+    for (const { flow, steps, problems } of found) { console.log(`${flow.id.replace(/^flow:/, "")}: ${steps.map(node => node.title).join(", then ")}`); problems.forEach(item => console.log(`  ${item.level === "error" ? "Problem" : "Note"}: ${item.text}`)); }
+    if (!found.length) console.log("There is no harness yet. You can add:");
+    for (const preset of HARNESS_PRESETS.filter(item => !found.some(({ flow }) => flow.id === `flow:${item.id}`))) console.log(`  revim harness add ${preset.id}: ${preset.summary}`);
+    return;
+  }
   if (command === "resources") {
     const found = inventory(process.cwd());
     console.log(rest.includes("--json") ? JSON.stringify(found, null, 2) : describeInventory(found));
+    return;
+  }
+  if (command === "changes") {
+    const { options, positional } = readOptions(rest, ["since", "until"], ["json"]);
+    if (positional.length > 1) throw new Error("Provide at most one project folder.");
+    const { from, to, changeset, after } = new MapStore(positional[0] ?? process.cwd()).changes({ since: options.since, until: options.until });
+    if (options.json) { console.log(JSON.stringify({ from, to, changeset }, null, 2)); return; }
+    const titles = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.presentation?.title ?? node.title]));
+    console.log(`Since ${from.commit.slice(0, 9)} (${from.subject})${to ? ` up to ${to.commit.slice(0, 9)} (${to.subject})` : ""}\n\n${describeChangeset(changeset, { nameOf: id => titles.get(id) ?? id })}`);
+    return;
+  }
+  if (command === "context") {
+    const { options, positional } = readOptions(rest, ["do", "intent"], []);
+    if (!positional[0]) throw new Error("Name a part: a reference copied from Revim, a file path or a name.");
+    if (options.intent && !Object.hasOwn(INTENTS, options.intent)) throw new Error(`Choose an intent from ${Object.keys(INTENTS).join(", ")}.`);
+    const { text, characters, redactions } = new MapStore(positional[1] ?? process.cwd()).context([positional[0]], options.do ?? INTENTS[(options.intent ?? "explain") as Intent].objective);
+    console.log(text);
+    console.error(`${characters.toLocaleString()} characters${redactions ? `. ${redactions} values that looked like credentials were removed` : ""}.`);
+    return;
+  }
+  if (command === "import") {
+    if (!rest[0]) throw new Error("Name a report in SARIF, JUnit XML or stack trace form.");
+    if (fs.statSync(rest[0]).size > 50 * 1024 * 1024) throw new Error("The report is larger than 50 MB.");
+    for (const run of new MapStore(rest[1] ?? process.cwd()).importReport(fs.readFileSync(rest[0], "utf8"))) {
+      const placed = run.findings.filter(item => item.path).length;
+      console.log(`${run.tool}: ${run.findings.length} results, ${placed} placed on the map${run.passed === undefined ? "" : `, ${run.passed} tests passed`}${run.omitted ? `, ${run.omitted} left out` : ""}.`);
+    }
+    console.log("Kept in .revim on this computer. Git ignores that folder.");
     return;
   }
   if (command === "gaps") {
@@ -98,9 +244,7 @@ function main(args: string[]): void {
   if (result.problems.length > 10) console.log(`${result.problems.length - 10} more files have syntax errors.`);
 }
 
-try {
-  main(process.argv.slice(2));
-} catch (error) {
+main(process.argv.slice(2)).catch((error: unknown) => {
   console.error(`Revim failed: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
-}
+});

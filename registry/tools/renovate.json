@@ -1,0 +1,43 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "renovate",
+  "name": "Renovate",
+  "kind": "service",
+  "interface": "process",
+  "does": [
+    "upgrade-dependencies"
+  ],
+  "summary": "Opens pull requests that update dependencies.",
+  "homepage": "https://github.com/renovatebot/renovate",
+  "repository": "https://github.com/renovatebot/renovate",
+  "licence": "AGPL-3.0",
+  "detect": {
+    "commands": [
+      "renovate"
+    ],
+    "files": [
+      "renovate.json",
+      ".github/renovate.json",
+      ".renovaterc"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source",
+    "network",
+    "credentials"
+  ],
+  "cost": {
+    "kind": "free",
+    "note": "The software is free. Hosted plans are separate."
+  },
+  "limits": [
+    "Needs a token that can open pull requests."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "45.54.4",
+    "released": "2026-12-26",
+    "source": "https://github.com/renovatebot/renovate"
+  }
+}

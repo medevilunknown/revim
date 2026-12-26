@@ -1,0 +1,40 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "oxlint",
+  "name": "Oxlint",
+  "kind": "quality",
+  "interface": "cli",
+  "does": [
+    "lint"
+  ],
+  "summary": "Very fast checks for JavaScript and TypeScript.",
+  "homepage": "https://github.com/oxc-project/oxc",
+  "repository": "https://github.com/oxc-project/oxc",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "oxlint"
+    ],
+    "packages": [
+      "oxlint"
+    ],
+    "files": [
+      ".oxlintrc.json"
+    ]
+  },
+  "permissions": [
+    "read-source"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "Does not cover every ESLint plug-in."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "1.99.0",
+    "released": "2026-12-21",
+    "source": "https://github.com/oxc-project/oxc"
+  }
+}

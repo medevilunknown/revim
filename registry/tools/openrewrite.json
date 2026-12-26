@@ -1,0 +1,37 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "openrewrite",
+  "name": "OpenRewrite",
+  "kind": "quality",
+  "interface": "process",
+  "does": [
+    "edit-code",
+    "upgrade-dependencies"
+  ],
+  "summary": "Applies large, repeatable refactorings, mostly for Java.",
+  "homepage": "https://github.com/openrewrite/rewrite",
+  "repository": "https://github.com/openrewrite/rewrite",
+  "licence": "Apache-2.0",
+  "detect": {
+    "files": [
+      "rewrite.yml"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source",
+    "execute"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "Some recipes have a different licence from the engine. Check each one."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "8.144.0",
+    "released": "2026-12-26",
+    "source": "https://github.com/openrewrite/rewrite"
+  }
+}

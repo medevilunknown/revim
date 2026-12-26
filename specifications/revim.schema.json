@@ -30,6 +30,10 @@
         },
         "description": {
           "type": "string"
+        },
+        "map": {
+          "type": "string",
+          "description": "What the document describes. \"engineering\" is the map of agents, tools and checks around the code. Absent means the software itself."
         }
       }
     },
@@ -228,6 +232,43 @@
               ]
             }
           }
+        },
+        "step": {
+          "type": "object",
+          "description": "What a harness step runs. Nothing runs without a person's approval of the exact commands.",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "agent",
+                "check",
+                "approval"
+              ]
+            },
+            "run": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Program and arguments, started without a shell. {objective} stands for the request."
+            },
+            "timeoutMinutes": {
+              "type": "number"
+            },
+            "retries": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "env": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of further environment variables the program may see. Never values."
+            }
+          }
         }
       }
     },
@@ -415,6 +456,17 @@
         },
         "symbol": {
           "type": "string"
+        },
+        "fingerprint": {
+          "type": "string",
+          "description": "Digest of the code this points at, used to notice that it changed. It cannot be turned back into code."
+        },
+        "internals": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "On a whole file: digests of functions and methods other files cannot use directly, by name."
         }
       }
     },

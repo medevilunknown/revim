@@ -1,0 +1,39 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "context7",
+  "name": "Context7",
+  "kind": "mcp-server",
+  "interface": "mcp",
+  "does": [
+    "library-docs"
+  ],
+  "summary": "Gives an agent current documentation for the libraries it uses.",
+  "homepage": "https://context7.com",
+  "repository": "https://github.com/upstash/context7",
+  "licence": "MIT",
+  "detect": {
+    "mcp": [
+      "context7"
+    ],
+    "commands": [
+      "ctx7"
+    ]
+  },
+  "permissions": [
+    "network"
+  ],
+  "cost": {
+    "kind": "unknown",
+    "note": "Works without a key at lower limits. Check current plans on its site."
+  },
+  "limits": [
+    "A hosted service: it sees which libraries you ask about.",
+    "What it returns was written by others and is untrusted text."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "4.9.20",
+    "released": "2026-12-25",
+    "source": "https://github.com/upstash/context7"
+  }
+}

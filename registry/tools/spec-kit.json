@@ -1,0 +1,37 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "spec-kit",
+  "name": "Spec Kit",
+  "kind": "instructions",
+  "interface": "instructions",
+  "does": [
+    "plan-from-spec"
+  ],
+  "summary": "Templates and commands that make an agent write a specification before code.",
+  "homepage": "https://github.com/github/spec-kit",
+  "repository": "https://github.com/github/spec-kit",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "specify"
+    ],
+    "files": [
+      ".specify"
+    ]
+  },
+  "permissions": [
+    "write-source"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "Overlaps with requirements kept in Revim. Decide which one holds the truth."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "1.5.1",
+    "released": "2026-12-15",
+    "source": "https://github.com/github/spec-kit"
+  }
+}

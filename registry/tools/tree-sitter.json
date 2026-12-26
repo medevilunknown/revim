@@ -1,0 +1,38 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "tree-sitter",
+  "name": "Tree-sitter",
+  "kind": "library",
+  "interface": "sdk",
+  "does": [
+    "parse-code"
+  ],
+  "summary": "Parsers for many languages that keep working while code is incomplete.",
+  "homepage": "https://github.com/tree-sitter/tree-sitter",
+  "repository": "https://github.com/tree-sitter/tree-sitter",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "tree-sitter"
+    ],
+    "packages": [
+      "tree-sitter",
+      "web-tree-sitter"
+    ]
+  },
+  "permissions": [
+    "read-source"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "Knows syntax, not which file an import leads to."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.27.3",
+    "released": "2026-12-14",
+    "source": "https://github.com/tree-sitter/tree-sitter"
+  }
+}

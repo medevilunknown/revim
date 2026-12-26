@@ -2,7 +2,7 @@ import * as path from "node:path";
 import { builtinModules } from "node:module";
 import ts from "typescript";
 import { tablesInQuery } from "./sql.js";
-import { purposeSentence, type DataAccessReference, type RequestReference, type ImportReference, type LanguageAdapter, type RouteReference, type SourceFacts, type SourceInput, type SymbolReference } from "./facts.js";
+import { digest, purposeSentence, type DataAccessReference, type RequestReference, type ImportReference, type LanguageAdapter, type RouteReference, type SourceFacts, type SourceInput, type SymbolReference } from "./facts.js";
 
 interface PathAliasConfig {
   directory: string;
@@ -35,10 +35,32 @@ function moduleDocumentation(content: string): SourceFacts["documentation"] {
   };
 }
 
-function exportedSymbols(source: ts.SourceFile): SymbolReference[] {
+/**
+ * Digest of code between two offsets. The parser says where strings, templates, patterns and markup text are, so
+ * comments and spacing can be removed from everything else without mistaking one for the other.
+ */
+function fingerprinter(source: ts.SourceFile, content: string): (from: number, to: number) => string {
+  const literals: Array<{ start: number; end: number; text: string }> = [];
+  const collect = (node: ts.Node): void => {
+    if (ts.isStringLiteral(node)) literals.push({ start: node.getStart(source), end: node.end, text: JSON.stringify(node.text) });
+    else if (ts.isLiteralExpression(node) && !ts.isNumericLiteral(node) || node.kind >= ts.SyntaxKind.TemplateHead && node.kind <= ts.SyntaxKind.TemplateTail) literals.push({ start: node.getStart(source), end: node.end, text: content.slice(node.getStart(source), node.end) });
+    else if (ts.isJsxText(node)) literals.push({ start: node.pos, end: node.end, text: JSON.stringify(node.text.replace(/\s+/g, " ")) });
+    ts.forEachChild(node, collect);
+  };
+  collect(source);
+  literals.sort((a, b) => a.start - b.start);
+  const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, " ").replace(/\s+/g, " ").replace(/ ?([^\w$ ]) ?/g, "$1").replace(/,(?=[)\]}])/g, "").trim();
+  return (from, to) => {
+    let result = "", at = from;
+    for (const literal of literals) if (literal.start >= from && literal.end <= to) { result += code(content.slice(at, literal.start)) + literal.text; at = literal.end; }
+    return digest(result + code(content.slice(at, to)));
+  };
+}
+
+function exportedSymbols(source: ts.SourceFile, print: (from: number, to: number) => string): SymbolReference[] {
   const symbols: SymbolReference[] = [];
   const add = (node: ts.Node, name: string | undefined) => {
-    if (name) symbols.push({ name, line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1 });
+    if (name) symbols.push({ name, line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, fingerprint: print(node.getStart(source), node.end) });
   };
   for (const statement of source.statements) {
     const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
@@ -52,6 +74,26 @@ function exportedSymbols(source: ts.SourceFile): SymbolReference[] {
     }
   }
   return symbols;
+}
+
+const MAX_INTERNALS = 80;
+/** Top-level functions that are not exported, and the methods of every class, so that a change can be named. */
+function internalFunctions(source: ts.SourceFile, print: (from: number, to: number) => string): Record<string, string> {
+  const found: Array<[string, string]> = [];
+  const add = (name: string, node: ts.Node) => found.push([name, print(node.getStart(source), node.end)]);
+  for (const statement of source.statements) {
+    const exported = ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword);
+    if (ts.isClassDeclaration(statement)) {
+      for (const member of statement.members) {
+        const name = ts.isConstructorDeclaration(member) ? "constructor" : member.name && (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name)) ? member.name.text : undefined;
+        if (name && (ts.isFunctionLike(member) || ts.isPropertyDeclaration(member) && member.initializer && ts.isFunctionLike(member.initializer))) add(`${statement.name?.text ?? "default"}.${name}`, member);
+      }
+    } else if (exported) continue;
+    else if (ts.isFunctionDeclaration(statement) && statement.name) add(statement.name.text, statement);
+    else if (ts.isVariableStatement(statement)) for (const item of statement.declarationList.declarations) if (ts.isIdentifier(item.name) && item.initializer && ts.isFunctionLike(item.initializer)) add(item.name.text, item);
+  }
+  // A prototype name such as "constructor" on a plain object would shadow the real one.
+  return Object.fromEntries(found.filter(([name]) => name !== "__proto__").slice(0, MAX_INTERNALS));
 }
 
 /** Express, Fastify, Koa and Hono style registrations: router.get("/path", handler). HTTP clients pass no handler. */
@@ -151,7 +193,8 @@ function inspectSource(fileName: string, content: string): SourceFacts {
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return { imports, reexports: [...new Set(reexports)], symbols: exportedSymbols(source), documentation: moduleDocumentation(content), routes, ...(requests.length ? { requests } : {}), ...(dataAccess.length ? { dataAccess } : {}), ...(problem ? { problem } : {}) };
+  const print = fingerprinter(source, content);
+  return { fingerprint: print(0, content.length), imports, reexports: [...new Set(reexports)], symbols: exportedSymbols(source, print), internals: internalFunctions(source, print), documentation: moduleDocumentation(content), routes, ...(requests.length ? { requests } : {}), ...(dataAccess.length ? { dataAccess } : {}), ...(problem ? { problem } : {}) };
 }
 
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];

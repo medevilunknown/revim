@@ -1,0 +1,44 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "serena",
+  "name": "Serena",
+  "kind": "mcp-server",
+  "interface": "mcp",
+  "does": [
+    "find-code",
+    "edit-code"
+  ],
+  "summary": "Finds and edits code by symbol through language servers.",
+  "homepage": "https://github.com/oraios/serena",
+  "repository": "https://github.com/oraios/serena",
+  "licence": "GPL-3.0-or-later",
+  "detect": {
+    "mcp": [
+      "serena"
+    ],
+    "commands": [
+      "serena"
+    ],
+    "files": [
+      ".serena"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source",
+    "execute"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "Its language server library is MIT, the application is GPL. That matters if you ship it, not if you only use it.",
+    "Starts language servers, which may read project configuration."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "2.1.0",
+    "released": "2026-10-19",
+    "source": "https://github.com/oraios/serena"
+  }
+}

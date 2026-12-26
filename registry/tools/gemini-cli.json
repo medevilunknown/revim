@@ -1,0 +1,48 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "gemini-cli",
+  "name": "Gemini CLI",
+  "kind": "agent",
+  "interface": "cli",
+  "does": [
+    "write-code",
+    "review"
+  ],
+  "summary": "Coding agent for the terminal.",
+  "homepage": "https://github.com/google-gemini/gemini-cli",
+  "repository": "https://github.com/google-gemini/gemini-cli",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "gemini"
+    ],
+    "files": [
+      "GEMINI.md",
+      ".gemini"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source",
+    "execute",
+    "network",
+    "send-source"
+  ],
+  "cost": {
+    "kind": "usage",
+    "note": "Uses a subscription or key you already have with the provider. Revim does not know what remains of it."
+  },
+  "verify": [
+    "gemini",
+    "--version"
+  ],
+  "limits": [
+    "Sends the source it reads to the model provider."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.74.1",
+    "released": "2026-12-17",
+    "source": "https://github.com/google-gemini/gemini-cli"
+  }
+}

@@ -1,5 +1,5 @@
 // The complete contract between the editor and whatever embeds it.
-import type { RevimDocument, RevimExplanation, RevimNode, RevimRelationship, SourceReference } from "@revim/core";
+import type { Changeset, FindingRun, RevimDocument, RevimExplanation, RevimNode, RevimRelationship, SourceReference, ToolAdvice, ToolStatus } from "@revim/core";
 
 export interface PreviewLine { number: number; text: string }
 
@@ -11,9 +11,24 @@ export interface Snapshot {
   reason: string;
   /** Source revision reported by the host, if any. */
   revision?: string;
+  /** Only code inside existing parts changed, so the next such change shortly after joins it. */
+  working?: boolean;
   nodes: RevimNode[];
   relationships: RevimRelationship[];
 }
+
+/** Work that an agent said it started and finished, and what changed in between. */
+export interface TaskRecord { id: string; title: string; request?: string; author: string; startedAt: string; finishedAt?: string; changeset?: Changeset; overlaps?: string[] }
+export interface RunSummary { id: string; flowId: string; objective: string; startedAt: string; state: "passed" | "failed" | "blocked"; steps: Array<{ nodeId: string; title: string; state: "passed" | "failed" | "blocked" | "not-run"; attempt: number; seconds: number; reason?: string; output?: string }>; patch?: string; summary?: string }
+
+/** A coding agent whose Revim server is running in this project now. */
+export interface AgentPresence { name: string; connectedAt: string; lastUsedAt?: string }
+
+/** What the connected AI offers. An empty model or effort leaves the choice to the service. */
+export interface AiChoice { name: string; model: string; models: Array<{ id: string; label: string }>; effort: string; efforts: string[] }
+/** `ask` only answers, `map` may suggest map edits, `agent` hands the request to a coding agent. */
+export type AskMode = "ask" | "map" | "agent";
+export interface Attachment { kind: "files" | "changes" | "problems"; label: string }
 
 export type HostMessage =
   | { type: "document"; document: RevimDocument | null; error: string | null; revision?: string;
@@ -24,6 +39,17 @@ export type HostMessage =
   | { type: "sourcePreview"; nodeId: string; path?: string; line?: number; lines?: PreviewLine[]; error?: string }
   | { type: "explanation"; explanation: RevimExplanation }
   | { type: "reveal"; nodeId: string }
+  /** The map as it was at a commit, drawn with today's names and groups. */
+  | { type: "baseline"; label: string; nodes: RevimNode[]; relationships: RevimRelationship[]; error?: undefined } | { type: "baseline"; error: string }
+  /** Local records of this project. */
+  | { type: "records"; tasks: TaskRecord[]; findings: FindingRun[]; runs: RunSummary[] }
+  | { type: "tools"; statuses: ToolStatus[]; advice: ToolAdvice[]; presets: Array<{ id: string; title: string; summary: string }>; error?: undefined } | { type: "tools"; error: string }
+  /** `waiting` is an agent that was set up but has not started; `model` answers questions asked in Revim. */
+  | { type: "connections"; agents: AgentPresence[]; waiting?: string; ai?: AiChoice;
+      /** Recording works here, or can be set up. Absent when the host has no voice. */
+      voice?: "ready" | "setup"; canStartAgent?: boolean }
+  | { type: "voice"; state: "recording" | "writing" | "idle" | "error"; text?: string; message?: string }
+  | { type: "attached"; items: Attachment[] }
   | { type: "assistant"; state: "busy" | "idle" | "error"; message: string };
 
 export type EditorMessage =
@@ -38,10 +64,25 @@ export type EditorMessage =
   | { type: "analyze" }
   | { type: "openAsText" }
   /** Free-form question or change request; `nodeId` is the part it is about. */
-  | { type: "ask"; question: string; nodeId?: string }
+  | { type: "ask"; question: string; nodeId?: string; mode?: AskMode; attached?: Attachment[] }
+  | { type: "attachFiles" }
+  | { type: "setModel"; model: string }
+  | { type: "setEffort"; effort: string }
+  | { type: "record"; on: boolean; handsFree?: boolean }
   | { type: "stopAsking" }
   | { type: "chooseAi" }
-  | { type: "connectAgent" };
+  | { type: "connectAgent" }
+  /** Opens the agent in a terminal with a model the person picks. */
+  | { type: "startAgent" }
+  /** Asks for a baseline. Without a revision the host uses the last commit; `choose` lets the person pick one. */
+  | { type: "compareWithRevision"; choose?: boolean }
+  | { type: "shareSelection"; references: string[]; objective: string }
+  | { type: "loadTools" }
+  | { type: "openToolsMap" }
+  | { type: "addHarness"; preset: string }
+  | { type: "prepareRun"; flowId: string }
+  | { type: "importReport" }
+  | { type: "openLink"; toolId: string };
 
 export interface EditorHost {
   post(message: EditorMessage): void;
@@ -49,7 +90,9 @@ export interface EditorHost {
   getState(): unknown;
   setState(state: unknown): void;
   /** Optional abilities; the editor hides controls for the ones a host lacks. */
-  readonly capabilities: { edit: boolean; source: boolean; liveSync: boolean; explanations: boolean; analyze: boolean; ask: boolean };
+  readonly capabilities: { edit: boolean; source: boolean; liveSync: boolean; explanations: boolean; analyze: boolean; ask: boolean;
+    /** The host can read Git, local records and the tools around the project. */
+    project: boolean };
   /** URL of a mascot illustration. */
   mascot(state: "welcome" | "indexing" | "working" | "idle" | "explaining" | "repair" | "success"): string;
 }

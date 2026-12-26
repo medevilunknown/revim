@@ -1,0 +1,46 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "semgrep",
+  "name": "Semgrep",
+  "kind": "scanner",
+  "interface": "cli",
+  "does": [
+    "static-scan"
+  ],
+  "summary": "Finds patterns that often mean a security problem.",
+  "homepage": "https://github.com/semgrep/semgrep",
+  "repository": "https://github.com/semgrep/semgrep",
+  "licence": "LGPL-2.1",
+  "detect": {
+    "commands": [
+      "semgrep"
+    ],
+    "files": [
+      ".semgrep.yml",
+      ".semgrep"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "network"
+  ],
+  "cost": {
+    "kind": "free",
+    "note": "The engine is free. Some rules and features need an account."
+  },
+  "reports": "sarif",
+  "verify": [
+    "semgrep",
+    "--version"
+  ],
+  "limits": [
+    "Suspects, does not prove. Downloads rules unless given local ones.",
+    "Usage reports can be switched off with --metrics=off."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "1.190.0",
+    "released": "2026-12-17",
+    "source": "https://github.com/semgrep/semgrep"
+  }
+}

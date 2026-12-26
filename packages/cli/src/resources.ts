@@ -20,7 +20,7 @@ export interface Inventory {
   notes: string[];
 }
 
-function onPath(): (name: string) => boolean {
+export function onPath(): (name: string) => boolean {
   const folders = (process.env.PATH ?? "").split(path.delimiter).filter(folder => path.isAbsolute(folder));
   const endings = process.platform === "win32" ? [".exe", ".cmd", ".bat", ".ps1"] : [""];
   return name => folders.some(folder => endings.some(ending => {

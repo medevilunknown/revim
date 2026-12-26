@@ -1,6 +1,6 @@
 // One command from a fresh copy to a working Revim: npm run setup [project folder]
 import { spawnSync } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,7 +44,11 @@ run(process.execPath, [npm, "run", "build"]);
 step("Packaging");
 const extension = join(root, "apps", "vscode-extension");
 const packaged = join(extension, "out", "revim-vscode.vsix");
-run(process.execPath, [join(root, "node_modules", "@vscode", "vsce", "vsce"), "package", "--no-dependencies", "--no-yarn", "--out", packaged], extension);
+// Each setup gets a version of its own. With the same number, VS Code replaces the files under a Revim that is
+// still running, and open maps go blank until the window is reloaded. With a new one, both copies stay whole.
+const [release, feature] = JSON.parse(readFileSync(join(extension, "package.json"), "utf8")).version.split(".");
+const version = `${release}.${feature}.${Math.floor(Date.now() / 1000)}`;
+run(process.execPath, [join(root, "node_modules", "@vscode", "vsce", "vsce"), "package", version, "--no-git-tag-version", "--no-update-package-json", "--no-dependencies", "--no-yarn", "--out", packaged], extension);
 step("Installing into VS Code");
 run(editor, ["--install-extension", packaged, "--force"]);
 
@@ -53,4 +57,4 @@ if (existsSync(map)) step(`Keeping the map that is already in ${project}`);
 else { step(`Drawing a map of ${project}`); run(process.execPath, [join(extension, "out", "revim.cjs"), "scan", project]); }
 step("Opening it in VS Code");
 run(editor, [project, map]);
-console.log(`\nRevim is installed. If VS Code was already open, run "Developer: Reload Window" once.`);
+console.log("\nRevim is ready. If an older Revim was already running, it keeps working and the new one starts the next time you open VS Code.");

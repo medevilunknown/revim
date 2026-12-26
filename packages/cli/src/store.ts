@@ -2,10 +2,15 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { IGNORED_DIRECTORIES, MAX_CONFIG_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, isCompatibleDocument, isConfigFile, languageOf, mergeGeneratedDocument, type AnalysisCache, type AnalysisProblem, type SourceInput } from "@revim/analyzer";
-import { applyEdits, applyPatch, createPatch, isEmptyPatch, type DocumentPatch, type RevimDocument } from "@revim/core";
+import { ENGINEERING, adviseTools, applyEdits, applyPatch, compareMaps, compileContext, composeHarness, createPatch, currentFindings, describeChangeset, engineeringMap, harnessFlows, HARNESS_PRESETS, isEmptyPatch, readHarness, readReport, resolveReference, toolStatuses, type Changeset, type CompiledContext, type ContextOptions, type DocumentPatch, type FindingRun, type Harness, type Reference, type RevimDocument, type ToolAdvice, type ToolSightings, type ToolStatus } from "@revim/core";
 import { parseRevim, serializeRevim } from "@revim/format";
+import { detectTools, loadTools } from "./detect.js";
+import { runHarness, type RunOptions, type RunRecord } from "./runner.js";
+import { headCommit, resolveRevision, sourcesAt, type Revision } from "./git.js";
 
 export const DEFAULT_MAP = "architecture.revim";
+/** The map of agents, tools and checks around the code. */
+export const TOOLS_MAP = "engineering.revim";
 const MAX_MAP_BYTES = 100 * 1024 * 1024;
 
 export interface Collected { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; skipped: string[] }
@@ -30,6 +35,22 @@ export function collectSources(root: string): Collected {
 
 const revisionOf = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 interface Loaded { file: string; text: string; revision: string; document: RevimDocument }
+
+/** What someone selected in the editor, written there for a connected agent to pick up. */
+export interface SharedSelection { references: string[]; objective?: string; at: string }
+export interface Task {
+  id: string;
+  title: string;
+  /** What the person asked for, when the agent passed it on. */
+  request?: string;
+  author: string;
+  startedAt: string;
+  finishedAt?: string;
+  revision?: string;
+  changeset?: Changeset;
+  /** Other tasks that were open at the same time, whose changes cannot be told apart from this one's. */
+  overlaps?: string[];
+}
 
 /** The only way agents reach the disk: `.revim` files inside one folder, validated on the way in and out. */
 export class MapStore {
@@ -97,6 +118,178 @@ export class MapStore {
     return { undone: last.changes, revision };
   }
 
+  /** The map as the source files are now, without saving it. */
+  private scan(previous: RevimDocument | undefined) {
+    const collected = collectSources(this.root);
+    if (!collected.sources.length) throw new Error("No supported source files were found.");
+    const problems: AnalysisProblem[] = [];
+    const generated = analyzeSources(path.basename(this.root), collected.sources, collected.configFiles, { cache: this.cache, problems });
+    return { document: mergeGeneratedDocument(generated, previous as Parameters<typeof mergeGeneratedDocument>[1]), collected, problems, imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length };
+  }
+
+  /** The map as it would have been drawn at a commit, with today's names and groups so that the two line up. */
+  at(name: string, current?: RevimDocument): { document: RevimDocument; revision: Revision; truncated: boolean } {
+    const revision = resolveRevision(this.root, name);
+    const { sources, configFiles, truncated } = sourcesAt(this.root, revision.commit);
+    const generated = analyzeSources(path.basename(this.root), sources, configFiles);
+    // Parts that people added by hand are not in any commit, so they appear unchanged on both sides.
+    const document = mergeGeneratedDocument(generated, current as Parameters<typeof mergeGeneratedDocument>[1]);
+    return { document, revision, truncated };
+  }
+
+  /** What changed in the source between two commits, or between a commit and the files as they are now. */
+  changes(options: { since?: string; until?: string; map?: string } = {}): { from: Revision; to?: Revision; changeset: Changeset; before: RevimDocument; after: RevimDocument } {
+    const known = this.exists(options.map) ? this.read(options.map).document : undefined;
+    const after = options.until ? this.at(options.until, known) : { document: this.scan(known).document, revision: undefined, truncated: false };
+    const before = this.at(options.since ?? "HEAD", after.document);
+    const changeset = compareMaps(before.document, after.document);
+    if (before.truncated || after.truncated) changeset.limits.push(`Only the first ${MAX_SOURCE_FILES} files of a version were read.`);
+    return { from: before.revision, ...(after.revision ? { to: after.revision } : {}), changeset, before: before.document, after: after.document };
+  }
+
+  // ---- Local records. They stay in .revim, which ignores itself in Git. ----------------------
+  private folder(): string {
+    const folder = path.join(this.root, ".revim");
+    fs.mkdirSync(folder, { recursive: true });
+    if (fs.realpathSync(folder) !== folder) throw new Error(".revim must be a normal folder inside the project");
+    // "wx" never writes through a link that a project may contain.
+    try { fs.writeFileSync(path.join(folder, ".gitignore"), "*\n", { flag: "wx" }); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+    return folder;
+  }
+  private keep(name: string, value: unknown): void {
+    const folder = this.folder(), temporary = path.join(folder, `${name}.${process.pid}.tmp`);
+    fs.writeFileSync(temporary, JSON.stringify(value, null, 1), { flag: "wx", mode: 0o600 });
+    fs.renameSync(temporary, path.join(folder, `${name}.json`));
+  }
+  private recall<T>(name: string): T | undefined {
+    const file = path.join(this.root, ".revim", `${name}.json`);
+    try {
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || stat.size > 50 * 1024 * 1024 || fs.realpathSync(path.dirname(file)) !== path.dirname(file)) return undefined;
+      return JSON.parse(fs.readFileSync(file, "utf8")) as T;
+    } catch { return undefined; }
+  }
+
+  /** What the person last pointed at in the editor, if they chose to share it. */
+  selection(): SharedSelection | undefined {
+    const value = this.recall<SharedSelection>("selection");
+    return value && Array.isArray(value.references) && value.references.every(item => typeof item === "string") ? value : undefined;
+  }
+  share(references: unknown, objective: unknown): void {
+    if (!Array.isArray(references) || !references.length && !(typeof objective === "string" && objective.trim()) || references.length > 50 || references.some(item => typeof item !== "string" || item.length > 600)) throw new Error("Select 1 to 50 parts");
+    this.keep("selection", { references, ...(typeof objective === "string" && objective.trim() ? { objective: objective.trim().slice(0, 4000) } : {}), at: new Date().toISOString() } satisfies SharedSelection);
+  }
+  /** Tells an open Revim editor which agent uses this map. Written only where a map exists, and removed when this process ends. */
+  announce(name: string, connectedAt: string, used: boolean): void {
+    if (!this.exists()) return;
+    const file = path.join(this.folder(), `agent-${process.pid}.json`);
+    this.keep(`agent-${process.pid}`, { name: name.slice(0, 80), connectedAt, ...(used ? { lastUsedAt: new Date().toISOString() } : {}) });
+    if (!this.announced) for (const name of fs.readdirSync(path.dirname(file))) {
+      const id = Number(/^agent-(\d{1,10})\.json$/.exec(name)?.[1] ?? 0);
+      // Notes of servers that were stopped by force.
+      if (id && id !== process.pid) try { process.kill(id, 0); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") fs.rmSync(path.join(path.dirname(file), name), { force: true }); }
+    }
+    if (!this.announced) process.once("exit", () => { try { fs.rmSync(file, { force: true }); } catch { /* The editor also checks that the process still runs. */ } });
+    this.announced = true;
+  }
+  private announced = false;
+  findings(): FindingRun[] { const runs = this.recall<FindingRun[]>("findings"); return Array.isArray(runs) ? runs : []; }
+  /** Adds the results in a report. Earlier runs of the same tool are kept, but only the latest one counts. */
+  importReport(text: string, map?: string): FindingRun[] {
+    const added = readReport(text, this.read(map).document, { root: this.root, revision: headCommit(this.root) });
+    this.keep("findings", [...this.findings(), ...added].slice(-20));
+    return added;
+  }
+
+  context(wanted: string[], objective: string, options: ContextOptions & { map?: string } = {}): CompiledContext {
+    const { document } = this.read(options.map);
+    const references: Reference[] = wanted.map(text => {
+      const { reference, candidates } = resolveReference(document, text);
+      if (reference) return reference;
+      throw new Error(candidates.length ? `"${text}" could be ${candidates.join(", ")}. Name one of them` : `"${text}" is not on the map. Look for it with revim_find, or update the map first if it is new`);
+    });
+    return compileContext(document, references, objective, { issues: currentFindings(document, this.findings()).map(item => ({ nodeId: item.nodeId, path: item.path, line: item.line, text: `${item.run.tool}: ${item.name}. ${item.text}${item.stale ? " (the file changed since)" : ""}` })), ...options });
+  }
+
+  // ---- Tasks. An agent says when it starts and finishes, which ties a request to what changed meanwhile. ----
+  tasks(): Task[] { const tasks = this.recall<Task[]>("tasks"); return Array.isArray(tasks) ? tasks : []; }
+  startTask(title: string, author: string, request?: string): Task {
+    const { document } = this.scan(this.exists() ? this.read().document : undefined);
+    const now = new Date().toISOString();
+    const task: Task = { id: `task-${Date.now().toString(36)}`, title: title.slice(0, 200), ...(request ? { request: request.slice(0, 2000) } : {}), author: author.slice(0, 80), startedAt: now, ...(headCommit(this.root) ? { revision: headCommit(this.root) } : {}) };
+    this.keep(`before-${task.id}`, { nodes: document.nodes, relationships: document.relationships });
+    this.keep("tasks", [...this.tasks(), task].slice(-50));
+    return task;
+  }
+  finishTask(id: string | undefined, map?: string): Task {
+    const tasks = this.tasks();
+    const task = id ? tasks.find(item => item.id === id) : tasks.filter(item => !item.finishedAt).at(-1);
+    if (!task || task.finishedAt) throw new Error(id ? `There is no open task ${id}` : "No task was started");
+    const before = this.recall<Pick<RevimDocument, "nodes" | "relationships">>(`before-${task.id}`);
+    if (!before) throw new Error("The record of how the project was before this task is gone");
+    this.refresh({ map });
+    task.changeset = compareMaps(before, this.read(map).document);
+    task.finishedAt = new Date().toISOString();
+    task.overlaps = tasks.filter(item => item !== task && item.startedAt < task.finishedAt! && (item.finishedAt ?? "~") > task.startedAt).map(item => item.id);
+    this.keep("tasks", tasks);
+    fs.rmSync(path.join(this.root, ".revim", `before-${task.id}.json`), { force: true });
+    return task;
+  }
+
+  // ---- What surrounds the code: agents, tools, checks and the chains made of them. ----------
+  tools(document?: RevimDocument): { statuses: ToolStatus[]; advice: ToolAdvice[]; seen: ToolSightings; problems: string[] } {
+    const { tools, problems } = loadTools(this.root), seen = detectTools(this.root, tools), statuses = toolStatuses(tools, seen);
+    const map = document ?? (this.exists() ? this.read().document : undefined);
+    return { statuses, seen, problems, advice: map ? adviseTools(map, statuses, seen) : [] };
+  }
+  /** Draws the Engineering Map again. Harnesses, names, notes and planned parts are kept. Tools found only on this computer are left out unless asked for, because the file is shared. */
+  refreshTools(options: { computer?: boolean; map?: string } = {}) {
+    const name = options.map ?? TOOLS_MAP, previous = this.exists(name) ? this.read(name) : undefined;
+    if (previous && previous.document.project.map !== ENGINEERING) throw new Error(`${name} is not a map of tools and was left unchanged`);
+    const { statuses, seen, problems } = this.tools();
+    const generated = engineeringMap(path.basename(this.root), statuses, seen, options);
+    const document = mergeGeneratedDocument(generated as Parameters<typeof mergeGeneratedDocument>[0], previous?.document as Parameters<typeof mergeGeneratedDocument>[1]) as RevimDocument;
+    const changed = !previous || !isEmptyPatch(createPatch(previous.document, document));
+    const file = this.locate(name);
+    if (changed) this.write(file, previous?.revision ?? null, document);
+    return { file, changed, parts: document.nodes.length, problems, document };
+  }
+  /** Adds a harness made of what is really here. Nothing runs. */
+  addHarness(presetId: string): { flowId: string; missing: string[] } {
+    const preset = HARNESS_PRESETS.find(item => item.id === presetId);
+    if (!preset) throw new Error(`Choose from ${HARNESS_PRESETS.map(item => item.id).join(", ")}`);
+    this.refreshTools();
+    const { document, file, revision } = this.read(TOOLS_MAP), { statuses, seen } = this.tools();
+    const { nodes, relationships, missing } = composeHarness(preset, statuses, seen.scripts);
+    if (document.nodes.some(node => node.id === nodes[0].id)) throw new Error(`The harness ${preset.title} is already on the map. Remove it there first`);
+    if (nodes.length < 2) throw new Error(`Nothing here can take part in this harness:\n- ${missing.join("\n- ")}`);
+    const flows = harnessFlows(document).length;
+    nodes[0].position = { x: 60 + flows * 320, y: Math.min(60, ...document.nodes.filter(node => !node.parentId && node.kind !== "harness:flow").map(node => node.position.y)) - 290 };
+    this.write(file, revision, { ...document, nodes: [...document.nodes, ...nodes], relationships: [...document.relationships, ...relationships] });
+    return { flowId: nodes[0].id, missing };
+  }
+  harnesses(): Harness[] {
+    if (!this.exists(TOOLS_MAP)) return [];
+    const { document } = this.read(TOOLS_MAP), { statuses } = this.tools();
+    return harnessFlows(document).map(flow => readHarness(document, flow.id, statuses));
+  }
+  harness(name: string): Harness {
+    const all = this.harnesses(), found = all.find(item => [item.flow.id, item.flow.id.replace(/^flow:/, ""), item.flow.title].includes(name));
+    if (!found) throw new Error(all.length ? `There is no harness ${name}. There is ${all.map(item => item.flow.id.replace(/^flow:/, "")).join(", ")}` : "There is no harness yet. Add one with: revim harness add careful");
+    return found;
+  }
+  runs(): RunRecord[] { const runs = this.recall<RunRecord[]>("runs"); return Array.isArray(runs) ? runs : []; }
+  async run(options: Omit<RunOptions, "root" | "summarize">): Promise<RunRecord> {
+    this.folder();
+    const record = await runHarness({ ...options, root: this.root, summarize: folder => {
+      const { changeset, after } = new MapStore(folder).changes({ since: "HEAD" });
+      const titles = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.title]));
+      return describeChangeset(changeset, { nameOf: id => titles.get(id) ?? id, limit: 12 });
+    } });
+    this.keep("runs", [...this.runs(), record].slice(-30));
+    return record;
+  }
+
   /** Reads the source again. Names, groups, notes, positions and planned parts are kept. */
   refresh(options: { force?: boolean; map?: string } = {}) {
     const file = this.locate(options.map);
@@ -109,26 +302,16 @@ export class MapStore {
       try { parsed = JSON.parse(text); } catch (error) { throw new Error(`Existing ${path.basename(file)} is invalid JSON and was left unchanged: ${(error as Error).message}`); }
       if (!isCompatibleDocument(parsed)) throw new Error(`Existing ${path.basename(file)} is not a compatible Revim 1.0 document and was left unchanged.`);
       previous = parsed as RevimDocument;
+      if (previous.project.map === ENGINEERING) throw new Error(`${path.basename(file)} is a map of tools, not of source code. Update it with: revim tools --map`);
     }
-    const collected = collectSources(this.root);
-    if (!collected.sources.length) throw new Error("No supported source files were found.");
-    const problems: AnalysisProblem[] = [];
-    const generated = analyzeSources(path.basename(this.root), collected.sources, collected.configFiles, { cache: this.cache, problems });
-    const document = mergeGeneratedDocument(generated, previous as Parameters<typeof mergeGeneratedDocument>[1]);
+    const { document, collected, problems, imports } = this.scan(previous);
     const changed = !previous || !isEmptyPatch(createPatch(previous, document));
     const revision = changed ? this.write(file, text === undefined ? null : revisionOf(text), document) : revisionOf(text!);
-    return { file, changed, revision, files: collected.sources.length, imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length, truncated: collected.truncated, skipped: collected.skipped, problems };
+    return { file, changed, revision, files: collected.sources.length, imports, truncated: collected.truncated, skipped: collected.skipped, problems };
   }
 
   /** Leaves an explanation where an open Revim editor picks it up. The folder ignores itself in Git. */
   present(explanation: unknown): void {
-    const folder = path.join(this.root, ".revim");
-    fs.mkdirSync(folder, { recursive: true });
-    if (fs.realpathSync(folder) !== folder) throw new Error(".revim must be a normal folder inside the project");
-    // "wx" never writes through a link that a project may contain.
-    try { fs.writeFileSync(path.join(folder, ".gitignore"), "*\n", { flag: "wx" }); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
-    const temporary = path.join(folder, `explanation.${process.pid}.tmp`);
-    fs.writeFileSync(temporary, JSON.stringify(explanation, null, 2), { flag: "wx" });
-    fs.renameSync(temporary, path.join(folder, "explanation.json"));
+    this.keep("explanation", explanation);
   }
 }

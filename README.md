@@ -44,7 +44,7 @@ Then one command builds Revim, installs it into VS Code, maps your project and o
 npm run setup /path/to/your/project
 ```
 
-Setup adds one file to your project, `architecture.revim`, and keeps one that is already there. If VS Code was already open, run **Developer: Reload Window** once. To map another project later, open its folder and run **Revim: Analyze Workspace** from the Command Palette.
+Setup adds one file to your project, `architecture.revim`, and keeps one that is already there. You do not need to reload VS Code. If you update Revim while it is running, the new version starts the next time you open VS Code. To map another project later, open its folder and run **Revim: Analyze Workspace** from the Command Palette.
 
 **Just looking?** Run `npm run setup examples/social-app` to open the app in these pictures.
 
@@ -95,6 +95,8 @@ The map is a text file in your project, so you can commit it and review it like 
 
 Run **Revim: Connect Your Coding Agent** and pick yours. For Claude Code, Codex and Gemini CLI, Revim fills in the command and you press Enter. For Cursor and others it copies the settings. Copilot in VS Code 1.101 or later finds Revim by itself.
 
+Then start a new session of your agent in the project folder. The Revim side bar and the question box show when it is connected and when it last used the map. The link next to it starts the agent with another model. "MCP server revim already exists" means it is already set up.
+
 Then ask in your own words:
 
 - "Show me how checkout works on the map."
@@ -110,10 +112,20 @@ Select a part, type a question under **Ask Revim**, and choose a model the first
 
 | Choice | Needs |
 |---|---|
+| Claude Code | Claude Code installed and signed in on this computer. It answers with your own plan and gets no tools |
 | Models in VS Code | GitHub Copilot or another model provider in VS Code |
 | Ollama | Ollama running on your computer. Nothing leaves it |
 | Claude | `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`, or paste a key |
 | Another service | Any address that speaks the OpenAI chat format, such as OpenAI, OpenRouter or LM Studio |
+
+Once an AI is connected, the question box has these controls:
+
+| Control | What it does |
+|---|---|
+| **+** | Adds project files, recent changes or known problems to the question |
+| Ask, Edit map, Agent | Answers only, may suggest map edits that you approve, or starts Claude Code in the terminal on what you selected |
+| Model and effort | Switches model. Effort appears only for models that are known to support it |
+| Microphone and talk | Writes down what you say, or holds a spoken conversation. Needs ffmpeg and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on macOS or Linux; without them the button explains how to dictate with your system |
 
 Revim asks before it sends anything, and can show you exactly what it would send. If the answer suggests changes to the map, you see the list and decide. Your provider may charge you.
 
@@ -128,14 +140,19 @@ Revim is an early version. This table separates what works from what is only pla
 | Built-in answers with evidence | Works |
 | Goals, requirements and checks | Works |
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
+| What changed since a commit, in words and on the map | Works |
+| Handing a selection to an agent, with the context shown first | Works |
+| Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, not a real one |
+| Importing scanner, test and crash reports | Works for SARIF, JUnit XML and stack traces |
 | Your own AI inside Revim | Built, and tested with stand-in models only |
+| Voice | Built, and tested with a stand-in recorder and transcriber only |
 | Command line and offline export | Works |
 | Windows and Linux | Automated tests pass, including a real VS Code window on Linux. Not tried by hand |
 | VS Code Marketplace | Not published. Install from source |
-| Cost, security and code quality checks | Planned |
-| Agents that build and test in a sandbox | Planned |
+| Cost advice | Planned |
+| Agents isolated in a sandbox | Planned. Harness runs use a separate Git copy, which is not a sandbox |
 
-Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measurements are in the [development record](docs/DEVELOPMENT.md).
+Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measurements are in the [development record](docs/DEVELOPMENT.md). The [completion ledger](docs/COMPLETION-LEDGER.md) lists every part of the plan, its evidence and what is missing.
 
 <details>
 <summary><b>Known limits</b></summary>
@@ -144,8 +161,7 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 - In Go, Java and Kotlin, files that use each other within one package without an import are not connected.
 - Routes are found for Express-style and Next.js code only, without prefixes added in another file.
 - Groups are guessed from folders and package descriptions until you name them.
-- A confirmed requirement asks for a new check when its code gains or loses an export or connection, not when only the inside of a function changes.
-- Costs, security problems and code quality are not analysed.
+- Costs are not analysed. Security and quality problems come only from reports you import.
 - A renamed file keeps its place, name and group, but history still shows it as one part removed and one added.
 - "Implemented" means found in source. It does not mean tested or working.
 

@@ -1,5 +1,5 @@
 // SQL schema files: tables, columns, foreign keys and row-level security, read from the text of the statements.
-import { lineCounter, mask, purposeSentence, type DataAccessReference, type LanguageAdapter, type SourceFacts, type TableReference } from "./facts.js";
+import { codeOnly, digest, lineCounter, mask, purposeSentence, type DataAccessReference, type LanguageAdapter, type SourceFacts, type TableReference } from "./facts.js";
 
 const NAME = String.raw`(?:"[^"\n]+"|\x60[^\x60\n]+\x60|\[[^\]\n]+\]|[\p{L}_][\p{L}\p{N}_$]*)`;
 const QUALIFIED = String.raw`${NAME}(?:\s*\.\s*${NAME})*`;
@@ -61,7 +61,8 @@ function inspect(_path: string, content: string): SourceFacts {
   const purpose = comment && purposeSentence(comment[1].replace(/^--/gm, "//"));
   return {
     imports: [], reexports: [], tables: [...tables.values()], symbols: [...tables.values()].filter(item => item.created).map(({ name, line }) => ({ name, line })),
-    ...(purpose ? { documentation: { text: purpose, line: lineAt(comment.index + comment[0].search(/\S/)) } } : {})
+    ...(purpose ? { documentation: { text: purpose, line: lineAt(comment.index + comment[0].search(/\S/)) } } : {}),
+    fingerprint: digest(codeOnly(content, STYLE))
   };
 }
 

@@ -1,11 +1,13 @@
-import { lineCounter, mask, purposeSentence, type ImportReference, type LanguageAdapter, type RouteReference } from "./facts.js";
+import { lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference } from "./facts.js";
 
 const TYPE = /^(?:(?:public|private|protected|internal|abstract|final|sealed|non-sealed|static|strictfp|open|data|value|inline|annotation|expect|actual)[ \t]+)*(?:class|interface|enum(?:[ \t]+class)?|record|object|@interface|fun[ \t]+interface)[ \t]+(\w+)/gm;
+
+const STYLE: Masking = { line: ["//"], block: ["/*", "*/"], quotes: ['"', "'"], triple: ['"""'] };
 
 export const jvm: LanguageAdapter = {
   id: "jvm", name: "Java and Kotlin", extensions: [".java", ".kt", ".kts"],
   inspect(file, content) {
-    const code = mask(content, { line: ["//"], block: ["/*", "*/"], quotes: ['"', "'"], triple: ['"""'] });
+    const code = mask(content, STYLE);
     const lineAt = lineCounter(content);
     const imports: ImportReference[] = [...code.matchAll(/^import[ \t]+(?:static[ \t]+)?(\w+(?:\.\w+)*(?:\.\*)?)/gm)].map(match => ({ specifier: match[1], line: lineAt(match.index) }));
     const types = [...code.matchAll(TYPE)].map(match => ({ name: match[1], line: lineAt(match.index), offset: match.index }));
@@ -15,11 +17,11 @@ export const jvm: LanguageAdapter = {
     // The comment on the first type documents the file, because Java keeps one public type in each.
     const comment = types[0] && /(\/\*\*(?:(?!\*\/)[\s\S])*\*\/)\s*(?:@[\w.]+(?:\([^)]*\))?\s*)*$/.exec(content.slice(0, types[0].offset));
     const text = comment && purposeSentence(comment[1]);
-    return {
+    return withFingerprints({
       imports, symbols: [...types.map(({ name, line }) => ({ name, line })), ...functions], reexports: [], routes,
       package: /^package[ \t]+([\w.]+)/m.exec(code)?.[1] ?? "", uses: new Set(code.match(/\b[A-Z]\w*\b/g) ?? []),
       ...(text ? { documentation: { text, line: lineAt(comment!.index) } } : {})
-    };
+    }, content, STYLE);
   },
   prepare({ paths, facts }) {
     const declared = new Map<string, string>();

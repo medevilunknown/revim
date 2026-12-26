@@ -1,0 +1,39 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "opentelemetry",
+  "name": "OpenTelemetry Collector",
+  "kind": "service",
+  "interface": "process",
+  "does": [
+    "observe-running"
+  ],
+  "summary": "Receives traces, metrics and logs from running programs and passes them on.",
+  "homepage": "https://github.com/open-telemetry/opentelemetry-collector",
+  "repository": "https://github.com/open-telemetry/opentelemetry-collector",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "otelcol"
+    ],
+    "packages": [
+      "@opentelemetry/sdk-node",
+      "@opentelemetry/api",
+      "opentelemetry-sdk"
+    ]
+  },
+  "permissions": [
+    "network"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "The program must be set up to send data. Traces can hold personal data."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.167.0",
+    "released": "2026-12-09",
+    "source": "https://github.com/open-telemetry/opentelemetry-collector"
+  }
+}

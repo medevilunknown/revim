@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { RevimClaim, RevimDocument, RevimEvidence, RevimNode as CoreNode, RevimRelationship, RevimView } from "@revim/core";
 
 export interface SourceInput { path: string; content: string }
@@ -9,7 +10,7 @@ export interface GeneratedDocument extends Omit<RevimDocument, "nodes"> {
   annotations: NonNullable<RevimDocument["annotations"]>;
 }
 
-export interface SymbolReference { name: string; line: number }
+export interface SymbolReference { name: string; line: number; fingerprint?: string }
 export interface ImportReference {
   specifier: string;
   line: number;
@@ -47,6 +48,10 @@ export interface SourceFacts {
   package?: string;
   /** Identifiers used in the file, for languages whose imports name a package rather than a file. */
   uses?: Set<string>;
+  /** Digest of the code without comments and spacing. Left out, the text as a whole is used. */
+  fingerprint?: string;
+  /** Digests of functions and methods that are not exported themselves. */
+  internals?: Record<string, string>;
   /** First syntax error, when the file could not be read completely. */
   problem?: { line: number; message: string };
 }
@@ -129,4 +134,37 @@ export function lineCounter(content: string): (offset: number) => number {
     while (low < high) { const middle = (low + high + 1) >> 1; if (starts[middle] <= offset) low = middle; else high = middle - 1; }
     return low + 1;
   };
+}
+
+export const digest = (text: string): string => createHash("sha256").update(text).digest("base64url").slice(0, 12);
+
+/** The text without comments, blank lines and trailing spaces. Indentation stays, because in some languages it is meaning. */
+export function codeOnly(content: string, style: Masking): string {
+  let result = "", index = 0;
+  const quotes = [...(style.triple ?? []), ...style.quotes];
+  while (index < content.length) {
+    if (style.line.some(token => content.startsWith(token, index))) { const end = content.indexOf("\n", index); index = end < 0 ? content.length : end; continue; }
+    if (style.block && content.startsWith(style.block[0], index)) { const end = content.indexOf(style.block[1], index + style.block[0].length); index = end < 0 ? content.length : end + style.block[1].length; result += " "; continue; }
+    const quote = quotes.find(token => content.startsWith(token, index));
+    if (!quote) { result += content[index]; index += 1; continue; }
+    let end = index + quote.length;
+    while (end < content.length && !content.startsWith(quote, end) && (quote.length > 1 || quote === "`" || content[end] !== "\n")) end += content[end] === "\\" && quote !== "`" ? 2 : 1;
+    end = Math.min(content.length, end + quote.length);
+    result += content.slice(index, end); index = end;
+  }
+  return result.split("\n").map(line => line.trimEnd()).filter(Boolean).join("\n");
+}
+/**
+ * Adds digests to facts read without a parser. A definition runs from its line to the next line that starts in the
+ * first column, so only top-level definitions get one of their own.
+ */
+export function withFingerprints<T extends SourceFacts>(facts: T, content: string, style: Masking): T {
+  const lines = content.split("\n");
+  const block = (line: number): string | undefined => {
+    if (!/^\S/.test(lines[line - 1] ?? "")) return undefined;
+    let end = line;
+    while (end < lines.length && (/^\s|^$/.test(lines[end]) || /^[)\]}]/.test(lines[end]))) { end += 1; if (/^}/.test(lines[end - 1])) break; }
+    return digest(codeOnly(lines.slice(line - 1, end).join("\n"), style));
+  };
+  return { ...facts, fingerprint: digest(codeOnly(content, style)), symbols: facts.symbols.map(symbol => { const fingerprint = block(symbol.line); return fingerprint ? { ...symbol, fingerprint } : symbol; }) };
 }

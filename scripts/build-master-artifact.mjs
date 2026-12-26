@@ -20,7 +20,7 @@ const svg = file => `data:image/svg+xml;base64,${Buffer.from(read(file)).toStrin
 
 // Documents that become pages, in reading order.
 const DOCUMENTS = [
-  ["Product and plan", [["audit", "docs/AUDIT.md"], ["requirements", "docs/PRODUCT-REQUIREMENTS.md"], ["roadmap", "docs/ROADMAP.md"], ["decisions", "docs/DECISIONS.md"], ["development", "docs/DEVELOPMENT.md"], ["opportunities", "docs/OPPORTUNITIES.md"]]],
+  ["Product and plan", [["audit", "docs/AUDIT.md"], ["requirements", "docs/PRODUCT-REQUIREMENTS.md"], ["ledger", "docs/COMPLETION-LEDGER.md"], ["roadmap", "docs/ROADMAP.md"], ["decisions", "docs/DECISIONS.md"], ["development", "docs/DEVELOPMENT.md"], ["opportunities", "docs/OPPORTUNITIES.md"]]],
   ["How it works", [["architecture", "docs/ARCHITECTURE.md"], ["graph", "specifications/semantic-graph-v1.md"], ["format", "specifications/revim-format-v1.md"], ["explanations", "specifications/explanation-protocol-v1.md"], ["extending", "docs/EXTENDING.md"], ["design", "docs/DESIGN-BOOK.md"]]],
   ["Safety, cost and quality", [["security", "SECURITY.md"], ["threats", "docs/THREAT-MODEL.md"], ["harness", "docs/AGENT-HARNESS.md"], ["resources", "docs/RESOURCES-AND-BUDGET.md"], ["testing", "docs/TESTING.md"], ["licensing", "docs/LICENSING.md"]]],
   ["Research", [["research", "research/README.md"], ["competitors", "research/competitors.md"], ["visualization", "research/visualization-framework.md"], ["languages", "research/languages.md"], ["agents", "research/agents-and-context.md"], ["people", "research/human-factors.md"], ["streaming", "research/live-streaming-costs.md"], ["cryptography", "research/cryptography.md"], ["inventory", "docs/RESEARCH-INVENTORY.md"]]]

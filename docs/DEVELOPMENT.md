@@ -47,6 +47,7 @@ All 15 deliverables are implemented. The table says how each was checked, becaus
 | Renames keep layout, name and group | Analyzer tests |
 | Undo survives live updates | Core tests; host test |
 | Parts outside a narrow window are announced | Seen in VS Code at 820 px |
+| Setup while VS Code is open, without a reload | Reproduced the blank map when files of the same version were replaced; fixed with a version for each setup. Tried by hand on macOS as a first install, over 0.1.0 with a map open, and twice in a row |
 | First map on a new profile opens as a map | Reproduced and fixed in an installed copy |
 
 ## Commands
