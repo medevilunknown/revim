@@ -122,6 +122,8 @@ The agent changes the map, never your code through Revim. Every change is checke
 
 Select a part and type a question under **Ask Revim**. If Claude Code is installed, its models are offered right away. **Another AI…** in the model menu switches to any of these:
 
+Your message starts a conversation in the panel. It shows the thinking when the AI shares it, each step and how it ended, and the answer.
+
 | Choice | Needs |
 |---|---|
 | Claude Code | Claude Code installed and signed in on this computer. It answers with your own plan and gets no tools |

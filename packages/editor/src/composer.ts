@@ -20,9 +20,10 @@ const isAgent = (mode: AskMode) => mode !== "ask" && mode !== "map";
 const EFFORT: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Very high", max: "Highest" };
 
 export function createComposer(host: EditorHost) {
-  let subject: string | undefined, busy = false, sent = false, listening = false, talking = false, mode: AskMode = "map", modeChosen = false;
+  let subject: string | undefined, busy = false, listening = false, talking = false, mode: AskMode = "map", modeChosen = false;
   let state: Connections = { agents: [] };
   let attached: Attachment[] = [];
+  let last: { text: string; attached: Attachment[] } | undefined;
   const question = el("textarea", { rows: 2, maxlength: 4000, "aria-label": "Ask your AI" });
   const answer = el("p", { class: "quiet", role: "status" });
   const chips = el("div", { class: "attached" });
@@ -53,10 +54,10 @@ export function createComposer(host: EditorHost) {
     event.preventDefault();
     if (busy) { host.post({ type: "stopAsking" }); return; }
     if (!question.value.trim()) { question.focus(); return; }
-    // The conversation shows what the coding agent was given, so the box is free for the next message.
-    sent = !isAgent(mode);
     host.post({ type: "ask", question: question.value.trim(), mode, attached, ...(subject ? { nodeId: subject } : {}) });
-    if (!sent) { question.value = ""; attached = []; attach([]); }
+    // The conversation shows what was asked, so the box is free for the next message.
+    last = { text: question.value, attached };
+    question.value = ""; attached = []; attach([]);
   });
   question.addEventListener("keydown", event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!busy) form.requestSubmit(); } });
 
@@ -103,11 +104,10 @@ export function createComposer(host: EditorHost) {
     drawControls();
   }
   function setAssistant(next: "busy" | "idle" | "error", message: string): void {
-    // Work that started elsewhere, such as drafting a proposal, leaves a half-typed question alone.
-    if (busy && sent && next === "idle") { question.value = ""; attached = []; attach([]); }
     busy = next === "busy";
-    if (!busy) sent = false;
-    if (next === "error") talking = false;
+    // A question that got no answer comes back, unless the next one is already being typed.
+    if (next === "error") { talking = false; if (last && !question.value) { question.value = last.text; if (!attached.length) attach(last.attached); } }
+    if (!busy) last = undefined;
     answer.textContent = message;
     answer.classList.toggle("error", next === "error");
     drawControls();
@@ -149,5 +149,5 @@ export function createComposer(host: EditorHost) {
     if (state.canStartAgent && !isAgent(mode)) { mode = "manual"; modeChosen = true; host.post({ type: "setMode", mode }); drawControls(); }
     question.scrollIntoView({ block: "nearest" }); question.focus();
   }
-  return { show, begin, isShown: () => element.isConnected, showWork, setAssistant, setConnections, setVoice, attach, speak };
+  return { show, begin, isShown: () => element.isConnected, showWork, setAssistant, setConnections, setVoice, attach };
 }

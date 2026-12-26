@@ -1060,7 +1060,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       case "history": if (!documentModel) history.snapshots = message.snapshots; break;
       case "document": receiveDocument(message); break;
       case "analysisStatus": setStatus(message.status, message.message); break;
-      case "explanation": if (past) leavePast(); player.play(message.explanation, message.proposal); inspector.composer.speak(message.explanation.steps.map(step => step.text).join(" ")); break;
+      case "explanation": if (past) leavePast(); player.play(message.explanation, message.proposal); break;
       case "proposal": player.settle(message.id, message.state, message.error); break;
       case "voice": inspector.composer.setVoice(message); break;
       case "attached": inspector.composer.attach(message.items); break;

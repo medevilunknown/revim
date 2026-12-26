@@ -49,7 +49,9 @@ export interface WorkQuestion { id: string; kind: "permission" | "plan" | "choic
 /** `answers` follow the order of the choices. */
 export interface WorkAnswer { allow: boolean; always?: boolean; answers?: string[] }
 /** What happens while the coding agent works, in order. */
-export type WorkEvent = { kind: "request" | "step" | "said" | "end"; text: string } | { kind: "question"; question: WorkQuestion } | { kind: "withdrawn"; id: string } | { kind: "clear" };
+/** `thinking` and `writing` carry the next piece of a text that is still growing; `said` is the whole of what was being written.
+ * A step with an `id` is under way until `stepDone`. */
+export type WorkEvent = { kind: "request" | "thinking" | "writing" | "said" | "end"; text: string } | { kind: "step"; text: string; id?: string } | { kind: "stepDone"; id: string; failed?: boolean } | { kind: "question"; question: WorkQuestion } | { kind: "withdrawn"; id: string } | { kind: "clear" };
 
 export type HostMessage =
   | { type: "document"; document: RevimDocument | null; error: string | null; revision?: string;
@@ -78,7 +80,7 @@ export type HostMessage =
   | { type: "voice"; state: "recording" | "writing" | "idle" | "error"; text?: string; message?: string }
   | { type: "attached"; items: Attachment[] }
   | { type: "assistant"; state: "busy" | "idle" | "error"; message: string }
-  /** The coding agent at work, shown above the question box. */
+  /** What the AI or the coding agent does with a request, shown above the question box. */
   | { type: "work"; event: WorkEvent };
 
 export type EditorMessage =

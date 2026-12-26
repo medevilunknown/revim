@@ -5,7 +5,7 @@ import { realpath } from "node:fs/promises";
 import * as path from "node:path";
 import type { AgentMode, WorkAnswer, WorkQuestion } from "@revim/editor";
 import { isAgentMode, isModelName, mapServer } from "./agent";
-import { claudeEnvironment } from "./claude";
+import { LIVE, claudeEnvironment, pieceOf } from "./claude";
 
 type Fields = Record<string, unknown>;
 const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -84,7 +84,10 @@ export interface WorkOptions { model: string; effort: string; mode: AgentMode; r
 export interface WorkEvents {
   /** Known from the first message, so that work which is stopped can go on later. */
   started(session: string): void;
-  step(text: string): void;
+  /** The next piece of what it thinks or writes. `said` follows with the whole text. */
+  piece(kind: "thinking" | "writing", text: string): void;
+  step(text: string, id?: string): void;
+  stepDone(id: string, failed: boolean): void;
   said(text: string): void;
   ask(question: WorkQuestion): void;
   /** The question no longer needs an answer. */
@@ -98,7 +101,7 @@ export async function startWork(context: vscode.ExtensionContext, folder: vscode
   const { model, effort, mode, resume } = options, pending = new Map<string, Pending>();
   // Claude Code names files by their real place, also when the project was opened through a link.
   const home = await realpath(folder.fsPath);
-  const child = spawn("claude", ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompt-tool", "stdio",
+  const child = spawn("claude", ["-p", "--input-format", "stream-json", ...LIVE, "--permission-prompt-tool", "stdio",
     "--permission-mode", isAgentMode(mode) ? mode : "manual", "--mcp-config", await mapServer(context), "--allowedTools", READS_MAP.join(","), "--append-system-prompt", STYLE,
     ...(isModelName(model) ? ["--model", model] : []), ...(/^[a-z]+$/.test(effort) ? ["--effort", effort] : []), ...(resume && /^[A-Za-z0-9][\w-]{0,79}$/.test(resume) ? ["--resume", resume] : [])
   ], { cwd: home, env: claudeEnvironment(), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
@@ -114,11 +117,16 @@ export async function startWork(context: vscode.ExtensionContext, folder: vscode
   const done = new Promise<{ text: string }>((resolve, reject) => {
     let rest = "", errors = "", last = "", result: Fields | undefined, failure: Error | undefined;
     const receive = (message: Fields) => {
+      const piece = pieceOf(message);
+      if (piece) { events.piece(piece.kind, piece.text); return; }
       if (message.type === "system" && message.subtype === "init") events.started(text(message.session_id));
       // A helper reports to the agent, which then reports here.
       else if (message.type === "assistant" && !message.parent_tool_use_id && isFields(message.message)) for (const part of list(message.message.content)) {
         if (part.type === "text" && text(part.text).trim()) { last = text(part.text).trim(); events.said(last); }
-        else if (part.type === "tool_use") { const step = describeStep(home, text(part.name), isFields(part.input) ? part.input : {}); if (step) events.step(step); }
+        else if (part.type === "tool_use") { const step = describeStep(home, text(part.name), isFields(part.input) ? part.input : {}); if (step) events.step(step, text(part.id) || undefined); }
+      }
+      else if (message.type === "user" && !message.parent_tool_use_id && isFields(message.message)) {
+        for (const part of list(message.message.content)) if (part.type === "tool_result") events.stepDone(text(part.tool_use_id), part.is_error === true);
       }
       else if (message.type === "control_request" && isFields(message.request)) {
         const id = text(message.request_id);

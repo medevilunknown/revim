@@ -39,7 +39,7 @@ async function serve(t, handler) {
   return { requests, url: `http://127.0.0.1:${server.address().port}` };
 }
 const chat = (response, content, extra = {}) => response.setHeader("content-type", "application/json").end(JSON.stringify({ choices: [{ message: { content }, finish_reason: "stop", ...extra }] }));
-const ask = (signal = new AbortController().signal) => new ai.Assistant(vscode.context).ask(document(), vscode.Uri.file(folder), "What does pay do?", "pay", signal);
+const ask = (signal = new AbortController().signal, extras = {}) => new ai.Assistant(vscode.context).ask(document(), vscode.Uri.file(folder), "What does pay do?", "pay", signal, extras);
 const local = url => Object.assign(vscode.settings, { provider: "openai-compatible", model: "local-model", baseUrl: `${url}/v1` });
 
 test("an OpenAI-compatible service answers with an explanation and a previewed edit", async t => {
@@ -162,7 +162,8 @@ test("Claude Code answers with its own sign-in, without tools, project folder or
   let answer = { result: good, is_error: false };
   const offered = [{ value: "default", displayName: "Default (recommended)", description: "Opus 9 for everyday work", supportedEffortLevels: ["low", "high"], supportsAutoMode: true }, { value: "sonnet", displayName: "Sonnet 9", description: "Efficient", supportedEffortLevels: ["low", "high"], supportsAutoMode: true }, { value: "opus", displayName: "Opus 9", supportedEffortLevels: ["high"], overflow: true }, { value: "x; rm", displayName: "Bad" }];
   const listing = JSON.stringify({ type: "control_response", response: { subtype: "success", response: { models: offered, account: { email: "person@example.com" } } } });
-  const install = () => fs.writeFileSync(path.join(bin, "claude"), `#!${process.execPath}\nlet text = ""; process.stdin.on("data", part => { text += part; if (text.includes("control_request")) { console.log(${JSON.stringify(listing)}); } }).on("end", () => { require("fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), text, cwd: process.cwd() })); console.log(${JSON.stringify(JSON.stringify(answer))}); });\n`, { mode: 0o755 });
+  const piece = delta => ({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_delta", delta } });
+  const install = () => fs.writeFileSync(path.join(bin, "claude"), `#!${process.execPath}\nlet text = ""; process.stdin.on("data", part => { text += part; if (text.includes("control_request")) { console.log(${JSON.stringify(listing)}); } }).on("end", () => { require("fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), text, cwd: process.cwd() })); console.log(${JSON.stringify([piece({ type: "thinking_delta", thinking: "Pay moves money." }), piece({ type: "text_delta", text: "{" }), piece({ type: "text_delta", text: "}" }), { type: "result", ...answer }].map(item => JSON.stringify(item)).join("\n"))}); });\n`, { mode: 0o755 });
   install();
   const saved = process.env.PATH; process.env.PATH = `${bin}${path.delimiter}${saved}`; t.after(() => { process.env.PATH = saved; });
   vscode.answers.push(detail => detail.items.find(item => item.provider === "claude-code"), detail => detail.items.find(item => item.label === "Sonnet 9"));
@@ -173,7 +174,9 @@ test("Claude Code answers with its own sign-in, without tools, project folder or
   assert.deepEqual(first.choice().models, [{ id: "", label: "Default (recommended)", detail: "Opus 9 for everyday work", auto: true }, { id: "sonnet", label: "Sonnet 9", detail: "Efficient", auto: true }, { id: "opus", label: "Opus 9", more: true, auto: false }]);
   assert.doesNotMatch(JSON.stringify([...vscode.state]), /person@example/, "account details are not kept");
   vscode.answers.push("Send Map Only");
-  assert.equal((await ask()).explanation.title, "Paying");
+  const seen = [];
+  assert.equal((await ask(undefined, { progress: { step: (...step) => seen.push(step), thinking: text => seen.push(text) } })).explanation.title, "Paying");
+  assert.deepEqual(seen, [["Read the map"], "Pay moves money.", ["Write the answer", "answer"]], "what is happening is told while the answer is on its way");
   const { args, text, cwd } = JSON.parse(fs.readFileSync(log, "utf8"));
   assert.equal(args[args.indexOf("--tools") + 1], "");
   assert.equal(args[args.indexOf("--model") + 1], "sonnet");
@@ -257,7 +260,7 @@ function on(message, count) { ${body} }
 async function handOver(request, options, answers = {}) {
   const seen = [], context = { ...vscode.context, extensionUri: vscode.Uri.file(path.join(__dirname, "..")) };
   let running;
-  const events = { started: id => seen.push(["started", id]), step: text => seen.push(["step", text]), said: text => seen.push(["said", text]), withdrawn: id => seen.push(["withdrawn", id]),
+  const events = { started: id => seen.push(["started", id]), piece: (kind, text) => seen.push([kind, text]), step: (text, id) => seen.push(id ? ["step", text, id] : ["step", text]), stepDone: (id, failed) => seen.push(["stepDone", id, failed]), said: text => seen.push(["said", text]), withdrawn: id => seen.push(["withdrawn", id]),
     ask: question => { seen.push(["ask", question]); if (answers[question.id]) setImmediate(() => running.answer(question.id, answers[question.id])); } };
   running = await work.startWork(context, vscode.Uri.file(folder), request, { model: "", effort: "", mode: "manual", ...options }, events);
   return { seen, running, questions: () => seen.filter(([kind]) => kind === "ask").map(([, question]) => question) };
@@ -290,6 +293,19 @@ test("work happens in the chat: steps, permission and the answer, without a term
   assert.deepEqual(got[2].response.response.updatedPermissions, [{ ...suggestion[0], destination: "session" }], "nothing is written to the project's settings");
   assert.equal(got[3].response.response.behavior, "deny"); assert.equal(got[4].response.subtype, "error");
   assert.equal(vscode.asked.some(item => item.kind === "terminal"), false);
+});
+test("thinking, steps and their results are shown while they happen", unix, async t => {
+  const log = standIn(t, "live-bin", `
+    const live = (event, parent = null) => send({ type: "stream_event", parent_tool_use_id: parent, event }), delta = (value, parent) => live({ type: "content_block_delta", delta: value }, parent);
+    const tool = (id, name, input) => send({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "tool_use", id, name, input }] } }), result = (id, is_error) => send({ type: "user", parent_tool_use_id: null, message: { content: [{ type: "tool_result", tool_use_id: id, content: "secret output", is_error }] } });
+    live({ type: "content_block_start", content_block: { type: "thinking", thinking: "" } }); delta({ type: "thinking_delta", thinking: "Look first." }); delta({ type: "signature_delta", signature: "x" }); delta({ type: "thinking_delta", thinking: "A helper thinks." }, "t9");
+    tool("t1", "Read", { file_path: "/a.ts" }); result("t1"); tool("t2", "Bash", { command: "npm test" }); result("t2", true);
+    delta({ type: "text_delta", text: "All " }); delta({ type: "text_delta", text: "done." }); say("All done."); finish("All done.");`);
+  const { seen, running } = await handOver("Go", {});
+  await running.done;
+  assert.deepEqual(seen.slice(1), [["thinking", ""], ["thinking", "Look first."], ["step", "Read /a.ts", "t1"], ["stepDone", "t1", false], ["step", "Run npm test", "t2"], ["stepDone", "t2", true], ["writing", "All "], ["writing", "done."], ["said", "All done."]]);
+  const { args } = log();
+  assert.ok(args.includes("--include-partial-messages")); assert.deepEqual(JSON.parse(args[args.indexOf("--settings") + 1]), { showThinkingSummaries: true });
 });
 test("plans and questions of the agent are answered in the chat", unix, async t => {
   const log = standIn(t, "plan-bin", `

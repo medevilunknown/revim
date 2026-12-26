@@ -237,6 +237,12 @@ exports.run = async () => {
       checks.push('A question button shows its answer on top, also in a narrow window');
       await ask('What is a better name?');
       await player('This is where it starts.');
+      const chat = () => canvas(({ evaluate }) => evaluate(`const log = document.querySelector('.work-log'), shown = item => Boolean(item?.getClientRects().length); return { request: log.querySelector('.request').textContent, steps: [...log.querySelectorAll('.steps .done')].map(item => item.textContent), text: log.textContent, working: Boolean(log.querySelector('.working')), title: shown(document.querySelector('.ask > h3')), chips: shown(document.querySelector('.ask > .chips')), box: document.querySelector('.composer textarea').value }`));
+      await eventually(async () => !(await chat()).working, 'the chat shows that the answer is complete');
+      const talk = await chat();
+      assert.equal(talk.request, 'What is a better name?'); assert.deepEqual(talk.steps, ['Read the map']); assert.match(talk.text, /This is where it starts\./);
+      assert.deepEqual([talk.title, talk.chips, talk.box], [false, false, ''], 'the conversation takes the place of the title and the question buttons');
+      checks.push('A question, its steps and its answer appear as a conversation in place of "Ask Revim"');
       await canvas(async ({ press, evaluate }) => {
         assert.equal(await evaluate(`return document.querySelector('[data-control="previous"]').disabled`), true, 'there is nothing before the first step');
         await press('[data-control="next"]');
@@ -293,11 +299,18 @@ exports.run = async () => {
       await canvas(async tools => { await tools.press('.composer .picker'); assert.match(await tools.evaluate(`return document.querySelector('.picker-list').textContent`), /Claude Code works here/); await tools.evaluate(`[...document.querySelectorAll('.picker-list button')].find(item => item.textContent.startsWith('Manual')).click()`); });
       await start('Make main 2');
       try { await log('Edit src/main.ts?'); } catch (error) { throw new Error(`${error.message}. The panel shows: ${await canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').innerText.slice(0, 1500)`))}`); }
+      const trace = () => canvas(({ evaluate }) => evaluate(`const log = document.querySelector('.work-log'), last = log.querySelectorAll('.thought'), thought = last[last.length - 1]; return { title: thought.querySelector('summary').textContent, thought: thought.querySelector('p').textContent, open: thought.open, steps: [...log.querySelectorAll('.steps li')].map(item => [item.className, item.textContent]), working: log.querySelector('.working')?.textContent }`));
+      const waiting = await trace();
+      assert.match(waiting.title, /^Thought for \d+s$/); assert.equal(waiting.thought, 'I should read the file first.'); assert.equal(waiting.open, false, 'a finished thought is folded');
+      assert.deepEqual(waiting.steps, [['done', 'Read src/main.ts'], ['running', 'Edit src/main.ts']]); assert.match(waiting.working, /^Waiting for your answer\d+s$/);
       await delay(2000);
       assert.equal(await source(), 'export const main = 1;\n', 'nothing changes while the question waits');
       await canvas(async ({ evaluate }) => { assert.match(await evaluate(`return document.querySelector('.work-question pre').textContent`), /- main = 1\n\+ main = 2/); assert.equal(await evaluate(`return document.querySelector('.composer textarea').value`), ''); });
       await canvas(tools => pressText(tools, '.work-question', "Don't allow"));
       await log('I left it alone.'); await log('Done.');
+      const over = await trace();
+      assert.deepEqual(over.steps[1], ['failed', 'Edit src/main.ts did not work']); assert.equal(over.working, undefined, 'nothing says that it is still working');
+      checks.push('The chat shows the thinking, each step and how it ended');
       assert.equal(await source(), 'export const main = 1;\n');
       checks.push('Claude Code asks in the chat, and a no is respected');
       await start('Make main 2 now');
