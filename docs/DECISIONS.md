@@ -2,6 +2,10 @@
 
 Each entry says what was chosen, why, and what would change it. Newest first.
 
+## 25. A map says what it lacks
+
+A map that looks complete but leaves out a language misleads. Every scan counts the files it cannot read and stores that in `coverage`, which the editor, the command line and connected agents show first. A file without connections says whether that is expected, caused by something missing, or unclear. Revim never calls code unused, because it cannot see everything that loads a file. Generated, minified and vendored files are left out and counted. The map file stays complete for checking; `revim outline` gives the short form. **Revisit** the long identities in the file with format 2.
+
 ## 24. Models and modes come from the agent
 
 A list of model names kept in Revim would soon be wrong. Revim starts Claude Code once per window, asks which models it offers and closes it. No question is sent and the account details in the reply are not read. If that fails, the short names that mean the newest model of a kind are offered. The permission modes carry the names Claude Code uses. The mode that skips every check is left out. A mode is remembered per project, so that one that may change code does not carry over to another. **Revisit** when other agents can list their models in the same way.

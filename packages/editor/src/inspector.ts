@@ -1,5 +1,5 @@
 // Inspector panels: overview, node, connection and history.
-import { QUESTIONS, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
+import { QUESTIONS, coverageSummary, coverageWarning, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
 import { CERTAINTY, PLANES, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { describeDiff, type History } from "./history.js";
@@ -148,7 +148,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
         paragraph(reaches.size ? `Relies directly on ${plural(levels(reaches, true).length, "node")} and indirectly on ${levels(reaches, false).length}.` : "Relies on nothing recorded here.", reaches.size ? "" : "quiet"),
         el("div", { class: "rows" }, ...capped(levels(reaches, false), 5, other => nodeRow(index.nodes.get(other), other, "indirect")))),
       section("impact", "Impact", String(affected.size),
-        paragraph(affected.size ? `${plural(levels(affected, true).length, "node")} could be affected directly, ${levels(affected, false).length} indirectly. This is reachability, not proof of breakage.` : "Nothing recorded depends on it.", affected.size ? "" : "quiet"),
+        paragraph(affected.size ? `${plural(levels(affected, true).length, "node")} could be affected directly, ${levels(affected, false).length} indirectly. This is reachability, not proof of breakage.` : unconnectedReason(node) ?? "Nothing recorded depends on it.", affected.size ? "" : "quiet"),
         el("div", { class: "rows" }, ...capped([...affected.keys()], 6, other => nodeRow(index.nodes.get(other), other, affected.get(other) === 1 ? "direct" : "indirect")))),
       section("implementation", "Implementation", sources.length ? undefined : "No source",
         sources.length ? el("div", { class: "rows" }, ...capped([...new Map(sources.map(source => [source.path, source])).values()], 5, source => sourceRow({ path: source.path, line: source.line }))) : paragraph("No source reference recorded.", "quiet"), preview),
@@ -234,6 +234,9 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
       scopeId || (ctx.readOnly() && !document.vision && !document.requirements?.length) ? "" : section("vision", "Vision", document.requirements?.length ? plural(document.requirements.length, "requirement") : undefined,
         paragraph(document.vision?.statement ?? "Say what this product should become, and Revim shows what is missing.", document.vision ? "" : "quiet"),
         el("button", { type: "button", class: "text-button", onclick: () => ctx.openVision() }, icon("vision"), document.vision || document.requirements?.length ? "See what is missing" : "Describe your vision")),
+      !scopeId && (document.coverage || coverageSummary(document).length) ? section("coverage", "What this map covers", document.coverage?.notRead.length ? "Incomplete" : undefined,
+        coverageWarning(document.coverage) ? el("div", { class: "claim" }, icon("problem"), paragraph(coverageWarning(document.coverage)!)) : null,
+        ...coverageSummary(document).map(text => paragraph(text, "quiet"))) : "",
       entries.length ? section("start", "Where to start", undefined, paragraph("Nothing else in this view depends on these, so they are usually entry points.", "quiet"), el("div", { class: "rows" }, ...entries.map(node => nodeRow(node, node.id)))) : "",
       kinds.length ? section("legend", "Reading the wires", undefined, el("dl", { class: "legend" }, ...kinds.flatMap(kind => [el("dt", { class: `tone-${relation(kind).tone}` }, relation(kind).out), el("dd", {}, relation(kind).meaning)])),
         el("dl", { class: "legend" }, ...([["confirmed", "solid", "Solid"], ["inferred", "dashed", "Dashed"], ["proposed", "dotted", "Dotted"], ["unknown", "dashdot", "Dash-dot"]] as const)

@@ -49,6 +49,16 @@
         "$ref": "#/$defs/relationship"
       }
     },
+    "coverage": {
+      "type": "object",
+      "description": "What the last scan could and could not read.",
+      "required": ["read", "notRead"],
+      "properties": {
+        "read": { "type": "array", "items": { "$ref": "#/$defs/languageCount" } },
+        "notRead": { "type": "array", "items": { "$ref": "#/$defs/languageCount" } },
+        "generated": { "type": "integer", "minimum": 0 }
+      }
+    },
     "views": {
       "type": "array",
       "items": {
@@ -93,6 +103,11 @@
     }
   },
   "$defs": {
+    "languageCount": {
+      "type": "object",
+      "required": ["language", "files"],
+      "properties": { "language": { "type": "string" }, "files": { "type": "integer", "minimum": 0 } }
+    },
     "node": {
       "type": "object",
       "required": [

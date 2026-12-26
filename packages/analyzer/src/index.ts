@@ -1,8 +1,9 @@
 import * as path from "node:path";
-import type { RevimClaim, RevimEvidence, RevimRelationship } from "@revim/core";
-import { digest, normalizeSourcePath, type GeneratedDocument, type ImportTarget, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
-import { addFeatureHierarchy, fileRole } from "./hierarchy.js";
-import { LANGUAGES, languageOf } from "./languages.js";
+import { UNCONNECTED, type RevimClaim, type RevimEvidence, type RevimRelationship } from "@revim/core";
+import { digest, normalizeSourcePath, type GeneratedDocument, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
+import { coverageOf, isCodeImport, standsAlone } from "./coverage.js";
+import { addFeatureHierarchy, displayName, fileRole } from "./hierarchy.js";
+import { LANGUAGES, isGeneratedCode, languageOf } from "./languages.js";
 import { fileRoute, nextRoots, workspacePackages } from "./typescript.js";
 
 /** Facts by path. Pass the same cache again and only files whose text changed are read again. */
@@ -12,6 +13,8 @@ export interface AnalysisOptions {
   cache?: AnalysisCache;
   /** Receives one entry for each file with a syntax error. */
   problems?: AnalysisProblem[];
+  /** Paths of code in languages Revim cannot read, so that the map can say what it lacks. */
+  unread?: string[];
 }
 
 /** Keeps large modules from flooding the document; the inspector links to the file for the rest. */
@@ -34,7 +37,8 @@ const andMore = (items: string[], limit: number) => `${items.slice(0, limit).joi
 const routeText = ({ method, path: url }: RouteReference) => `${method} ${url}`;
 
 export function analyzeSources(projectName: string, inputs: SourceInput[], configFiles: SourceInput[] = [], options: AnalysisOptions = {}): GeneratedDocument {
-  const sources = inputs.map(input => ({ ...input, path: normalizeSourcePath(input.path) })).filter(source => languageOf(source.path))
+  const readable = inputs.map(input => ({ ...input, path: normalizeSourcePath(input.path) })).filter(source => languageOf(source.path));
+  const sources = readable.filter(source => !isGeneratedCode(source.path, source.content))
     .sort((left, right) => left.path.localeCompare(right.path));
   const cache: AnalysisCache = options.cache ?? new Map();
   const facts = new Map<string, SourceFacts>();
@@ -57,13 +61,15 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
   const nodeById = new Map<string, RevimNode>();
   const evidenceByEdge = new Map<string, Set<string>>();
   const evidence = new Map<string, RevimEvidence>();
+  const unresolved = new Map<string, Array<{ specifier: string; line: number }>>();
+  // Evidence has its place in `source`, so summaries do not repeat the path.
   const record = (id: string, summary: string, file: string, line: number) => { evidence.set(id, { id, kind: "source", summary, source: { path: file, line } }); return id; };
 
   for (const [file, fact] of facts) {
     const id = `file:${file}`;
     const { kind, role } = fileRole(file);
     const symbols = fact.symbols.slice(0, MAX_SYMBOLS);
-    const routes = [...(fact.routes ?? []), ...fileRoute(file, fact, webRoots)];
+    const located = fileRoute(file, fact, webRoots), routes = [...(fact.routes ?? []), ...located];
     const verb = languageOf(file)!.id === "typescript" ? "Exports" : "Defines";
     const defines = routes.length ? `Handles ${andMore(routes.map(routeText), 3)}.`
       : symbols.length ? `${verb} ${andMore(fact.symbols.map(symbol => symbol.name), 4)}.`
@@ -71,16 +77,16 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     const claims: RevimClaim[] = [];
     if (role !== "component") claims.push({ plane: "detected", certainty: "inferred", text: `Classified as ${role} from its path.`, evidenceRefs: [] });
     if (routes.length) {
-      const refs = routes.slice(0, MAX_ROUTES).map(route => record(`route-site:${file}:${route.line}`, `${file}:${route.line} registers ${routeText(route)}`, file, route.line));
+      const refs = routes.slice(0, MAX_ROUTES).map(route => record(`route-site:${file}:${route.line}`, `registers ${routeText(route)}`, file, route.line));
       claims.push({ plane: "detected", certainty: "confirmed", text: `Registers ${andMore(routes.map(routeText), MAX_ROUTES)}. A prefix added by another file is not included.`, evidenceRefs: [...new Set(refs)] });
     }
     if (fact.problem) claims.push({ plane: "detected", certainty: "unknown", text: `Only partly read: syntax error at line ${fact.problem.line}.`, evidenceRefs: [] });
     if (fact.documentation) {
-      const ref = record(`doc:${file}:${fact.documentation.line}`, `Comment in ${file}`, file, fact.documentation.line);
+      const ref = record(`doc:${file}:${fact.documentation.line}`, "Comment", file, fact.documentation.line);
       claims.push({ plane: "documented", certainty: "confirmed", text: fact.documentation.text, evidenceRefs: [ref] });
     }
     nodeById.set(id, {
-      id, kind: routes.length && (kind === "component" || kind === "service") ? routes.every(route => route.method === "PAGE") ? "software:screen" : "software:api" : kind, title: path.posix.basename(file),
+      id, kind: routes.length && (located.length || routes.some(route => route.method !== "PAGE")) && (kind === "component" || kind === "service") ? routes.every(route => route.method === "PAGE") ? "software:screen" : "software:api" : kind, title: displayName(file, located[0]?.path),
       summary: fact.documentation?.text ?? (defines || `${role.charAt(0).toUpperCase()}${role.slice(1)} without named exports.`),
       position: { x: 60, y: 60 },
       sources: [{ path: file, line: 1, fingerprint: fact.fingerprint ?? digest(content.get(file)!), ...(fact.internals && Object.keys(fact.internals).length ? { internals: fact.internals } : {}) }, ...symbols.map(symbol => ({ path: file, line: symbol.line, symbol: symbol.name, ...(symbol.fingerprint ? { fingerprint: symbol.fingerprint } : {}) }))],
@@ -88,7 +94,11 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     });
 
     const resolve = resolvers.get(languageOf(file)!.id)!;
-    for (const reference of fact.imports) for (const target of resolve(file, reference) as ImportTarget[]) {
+    for (const reference of fact.imports) {
+      const targets = resolve(file, reference);
+      if (targets === "skip") continue;
+      if (!targets.length && isCodeImport(reference.specifier)) unresolved.set(file, [...(unresolved.get(file) ?? []), reference]);
+      for (const target of targets) {
       if ("file" in target && target.file === file) continue;
       const targetId = "file" in target ? `file:${target.file}` : `external:${target.external}`;
       if ("external" in target && !nodeById.has(targetId)) {
@@ -98,9 +108,10 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
       const ref = `import-site:${file}:${reference.line}`;
       const summary = evidence.get(ref)?.summary;
       // One line can import several modules.
-      if (!summary) record(ref, `${file}:${reference.line} imports "${reference.specifier}"`, file, reference.line);
+      if (!summary) record(ref, `imports "${reference.specifier}"`, file, reference.line);
       else if (!summary.includes(`"${reference.specifier}"`)) record(ref, `${summary}, "${reference.specifier}"`, file, reference.line);
       evidenceByEdge.set(edgeId, (evidenceByEdge.get(edgeId) ?? new Set()).add(ref));
+      }
     }
   }
 
@@ -114,14 +125,14 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
   };
   for (const [file, fact] of facts) {
     for (const table of fact.tables ?? []) if (tables.has(table.name)) {
-      link("table-definition", `file:${file}`, `table:${table.name}`, "data:defines", "confirmed", record(`table-site:${file}:${table.line}`, `${file}:${table.line} ${table.created ? "creates" : "alters"} ${table.name}`, file, table.line), table.created ? "creates" : "alters");
+      link("table-definition", `file:${file}`, `table:${table.name}`, "data:defines", "confirmed", record(`table-site:${file}:${table.line}`, `${table.created ? "creates" : "alters"} ${table.name}`, file, table.line), table.created ? "creates" : "alters");
     }
     for (const table of fact.tables ?? []) for (const { table: target, line } of table.references) if (tables.has(target) && target !== table.name) {
-      link("table-reference", `table:${table.name}`, `table:${target}`, "data:references", "confirmed", record(`table-site:${file}:${line}:${target}`, `${file}:${line} declares a foreign key to ${target}`, file, line), "foreign key");
+      link("table-reference", `table:${table.name}`, `table:${target}`, "data:references", "confirmed", record(`table-site:${file}:${line}:${target}`, `declares a foreign key to ${target}`, file, line), "foreign key");
     }
     // A name in a query that matches a table in the schema files is strong, but the database in use may differ.
     for (const { table, access, line } of fact.dataAccess ?? []) if (tables.has(table)) {
-      link("data-access", `file:${file}`, `table:${table}`, access, "inferred", record(`query-site:${file}:${line}:${table}`, `${file}:${line} ${access} ${table}`, file, line), access);
+      link("data-access", `file:${file}`, `table:${table}`, access, "inferred", record(`query-site:${file}:${line}:${table}`, `${access} ${table}`, file, line), access);
     }
   }
   const served = [...facts].flatMap(([file, fact]) => [...(fact.routes ?? []), ...fileRoute(file, fact, webRoots)].map(route => ({ file, route })));
@@ -131,7 +142,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     const targets = new Set((fixed.length ? fixed : matches).map(item => item.file));
     // Two files that could answer mean Revim does not know which one does.
     if (targets.size !== 1) continue;
-    link("request", `file:${file}`, `file:${[...targets][0]}`, "calls", "inferred", record(`request-site:${file}:${request.line}`, `${file}:${request.line} requests ${request.method === "ANY" ? "" : `${request.method} `}${request.path}`, file, request.line), `${request.method === "ANY" ? "requests" : request.method} ${request.path}`);
+    link("request", `file:${file}`, `file:${[...targets][0]}`, "calls", "inferred", record(`request-site:${file}:${request.line}`, `requests ${request.method === "ANY" ? "" : `${request.method} `}${request.path}`, file, request.line), `${request.method === "ANY" ? "requests" : request.method} ${request.path}`);
   }
 
   const nodes = [...nodeById.values()].sort((left, right) => left.id.localeCompare(right.id));
@@ -140,11 +151,23 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     return { id, source: id.slice("import:".length, separator), target: id.slice(separator + 2), kind: "imports", label: "imports", certainty: "confirmed", evidenceRefs: [...refs].sort() };
   });
   relationships.push(...[...linked.values()].sort((a, b) => a.id.localeCompare(b.id)));
+  const touched = new Set(relationships.flatMap(edge => [edge.source, edge.target]));
+  for (const [file, fact] of facts) {
+    const node = nodeById.get(`file:${file}`)!, missing = unresolved.get(file) ?? [], claims = node.claims ?? [];
+    if (missing.length) claims.push({ plane: "detected", certainty: "unknown", text: `${missing.length === 1 ? "One import was" : `${missing.length} imports were`} not found among the files Revim read: ${andMore([...new Set(missing.map(item => `${item.specifier} (line ${item.line})`))], 5)}.`, evidenceRefs: [] });
+    if (!touched.has(node.id)) {
+      const { reason, text } = standsAlone(file, node, fact, missing.map(item => item.specifier), tables);
+      claims.push({ plane: "detected", certainty: reason === "expected" ? "inferred" : "unknown", text: `${UNCONNECTED} ${text}`, evidenceRefs: [] });
+      node.tags.push("unconnected", `unconnected:${reason}`);
+    }
+    if (claims.length) node.claims = claims;
+  }
   const named = (name: string) => configFiles.filter(file => path.posix.basename(file.path).toLowerCase() === name);
   addFeatureHierarchy(nodes, relationships, workspacePackages(named("package.json")), named("readme.md"), evidence);
   return {
     schema: "https://revim.dev/schemas/revim.schema.json", formatVersion: "1.0", project: { name: projectName }, nodes, relationships,
-    evidence: [...evidence.values()].sort((a, b) => a.id.localeCompare(b.id)), views: [], annotations: []
+    evidence: [...evidence.values()].sort((a, b) => a.id.localeCompare(b.id)), views: [], annotations: [],
+    ...(options.unread ? { coverage: coverageOf(facts.keys(), options.unread, readable.length - sources.length) } : {})
   };
 }
 
@@ -156,12 +179,12 @@ function addTables(facts: Map<string, SourceFacts>, nodes: Map<string, RevimNode
     const columns = [...new Set(statements.flatMap(({ table }) => table.columns))];
     const claims: RevimClaim[] = statements.filter(({ table }) => table.created).slice(0, 1).map(({ file, table }) => ({
       plane: "detected", certainty: "confirmed", text: `Created with ${columns.length ? `columns ${andMore(columns, MAX_COLUMNS)}` : "no columns that Revim could read"}. This is what the files say, not what a running database contains.`,
-      evidenceRefs: [record(`table-site:${file}:${table.line}`, `${file}:${table.line} creates ${name}`, file, table.line)]
+      evidenceRefs: [record(`table-site:${file}:${table.line}`, `creates ${name}`, file, table.line)]
     }));
     const secured = statements.find(({ table }) => table.rowSecurity), policies = statements.flatMap(({ file, table }) => table.policies.map(policy => ({ file, ...policy })));
     if (secured) claims.push({
       plane: "detected", certainty: "confirmed", text: `Row-level security is switched on${policies.length ? ` with ${andMore(policies.map(policy => policy.name), 6)}` : ", and no policy was found, so only privileged roles can read it"}. Whether the rules are right was not checked.`,
-      evidenceRefs: [record(`table-site:${secured.file}:${secured.table.rowSecurity}`, `${secured.file}:${secured.table.rowSecurity} enables row-level security on ${name}`, secured.file, secured.table.rowSecurity!), ...policies.slice(0, 6).map(policy => record(`table-site:${policy.file}:${policy.line}`, `${policy.file}:${policy.line} creates the policy ${policy.name}`, policy.file, policy.line))]
+      evidenceRefs: [record(`table-site:${secured.file}:${secured.table.rowSecurity}`, `enables row-level security on ${name}`, secured.file, secured.table.rowSecurity!), ...policies.slice(0, 6).map(policy => record(`table-site:${policy.file}:${policy.line}`, `creates the policy ${policy.name}`, policy.file, policy.line))]
     });
     nodes.set(`table:${name}`, {
       id: `table:${name}`, kind: "software:table", title: name, summary: columns.length ? `Stores ${andMore(columns, 5)}.` : "Database table.", position: { x: 60, y: 60 },

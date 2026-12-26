@@ -1,4 +1,5 @@
 // What a connected model is told about the map, and how its untrusted reply is turned into something safe to show.
+import { coverageWarning } from "./outline.js";
 import { applyEdits, GRAPH_EDIT_SCHEMA, MAX_EDITS, type EditResult } from "./edit.js";
 import { validateExplanation, type ExplanationStep, type RevimExplanation, type VisualAction } from "./explanation.js";
 import { GraphIndex } from "./graph.js";
@@ -37,7 +38,7 @@ export function mapOverview(document: RevimDocument, scopeId: string | null = nu
   const parts = index.children(scopeId);
   const inside = new Set(parts.map(node => node.id));
   return {
-    project: document.project, totals: { nodes: document.nodes.length, connections: document.relationships.length },
+    project: document.project, ...(coverageWarning(document.coverage) ? { warning: coverageWarning(document.coverage) } : {}), totals: { nodes: document.nodes.length, connections: document.relationships.length },
     scope: scopeId === null ? "top level" : brief(index, index.nodes.get(scopeId)!),
     parts: parts.slice(0, 200).map(node => brief(index, node)), ...(parts.length > 200 ? { omittedParts: parts.length - 200 } : {}),
     connections: document.relationships.filter(edge => inside.has(edge.source) && inside.has(edge.target)).slice(0, 300).map(wire),

@@ -89,13 +89,15 @@ flowchart LR
 
 The map is a text file in your project, so you can commit it and review it like code. The wires tell you how sure Revim is:
 
+Open **What this map covers** to see what was read, what is missing because Revim cannot read the language, and why some files have no connections. For a language model, `revim outline` prints the whole map as short text.
+
 | Wire | Meaning |
 |---|---|
 | Solid | Backed by a source, such as an import on a certain line |
 | Dashed | Worked out from names or structure. Check it before relying on it |
 | Dotted | Planned, not found in the code |
 
-**Languages:** TypeScript, JavaScript, Python, Go, Java, Kotlin and SQL. Revim also finds Express and Next.js routes, and shows which page calls which route and which code uses which table.
+**Languages:** TypeScript, JavaScript, Python, Go, Java, Kotlin, Dart, Swift and SQL. Revim also finds Express, Next.js and Flutter (go_router and `MaterialApp`) routes, and shows which page calls which route and which code uses which table.
 
 ## Connect your coding agent
 
@@ -143,7 +145,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Area | State |
 |---|---|
 | Live map in VS Code, with search, history, notes and layout | Works |
-| Reading seven languages, including routes and database tables | Works |
+| Reading nine languages, including routes and database tables | Works |
 | Built-in answers with evidence | Works |
 | Goals, requirements and checks | Works |
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
@@ -164,8 +166,8 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 <details>
 <summary><b>Known limits</b></summary>
 
-- Rust, C#, Ruby, PHP and other languages are not read. Neither is runtime behaviour.
-- In Go, Java and Kotlin, files that use each other within one package without an import are not connected.
+- Rust, C#, C++, Ruby, PHP and other languages are not read. The map says how many such files it is missing. Neither is runtime behaviour.
+- In Go, Java, Kotlin and Swift, files that use each other within one package without an import are not connected.
 - Routes are found for Express-style and Next.js code only, without prefixes added in another file.
 - Groups are guessed from folders and package descriptions until you name them.
 - Costs are not analysed. Security and quality problems come only from reports you import.
