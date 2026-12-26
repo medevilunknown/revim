@@ -27,7 +27,7 @@ AI can write a feature in minutes. Reading fifty changed files to find out what 
 | **What happens if I change this?** | One click lights up everything that relies on it |
 | **Is it what I asked for?** | You write the goal. Revim shows which parts have code, which have none, and which nobody has checked |
 
-It runs on your computer. There is no account and no telemetry, and nothing is sent anywhere unless you connect an AI and agree.
+It runs on your computer. There is no account and no telemetry, and nothing about you or your project is sent anywhere unless you connect an AI and agree.
 
 ## Install
 
@@ -44,7 +44,11 @@ Then one command builds Revim, installs it into VS Code, maps your project and o
 npm run setup /path/to/your/project
 ```
 
-To install or update in one go on macOS or Linux, paste this. It keeps the code in `~/revim`:
+**Without a terminal:** download [revim-vscode.vsix](https://github.com/medevilunknown/revim/releases/latest/download/revim-vscode.vsix). In VS Code, run **Extensions: Install from VSIX...** from the Command Palette and pick the file.
+
+**Updates come by themselves.** Revim asks GitHub every few hours while it is in use and installs a new version when there is one. The new version starts the next time you open VS Code. **Revim: Check for Updates** asks right away, and the `revim.autoUpdate` setting turns this off.
+
+To build the newest code yourself on macOS or Linux, paste this. It keeps the code in `~/revim`:
 
 ```sh
 ([ -d ~/revim ] || git clone https://github.com/medevilunknown/revim.git ~/revim) && cd ~/revim && git pull && npm run setup
@@ -130,13 +134,15 @@ Once an AI is connected, the question box has these controls:
 
 | Control | What it does |
 |---|---|
-| **+** | Adds project files, recent changes or known problems to the question |
+| **+** | Adds project files, recent changes or known problems to the question, or starts a new conversation |
 | Ask, Edit map | Answers only, or may suggest map edits that you approve |
 | Manual, Accept edits, Plan, Auto | Starts Claude Code in the terminal on what you selected, in that permission mode. Revim remembers the mode for each project |
 | Model and effort | Lists the models your AI reports, with its own names and descriptions. Effort appears only for models that are known to support it |
 | Microphone and talk | Writes down what you say, or holds a spoken conversation. Needs ffmpeg and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on macOS or Linux; without them the button explains how to dictate with your system |
 
-Revim asks before it sends anything, and can show you exactly what it would send. If the answer suggests changes to the map, you see the list and decide. Your provider may charge you.
+Revim asks before it sends anything, and can show you exactly what it would send. If the answer suggests changes to the map, they are listed under the answer with an **Apply** button. Nothing changes until you press it, and you can undo it. If the suggestion exists only in words, the button is **Draft map changes**: it asks your AI for the exact changes and then shows them to you. Your provider may charge you for each question and draft.
+
+Your AI remembers the conversation about each map: your latest questions, its answers, what it suggested and whether you applied it. It also sees what coding agents reported as finished. Revim keeps this in VS Code on your computer, not in your project, and sends it with your next question. **Start a new conversation** in the **+** menu forgets it.
 
 ## What is done so far
 
@@ -157,7 +163,8 @@ Revim is an early version. This table separates what works from what is only pla
 | Voice | Built, and tested with a stand-in recorder and transcriber only |
 | Command line and offline export | Works |
 | Windows and Linux | Automated tests pass, including a real VS Code window on Linux. Not tried by hand |
-| VS Code Marketplace | Not published. Install from source |
+| Automatic updates | Built and tested with a stand-in for GitHub, plus a real install into VS Code |
+| VS Code Marketplace | Not published. Install the file from GitHub, or from source |
 | Cost advice | Planned |
 | Agents isolated in a sandbox | Planned. Harness runs use a separate Git copy, which is not a sandbox |
 

@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 // Independent windows, each with its own project and profile, run at the same time. REVIM_HOST_PART runs only one.
-const PARTS = ['live', 'vision', 'project'];
+const PARTS = ['live', 'vision', 'project', 'ask'];
 for (const part of process.env.REVIM_HOST_PART ? PARTS.filter(name => name === process.env.REVIM_HOST_PART) : PARTS) run(part);
 function run(part) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `revim-host-${part}-`));

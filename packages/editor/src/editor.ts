@@ -129,6 +129,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     mascot: host.mascot("explaining"),
     apply: applyStep,
     clear: () => { step = null; decorate(); shell.focus(); },
+    approve: ({ id }) => host.post({ type: "applyProposal", id }),
     nodeName: id => { const node = index.nodes.get(id); return node ? nodeTitle(node) : id; },
     evidenceName: id => documentModel?.evidence?.find(item => item.id === id)?.summary ?? id
   });
@@ -1050,7 +1051,8 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       case "history": if (!documentModel) history.snapshots = message.snapshots; break;
       case "document": receiveDocument(message); break;
       case "analysisStatus": setStatus(message.status, message.message); break;
-      case "explanation": if (past) leavePast(); player.play(message.explanation); inspector.composer.speak(message.explanation.steps.map(step => step.text).join(" ")); break;
+      case "explanation": if (past) leavePast(); player.play(message.explanation, message.proposal); inspector.composer.speak(message.explanation.steps.map(step => step.text).join(" ")); break;
+      case "proposal": player.settle(message.id, message.state, message.error); break;
       case "voice": inspector.composer.setVoice(message); break;
       case "attached": inspector.composer.attach(message.items); break;
       case "connections": inspector.composer.setConnections(message); break;

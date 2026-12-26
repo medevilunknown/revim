@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import { execFile } from "node:child_process";
 import type { EditorMessage, HostMessage, RunSummary, TaskRecord } from "@revim/editor";
 import { stableCommand } from "./agent";
+import { finishedWork } from "./conversation";
 
 type Action = "records" | "baseline" | "tools" | "tools-map" | "harness" | "select" | "import" | "changes";
 const isList = (value: unknown): value is Array<Record<string, unknown>> => Array.isArray(value) && value.every(item => typeof item === "object" && item !== null);
@@ -50,6 +51,8 @@ export class Project {
       return `Known problems from imported reports:\n${findings.flatMap(run => run.findings.map(item => `- ${run.tool}: ${item.path ?? "no file"}${item.line ? `:${item.line}` : ""}: ${item.name}. ${item.text}`)).slice(-60).join("\n") || "none recorded"}`;
     })));
   }
+  /** What coding agents finished here, so that a later question can build on it. */
+  async finished(): Promise<string> { try { return finishedWork((await this.records() as Extract<HostMessage, { type: "records" }>).tasks); } catch { return ""; } }
   /** Leaves a request where a connected agent reads it. */
   async share(references: string[], objective: string): Promise<void> { await this.call("select", { references, objective }); }
 

@@ -36,6 +36,9 @@ export type AgentMode = "manual" | "acceptEdits" | "plan" | "auto";
 export type AskMode = "ask" | "map" | AgentMode;
 export interface Attachment { kind: "files" | "changes" | "problems"; label: string }
 
+/** A change that an answer suggests. Without `changes` it exists only in words, so the AI still has to draft the map edits. */
+export interface Proposal { id: string; changes: string[] }
+
 export type HostMessage =
   | { type: "document"; document: RevimDocument | null; error: string | null; revision?: string;
       /** The reader approved this change here, so the canvas can undo it. */
@@ -43,7 +46,9 @@ export type HostMessage =
   | { type: "history"; snapshots: Snapshot[] }
   | { type: "analysisStatus"; status: "pending" | "current" | "error" | "paused"; message: string }
   | { type: "sourcePreview"; nodeId: string; path?: string; line?: number; lines?: PreviewLine[]; error?: string }
-  | { type: "explanation"; explanation: RevimExplanation }
+  | { type: "explanation"; explanation: RevimExplanation; proposal?: Proposal }
+  /** What became of a proposal after the reader pressed its button. */
+  | { type: "proposal"; id: string; state: "ready" | "applied"; error?: string }
   | { type: "reveal"; nodeId: string }
   /** The map as it was at a commit, drawn with today's names and groups. */
   | { type: "baseline"; label: string; nodes: RevimNode[]; relationships: RevimRelationship[]; error?: undefined } | { type: "baseline"; error: string }
@@ -73,6 +78,10 @@ export type EditorMessage =
   | { type: "openAsText" }
   /** Free-form question or change request; `nodeId` is the part it is about. */
   | { type: "ask"; question: string; nodeId?: string; mode?: AskMode; attached?: Attachment[] }
+  /** The reader approves the listed changes, or asks for a draft of a proposal that has none yet. */
+  | { type: "applyProposal"; id: string }
+  /** Forgets the earlier questions and answers about this map. */
+  | { type: "newConversation" }
   | { type: "attachFiles" }
   | { type: "setModel"; model: string }
   | { type: "setEffort"; effort: string }

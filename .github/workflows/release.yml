@@ -1,61 +1,60 @@
 name: Release VS Code Extension
 
+# Every change to the extension that reaches main becomes a release. Installed copies of Revim update themselves from it.
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+    paths:
+      - "apps/vscode-extension/**"
+      - "packages/**"
+      - "package-lock.json"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag to publish (for example, v0.1.0)"
-        required: true
-        type: string
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
 
 jobs:
-  build-and-release:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
-
       - run: npm ci
       - run: npm run check
-      - run: npm run package:vsix
-
-      - name: Determine release tag
-        id: tag
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "value=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload VSIX artifact
-        uses: actions/upload-artifact@v4
+      # The same numbering as `npm run setup`: the last part is the time, so a later build is always newer.
+      - id: version
+        run: echo "value=$(node -p "require('./apps/vscode-extension/package.json').version.split('.').slice(0, 2).join('.')").$(date +%s)" >> "$GITHUB_OUTPUT"
+      - run: npx vsce package "$VERSION" --no-git-tag-version --no-update-package-json --no-dependencies --no-yarn --out ../../revim-vscode.vsix
+        working-directory: apps/vscode-extension
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+      - uses: actions/upload-artifact@v4
         with:
-          name: revim-vscode-${{ steps.tag.outputs.value }}
+          name: revim-vscode
           path: revim-vscode.vsix
           if-no-files-found: error
 
-      - name: Publish GitHub release
+  # Only this job may write, and it runs no project code.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: revim-vscode
+      - run: gh release create "v$VERSION" revim-vscode.vsix --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Revim $VERSION" --generate-notes --latest
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.tag.outputs.value }}
-        run: |
-          mv revim-vscode.vsix "revim-vscode-${RELEASE_TAG}.vsix"
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "revim-vscode-${RELEASE_TAG}.vsix" --clobber
-          else
-            gh release create "$RELEASE_TAG" "revim-vscode-${RELEASE_TAG}.vsix" \
-              --title "Revim ${RELEASE_TAG}" \
-              --generate-notes
-          fi
+          VERSION: ${{ needs.build.outputs.version }}

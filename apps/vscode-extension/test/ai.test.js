@@ -7,7 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { build } = require("esbuild");
 
-let ai, agent, voice, claude, vscode, folder;
+let ai, agent, voice, claude, conversation, update, vscode, folder;
 test.before(async () => {
   // A Claude Code that is really installed here must never be started by a test.
   process.env.PATH = (process.env.PATH ?? "").split(path.delimiter).filter(place => !["claude", "claude.exe", "claude.cmd"].some(name => fs.existsSync(path.join(place, name)))).join(path.delimiter);
@@ -15,8 +15,8 @@ test.before(async () => {
   fs.mkdirSync(path.join(folder, "src"));
   fs.writeFileSync(path.join(folder, "src", "pay.ts"), 'const apiKey = "sk-live-abcdefghijklmnopqrstuvwxyz123456";\nexport const pay = 1;\n');
   fs.writeFileSync(path.join(folder, ".env"), "TOKEN=hidden-value\n");
-  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as voice from "./src/voice"; export * as claude from "./src/claude"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
-  ({ ai, agent, voice, claude, vscode } = require(path.join(folder, "bundle.cjs")));
+  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as voice from "./src/voice"; export * as claude from "./src/claude"; export * as conversation from "./src/conversation"; export * as update from "./src/update"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
+  ({ ai, agent, voice, claude, conversation, update, vscode } = require(path.join(folder, "bundle.cjs")));
   vscode = vscode.default ?? vscode;
 });
 test.after(() => fs.rmSync(folder, { recursive: true, force: true }));
@@ -245,4 +245,48 @@ test("handing work to the agent types a fixed request, never the person's words"
   await agent.startWork(context, vscode.Uri.file(folder), "$(touch x)", "high; x", "bypassPermissions");
   assert.doesNotMatch(vscode.asked.at(-1).detail.text, /touch|; x|--model|--effort|bypass/);
   assert.match(vscode.asked.at(-1).detail.text, /--permission-mode manual$/, "anything unknown falls back to asking");
+});
+test("a conversation remembers suggestions and what became of them, within limits and permissions", async () => {
+  const kept = new Map(), storage = { get: key => kept.get(key), update: async (key, value) => { if (value === undefined) kept.delete(key); else kept.set(key, value); }, keys: () => [...kept.keys()] };
+  const talk = new conversation.Conversation(storage, "map"), say = (id, more = {}) => talk.add({ id, question: `Question ${id}`, answer: `Answer ${id}`, outcome: "answered", ...more });
+  await say("a", { changes: ["Renamed Pay to Payments."], outcome: "suggested" });
+  assert.match(talk.describe(true), /Reader: Question a\nYou: Answer a\nYou suggested these map changes:\n- Renamed Pay to Payments\.\nThe reader has not applied this\./);
+  await talk.applied("a");
+  assert.match(new conversation.Conversation(storage, "map").describe(true), /The reader applied this/, "it survives a reload");
+  await say("b", { source: true });
+  assert.doesNotMatch(talk.describe(false), /Question b/, "an answer that may quote source stays out when only the map may be sent");
+  for (let index = 0; index < 20; index += 1) await say(`n${index}`, { answer: "x".repeat(5000) });
+  const text = talk.describe(true);
+  assert.ok(text.length <= 12_000); assert.match(text, /Question n19/); assert.doesNotMatch(text, /Question a/);
+  assert.equal(kept.get("revim.conversation:map").length, 12);
+  assert.equal(new conversation.Conversation(storage, "other").describe(true), "", "maps do not share a conversation");
+  kept.set("else", 1);
+  await conversation.forgetConversations(storage);
+  assert.deepEqual([...kept.keys()], ["else"]);
+  const task = { id: "1", title: "Add refunds", author: "Agent", startedAt: "2026-12-01T00:00:00Z" };
+  assert.equal(conversation.finishedWork([task]), "");
+  assert.match(conversation.finishedWork([{ ...task, finishedAt: "2026-12-02T00:00:00Z", changeset: { headline: "2 files changed" } }]), /Add refunds \(Agent, 2026-12-02\)\. 2 files changed/);
+});
+test("an update is installed only when it is newer, published here and unchanged", async t => {
+  const { createHash } = require("node:crypto"), content = Buffer.from("a packaged extension"), sha = createHash("sha256").update(content).digest("hex");
+  const release = (version, more = {}) => ({ tag_name: `v${version}`, assets: [{ name: "revim-vscode.vsix", digest: `sha256:${sha}`, browser_download_url: `https://github.com/medevilunknown/revim/releases/download/v${version}/revim-vscode.vsix` }], ...more });
+  assert.equal(update.isNewer("0.1.1798290435", "0.1.1798290160"), true); assert.equal(update.isNewer("0.2.0", "0.1.1798290160"), true);
+  for (const [a, b] of [["0.1.5", "0.1.5"], ["0.1.4", "0.1.5"], ["latest", "0.1.0"], ["0.1", "0.0.1"]]) assert.equal(update.isNewer(a, b), false);
+  assert.ok(update.readRelease(release("0.1.2")));
+  const other = release("0.1.2"); other.assets[0].browser_download_url = "https://example.com/revim-vscode.vsix";
+  const unsigned = release("0.1.2"); delete unsigned.assets[0].digest;
+  for (const bad of [null, {}, other, unsigned, release("0.1.2", { draft: true }), release("0.1.2", { prerelease: true }), release("../0.1.2")]) assert.equal(update.readRelease(bad), undefined);
+
+  const extensions = fs.mkdtempSync(path.join(folder, "extensions-")), requests = [], installed = [];
+  const context = { ...vscode.context, extensionMode: 1, extension: { packageJSON: { version: "0.1.100" } }, extensionUri: vscode.Uri.file(path.join(extensions, "revim.revim-vscode-0.1.100")), globalStorageUri: vscode.Uri.file(path.join(extensions, "storage")) };
+  vscode.onCommand = file => { installed.push([file.fsPath, fs.readFileSync(file.fsPath, "utf8")]); }; t.after(() => { delete vscode.onCommand; });
+  const updater = (version, body = content) => new update.Updater(context, async (url, options) => { requests.push([url, options]); return url.includes("api.github.com") ? Response.json(release(version)) : new Response(body); });
+  assert.match(await updater("0.1.100").check(), /up to date/); assert.equal(requests.length, 1);
+  await assert.rejects(updater("0.1.101", Buffer.from("something else")).check(), /checksum/); assert.equal(installed.length, 0);
+  assert.match(await updater("0.1.101").check(), /0\.1\.101 is installed/);
+  assert.equal(installed[0][1], "a packaged extension"); assert.equal(fs.existsSync(installed[0][0]), false, "the download is removed");
+  assert.doesNotMatch(JSON.stringify(requests), new RegExp(`Shop|${path.basename(folder)}`), "nothing about the project is sent");
+  fs.mkdirSync(path.join(extensions, "revim.revim-vscode-0.1.101"));
+  const before = requests.length; await updater("0.1.101").check(); assert.equal(requests.length, before + 1, "an installed version is not downloaded again");
+  assert.equal(updater("0.1.101").wanted(), false, "it does not ask again right away");
 });

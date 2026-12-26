@@ -30,7 +30,7 @@ Run **Revim: Connect Your Coding Agent**. Claude Code, Codex, Gemini CLI, Copilo
 
 ## Use your own AI
 
-Type a question under **Ask Revim** and choose a model: one from VS Code, Ollama on your computer, Claude, or any service that speaks the OpenAI chat format. Revim asks before sending anything and shows suggested map changes before applying them. Keys are kept in your system's secret storage. Your provider may charge you. **Revim: Disconnect the AI and Delete Its Key** removes it.
+Type a question under **Ask Revim** and choose a model: one from VS Code, Ollama on your computer, Claude, or any service that speaks the OpenAI chat format. Revim asks before sending anything and lists suggested map changes with an **Apply** button. It remembers your latest questions, its suggestions and what you applied, until you choose **Start a new conversation** in the **+** menu. Keys are kept in your system's secret storage. Your provider may charge you. **Revim: Disconnect the AI and Delete Its Key** removes it.
 
 ## Live updates
 
@@ -42,6 +42,6 @@ Runtime behaviour and other languages are not analysed. Routes are found for Exp
 
 ## Privacy
 
-Revim works offline, needs no account and collects no telemetry. It sends something only if you choose an AI and agree. It reads files only in folders you have trusted.
+Revim works offline, needs no account and collects no telemetry. It sends something about your project only if you choose an AI and agree. It asks GitHub for new versions every few hours and installs them; the `revim.autoUpdate` setting turns that off. It reads files only in folders you have trusted.
 
 [File format](https://github.com/medevilunknown/revim/blob/main/specifications/revim-format-v1.md) · [Report a problem](https://github.com/medevilunknown/revim/issues)

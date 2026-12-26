@@ -2,6 +2,14 @@
 
 Each entry says what was chosen, why, and what would change it. Newest first.
 
+## 27. Revim updates itself from GitHub releases
+
+Updating from a terminal left most people on an old version. The Marketplace would do this for us but needs a publisher account that the project does not have. Until then, each change to the extension that reaches `main` and passes its tests becomes a release, and installed copies fetch it. The request carries nothing about the person or project. The new version waits for the next start of VS Code, because replacing a running extension leaves open maps blank. Updates follow VS Code's own switch for extension updates as well as Revim's. **Revisit** when Revim is on the Marketplace: remove this and let VS Code do it.
+
+## 26. A suggestion waits in the answer, and the conversation is remembered
+
+A pop-up that asked for approval covered the answer that explained the change. The changes are now listed under the answer with an Apply button. The canvas only names the suggestion; the edits stay in the extension and are checked again against the current map when they are applied. A suggestion made only in words gets a button that asks for a draft, because applying something nobody has seen would skip the approval. Each question used to go out alone, so an AI could not build on its own proposal. The last 12 exchanges of a map, with what became of each suggestion, now go along as data. They are kept in VS Code's storage, never in the project. Answers given after reading source code are left out when only the map may be sent. **Revisit** when a provider offers sessions of its own that Revim can continue.
+
 ## 25. A map says what it lacks
 
 A map that looks complete but leaves out a language misleads. Every scan counts the files it cannot read and stores that in `coverage`, which the editor, the command line and connected agents show first. A file without connections says whether that is expected, caused by something missing, or unclear. Revim never calls code unused, because it cannot see everything that loads a file. Generated, minified and vendored files are left out and counted. The map file stays complete for checking; `revim outline` gives the short form. **Revisit** the long identities in the file with format 2.

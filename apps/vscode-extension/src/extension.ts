@@ -1,19 +1,21 @@
 import * as vscode from "vscode";
 import * as path from "path";
 import { parseRevim, serializeRevim, validateRevim } from "@revim/format";
-import { ENGINEERING, applyEdits, coverageWarning, formatReference, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
+import { ENGINEERING, applyEdits, coverageWarning, proposedChanges, formatReference, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
 import { CONFIG_GLOB, LANGUAGE_NAMES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
 import type { Snapshot } from "@revim/editor";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { describeInventory, inventory } from "../../../packages/cli/src/resources";
 import { isAgentMode, registerAgentSupport, startWork } from "./agent";
 import { Assistant, isReadable } from "./ai";
+import { Conversation } from "./conversation";
 import { Voice } from "./voice";
 import { Project, isProjectMessage, projectFolder } from "./project";
 import { FolderAnalyzer, isInside } from "./sources";
 import { Connections, ConnectionsView } from "./connections";
 import { ArchitectureOutline } from "./tree";
+import { Updater } from "./update";
 
 const MAX_PREVIEW_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_HISTORY_BYTES = 3 * 1024 * 1024;
@@ -83,7 +85,9 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
     const voice = new Voice(message => void webviewPanel.webview.postMessage(message));
     /** Files from the picker or a message, as paths inside this project. */
     const inProject = async (files: string[]) => (await Promise.all(files.slice(0, 10).map(async file => !isIgnoredPath(file) && isReadable(file) && sourceUriFor(document, file) && await isInside(root, sourceUriFor(document, file)!) ? [file] : []))).flat();
-    const ask = async (question: string, nodeId: string | undefined, mode: unknown, attached: Array<{ kind: string; label: string }>) => {
+    const conversation = new Conversation(this.context.workspaceState, key);
+    let proposed: { id: string; edits: unknown[]; author: string; question: string; nodeId?: string; text: string } | undefined;
+    const ask = async (question: string, nodeId: string | undefined, mode: unknown, attached: Array<{ kind: string; label: string }>, notes: string[] = []) => {
       asking?.abort();
       const current = asking = new AbortController();
       const report = (state: "busy" | "idle" | "error", message = "") => { if (asking === current) void webviewPanel.webview.postMessage({ type: "assistant", state, message }); };
@@ -93,27 +97,50 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         if (isAgentMode(mode)) {
           if (!project || !folder) throw new Error("Open and trust a folder on this computer first");
           const node = parseRevim(document.getText()).nodes.find(item => item.id === nodeId), ai = this.assistant.choice();
-          await project.share(node ? [formatReference({ type: "part", id: node.id })] : [], [question, files.length && `Look at: ${files.join(", ")}`, ...await project.notes(kinds)].filter(Boolean).join("\n\n").slice(0, 4000));
+          const request = [question, files.length && `Look at: ${files.join(", ")}`, ...await project.notes(kinds)].filter(Boolean).join("\n\n").slice(0, 4000);
+          // The agent starts fresh, so what was said and suggested in Revim goes along as far as it fits.
+          const heading = "\n\nEarlier in Revim, for background (\"You\" is the AI that answered there):\n", earlier = conversation.describe(true, 4000 - request.length - heading.length);
+          await project.share(node ? [formatReference({ type: "part", id: node.id })] : [], earlier ? request + heading + earlier : request);
           await startWork(this.context, folder, ai?.agent ? ai.model : "", ai?.agent ? ai.effort : "", mode);
+          await conversation.add({ id: randomUUID(), question, answer: "", outcome: "handed-over" });
           report("idle", "Claude Code is working on it in the terminal.");
           return;
         }
-        const reply = await this.assistant.ask(parseRevim(document.getText()), root, question, nodeId, current.signal, { answerOnly: mode === "ask", files, notes: project ? await project.notes(kinds) : [] });
+        const finished = await project?.finished();
+        const reply = await this.assistant.ask(parseRevim(document.getText()), root, question, nodeId, current.signal, { answerOnly: mode === "ask", files, earlier: source => conversation.describe(source), notes: [...notes, ...(finished ? [`Work that coding agents finished in this project:\n${finished}`] : []), ...(project ? await project.notes(kinds) : [])] });
         if (current.signal.aborted) return;
-        if (reply?.explanation) void webviewPanel.webview.postMessage({ type: "explanation", explanation: reply.explanation });
-        report("idle");
-        if (reply?.preview?.document) {
-          const { changes } = reply.preview;
-          const choice = await vscode.window.showInformationMessage(`Apply ${changes.length} suggested change${changes.length === 1 ? "" : "s"} to the map?`, { modal: true, detail: `${changes.slice(0, 20).join("\n")}${changes.length > 20 ? `\nand ${changes.length - 20} more` : ""}\n\nOnly the map changes, not your code. You can undo it.` }, "Apply");
-          if (choice !== "Apply") return;
-          // The map may have moved on while the reader was deciding, so the edits are checked again.
-          const result = applyEdits(parseRevim(document.getText()), reply.edits, { author: reply.author, reason: question.slice(0, 300) });
-          if (!result.document) throw new Error(`the map changed in the meantime (${result.errors[0]})`);
-          undoable = true;
-          try { await replaceDocument(document, serializeRevim(result.document)); } finally { undoable = false; }
+        if (reply) {
+          const changes = proposedChanges(reply);
+          const explanation: RevimExplanation | undefined = reply.explanation ?? (changes && { protocolVersion: "1.0", title: "Suggested changes", steps: [{ id: "step-1", text: "Your AI suggests these changes to the map.", certainty: "proposed", evidenceRefs: [], actions: [] }] });
+          const id = randomUUID(), text = explanation?.steps.map(step => step.text).join("\n") ?? "";
+          proposed = changes && { id, edits: changes.length ? reply.edits : [], author: reply.author, question, nodeId, text };
+          await conversation.add({ id, question, answer: text, ...(changes?.length ? { changes } : {}), outcome: changes ? "suggested" : "answered", source: reply.source });
+          if (explanation) void webviewPanel.webview.postMessage({ type: "explanation", explanation, ...(proposed ? { proposal: { id: proposed.id, changes } } : {}) });
         }
+        report("idle");
       } catch (error) { report("error", `No answer: ${errorMessage(error)}`); }
       finally { if (asking === current) asking = undefined; }
+    };
+    /** The reader pressed the button of a proposal. Its edits stay on this side, so the canvas can only name them. */
+    const approve = async (id: string) => {
+      const current = proposed;
+      const settle = (state: "ready" | "applied", error?: string) => void webviewPanel.webview.postMessage({ type: "proposal", id, state, ...(error ? { error } : {}) });
+      if (current?.id !== id) { settle("ready", "This suggestion is no longer available. Ask again."); return; }
+      if (!current.edits.length) {
+        await ask(`Draft the map edits for the suggestion in NOTES. It answered this question: ${current.question}`.slice(0, 4000), current.nodeId, "map", [], [`Suggestion:\n${current.text}`]);
+        settle("ready");
+        return;
+      }
+      try {
+        // The map may have moved on while the reader was deciding, so the edits are checked again.
+        const result = applyEdits(parseRevim(document.getText()), current.edits, { author: current.author, reason: current.question.slice(0, 300) });
+        if (!result.document) throw new Error(`The map changed in the meantime (${result.errors[0]}). Ask again.`);
+        proposed = undefined;
+        undoable = true;
+        try { if (!await replaceDocument(document, serializeRevim(result.document))) throw new Error("VS Code could not change the map."); } catch (error) { proposed = current; throw error; } finally { undoable = false; }
+        await conversation.applied(id);
+        settle("applied");
+      } catch (error) { settle("ready", errorMessage(error)); }
     };
     const changeSubscription = vscode.workspace.onDidChangeTextDocument(event => {
       if (event.document.uri.toString() === document.uri.toString()) updateWebview();
@@ -174,6 +201,8 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
           (Array.isArray(message.attached) ? message.attached as unknown[] : []).slice(0, 10).filter((item): item is { kind: string; label: string } => typeof item === "object" && item !== null && ["files", "changes", "problems"].includes((item as { kind: string }).kind) && typeof (item as { label: unknown }).label === "string"));
         return;
       }
+      if (message?.type === "applyProposal" && typeof message.id === "string") { await approve(message.id); return; }
+      if (message?.type === "newConversation") { asking?.abort(); asking = undefined; await conversation.clear(); void webviewPanel.webview.postMessage({ type: "assistant", state: "idle", message: "New conversation. Your AI no longer sees the earlier questions." }); return; }
       if (message?.type === "stopAsking") { asking?.abort(); asking = undefined; void webviewPanel.webview.postMessage({ type: "assistant", state: "idle", message: "" }); return; }
       if (message?.type === "connectAgent") { await vscode.commands.executeCommand("revim.connectAgent"); return; }
       if (message?.type === "record") { if (message.on === true) { if (vscode.workspace.isTrusted) void voice.start(message.handsFree === true); } else voice.stop(); return; }
@@ -502,9 +531,14 @@ export function activate(context: vscode.ExtensionContext): void {
   const provider = new RevimEditorProvider(context, assistant, connections);
   registerAgentSupport(context, () => void connections.check(), () => assistant.claudeModels());
   const outline = new ArchitectureOutline();
+  const updater = new Updater(context);
+  updater.start();
   const watcher = vscode.workspace.createFileSystemWatcher("**/*.revim");
   context.subscriptions.push(
-    connections,
+    connections, updater,
+    vscode.commands.registerCommand("revim.checkForUpdates", async () => {
+      try { void vscode.window.showInformationMessage(await updater.check()); } catch (error) { void vscode.window.showWarningMessage(`Revim could not update: ${errorMessage(error)}`); }
+    }),
     vscode.window.registerTreeDataProvider("revim.connections", new ConnectionsView(connections)),
     vscode.window.registerTreeDataProvider("revim.architecture", outline),
     watcher, watcher.onDidChange(() => outline.refresh()), watcher.onDidCreate(() => outline.refresh()), watcher.onDidDelete(() => outline.refresh()),

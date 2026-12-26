@@ -9,12 +9,15 @@ import { ANSWER_ONLY, EFFORTS, USUAL_MODELS, claudeEnvironment, claudeModels, ty
 import { GraphIndex, assistantPrompt, readAssistantReply, type AssistantPrompt, type AssistantReply, type RevimDocument } from "@revim/core";
 import type { AiChoice } from "@revim/editor";
 import { languageOf } from "@revim/analyzer";
+import { forgetConversations } from "./conversation";
 import { isInside } from "./sources";
 
 type Provider = "claude-code" | "vscode" | "anthropic" | "openai-compatible";
 interface Settings { provider: Provider; model: string; baseUrl: string; effort?: string }
 /** What a reader adds to one question. Files they pick by hand are sent even when they otherwise share only the map. */
-export interface Extras { answerOnly?: boolean; files?: string[]; notes?: string[] }
+export interface Extras { answerOnly?: boolean; files?: string[]; notes?: string[];
+  /** The conversation so far, as far as it may be sent. */
+  earlier?: (source: boolean) => string }
 interface Turn { role: "user" | "assistant"; text: string }
 interface Consent { destination: string; source: boolean }
 
@@ -273,6 +276,7 @@ export class Assistant {
     if (current && current.provider !== "vscode" && current.provider !== "claude-code") try { await this.context.secrets.delete(secretName(current)); } catch { /* An invalid address has no key. */ }
     for (const key of ["provider", "model", "baseUrl", "effort"]) await vscode.workspace.getConfiguration("revim.ai").update(key, undefined, vscode.ConfigurationTarget.Global);
     await this.context.workspaceState.update(CONSENT, undefined);
+    await forgetConversations(this.context.workspaceState);
     void vscode.window.showInformationMessage("Revim is no longer connected to an AI. The key and permission were removed.");
   }
 
@@ -305,7 +309,7 @@ export class Assistant {
     if (known?.destination === destination.id) return known;
     const choice = await vscode.window.showWarningMessage(`Send this project's map to ${destination.label}?`, {
       modal: true,
-      detail: "Your question goes with the map: names, descriptions, file paths and connections. You can also include the source of the part you select, which gives better answers. Text that looks like a key or password is removed, but check before sending private code. Revim asks once per project."
+      detail: "Your question and the earlier ones of this conversation go with the map: names, descriptions, file paths and connections. You can also include the source of the part you select, which gives better answers. Text that looks like a key or password is removed, but check before sending private code. Revim asks once per project."
     }, "Send Map Only", "Send Map and Source", "See What Is Sent");
     if (!choice) return undefined;
     if (choice === "See What Is Sent") {
@@ -317,14 +321,14 @@ export class Assistant {
     return consent;
   }
 
-  async ask(document: RevimDocument, root: vscode.Uri, question: string, nodeId: string | undefined, signal: AbortSignal, extras: Extras = {}): Promise<(AssistantReply & { author: string }) | undefined> {
+  async ask(document: RevimDocument, root: vscode.Uri, question: string, nodeId: string | undefined, signal: AbortSignal, extras: Extras = {}): Promise<(AssistantReply & { author: string; source: boolean }) | undefined> {
     if (!vscode.workspace.isTrusted) throw new Error("Trust this workspace before connecting an AI");
     if (!chosen() && !(await this.choose())) return undefined;
     const current = chosen();
     if (!current) return undefined;
     const build = async (source: boolean) => {
       const files = [...await this.read(root, extras.files ?? []), ...(source ? await this.sourceFiles(document, root, nodeId) : [])];
-      return assistantPrompt(document, { question, nodeId, files: files.filter((file, at) => files.findIndex(other => other.path === file.path) === at), notes: extras.notes, answerOnly: extras.answerOnly });
+      return assistantPrompt(document, { question, nodeId, files: files.filter((file, at) => files.findIndex(other => other.path === file.path) === at), notes: extras.notes, earlier: extras.earlier?.(source) || undefined, answerOnly: extras.answerOnly });
     };
     const consent = await this.consent(current, async source => { const prompt = await build(source); return `# Everything Revim would send\n\n## Rules\n\n${prompt.system}\n\n## Question and context\n\n${prompt.user}`; });
     if (!consent || signal.aborted) return undefined;
@@ -338,7 +342,7 @@ export class Assistant {
         reply = readAssistantReply(await this.request(current, prompt, turns, signal), document, author, question);
       }
       if (reply.errors.length) throw new Error(`the answer could not be used (${reply.errors[0]})`);
-      return { ...reply, ...(extras.answerOnly ? { edits: [], preview: undefined } : {}), author };
+      return { ...reply, ...(extras.answerOnly ? { edits: [], preview: undefined } : {}), author, source: consent.source || Boolean(extras.files?.length) };
     } catch (error) {
       if (signal.aborted) return undefined;
       throw new Error(this.explain(error, current));
