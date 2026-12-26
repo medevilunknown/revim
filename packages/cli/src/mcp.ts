@@ -1,7 +1,7 @@
 // Local MCP server: lets the coding agent someone already uses read and change the map over stdin and stdout.
 import { CLIENT_INFO_META_KEY, McpServer, fromJsonSchema, type CallToolResult, type ServerContext } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { GRAPH_EDIT_SCHEMA, INTENTS, MAX_EDITS, QUESTIONS, currentFindings, describeChangeset, describeNode, describeVision, explainNode, findNodes, mapOverview, readAssistantReply, type Changeset, type Intent, type Question } from "@revim/core";
+import { GRAPH_EDIT_SCHEMA, INTENTS, MAX_EDITS, QUESTIONS, currentFindings, describeChangeset, describeNode, describeVision, explainNode, findNodes, mapOverview, outlineMap, readAssistantReply, type Changeset, type Intent, type Question } from "@revim/core";
 import { inventory } from "./resources.js";
 import type { MapStore } from "./store.js";
 
@@ -43,6 +43,9 @@ export function createServer(store: MapStore, version: string): McpServer {
   tool("revim_overview", "See the map", "One level of the architecture map: its parts, how they connect, and what is planned. Start here, then pass a part's id as scopeId to look inside it.",
     object({ scopeId: { type: "string", description: "Node to look inside. Omit for the top level" } }), readOnly,
     input => { const { document, revision } = store.read(input.map); return { revision, ...mapOverview(document, input.scopeId ?? null) }; });
+  tool("revim_outline", "Read the map as short text", "Every file with one line on what it is and what it uses, or only those inside one part. Much shorter than the map file. Says which code is missing from the map. For a large project, pass a part's id as scopeId.",
+    object({ scopeId: { type: "string", description: "Only this part and what it holds" } }), readOnly,
+    input => { const text = outlineMap(store.read(input.map).document, { scopeId: input.scopeId }); if (text.length > 200_000) throw new Error(`The outline has ${text.length.toLocaleString("en")} characters. Pass the scopeId of one part from revim_overview`); return { outline: text }; });
   tool("revim_find", "Find parts", "Find parts of the map by name, file path, exported symbol or description.",
     object({ query: { type: "string", minLength: 1, maxLength: 200 }, limit: { type: "integer", minimum: 1, maximum: 100 } }, ["query"]), readOnly,
     input => ({ matches: findNodes(store.read(input.map).document, input.query!, input.limit) }));

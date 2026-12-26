@@ -1,8 +1,10 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { CONFIG_GLOB, IGNORED_GLOB, MAX_CONFIG_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, SOURCE_GLOB, analyzeSources, mergeGeneratedDocument, type AnalysisCache, type AnalysisProblem, type GeneratedDocument, type SourceInput } from "@revim/analyzer";
+import { CONFIG_GLOB, IGNORED_GLOB, MAX_CONFIG_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, SOURCE_GLOB, UNREAD_GLOB, analyzeSources, mergeGeneratedDocument, type AnalysisCache, type AnalysisProblem, type GeneratedDocument, type SourceInput } from "@revim/analyzer";
 
+/** Only counted, never opened. */
+const MAX_UNREAD = 20_000;
 export interface Analysis { document: GeneratedDocument; files: number; imports: number; truncated: boolean; skipped: number; problems: AnalysisProblem[] }
 
 /** Resolves links before comparing, so that a link cannot lead a reader out of the folder. */
@@ -30,7 +32,7 @@ export class FolderAnalyzer {
 
   async run(previous: unknown, cancelled: () => boolean = () => false, progress?: (done: number, total: number) => void): Promise<Analysis | undefined> {
     const find = (glob: string, limit: number) => vscode.workspace.findFiles(new vscode.RelativePattern(this.folder, glob), IGNORED_GLOB, limit + 1);
-    const [files, configs] = await Promise.all([find(SOURCE_GLOB, MAX_SOURCE_FILES), find(CONFIG_GLOB, MAX_CONFIG_FILES)]);
+    const [files, configs, unread] = await Promise.all([find(SOURCE_GLOB, MAX_SOURCE_FILES), find(CONFIG_GLOB, MAX_CONFIG_FILES), find(UNREAD_GLOB, MAX_UNREAD)]);
     const truncated = files.length > MAX_SOURCE_FILES;
     const ordered = (uris: vscode.Uri[], limit: number) => uris.sort((a, b) => a.path.localeCompare(b.path)).slice(0, limit);
     const sources = ordered(files, MAX_SOURCE_FILES), configFiles = ordered(configs, MAX_CONFIG_FILES);
@@ -60,7 +62,7 @@ export class FolderAnalyzer {
     const present = new Set([...sourceInputs, ...configInputs].map(item => item.path));
     for (const file of this.texts.keys()) if (!present.has(file)) this.texts.delete(file);
     const problems: AnalysisProblem[] = [];
-    const generated = analyzeSources(this.folder.name, sourceInputs, configInputs, { cache: this.cache, problems });
+    const generated = analyzeSources(this.folder.name, sourceInputs, configInputs, { cache: this.cache, problems, unread: unread.map(uri => path.posix.relative(this.folder.uri.path, uri.path)) });
     return {
       document: mergeGeneratedDocument(generated, previous as Partial<GeneratedDocument> | undefined), files: sourceInputs.length,
       imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length, truncated, skipped, problems

@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { LANGUAGE_NAMES, MAX_SOURCE_FILES } from "@revim/analyzer";
 import { parseRevim } from "@revim/format";
-import { HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, visionReport, type Intent, type ToolState } from "@revim/core";
+import { HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, resolveReference, visionReport, type Intent, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
@@ -41,6 +41,7 @@ const HELP = `Revim: see what your AI builds.
   revim gaps [folder]                      List requirements and what nobody has confirmed
   revim changes [--since <commit>] [--until <commit>] [--json] [folder]
                                            Say what changed in the code since a commit (default: the last one)
+  revim outline [part] [--folder <folder>] Print the whole map as short text: every file, what it is and what it uses
   revim context <part> [--do <text>] [--intent <name>] [folder]
                                            Print focused context for an agent. Names no secrets, holds no source code
   revim import <report> [folder]           Add a SARIF, JUnit XML or stack trace report to the map
@@ -184,6 +185,19 @@ async function main(args: string[]): Promise<void> {
     console.log(`Since ${from.commit.slice(0, 9)} (${from.subject})${to ? ` up to ${to.commit.slice(0, 9)} (${to.subject})` : ""}\n\n${describeChangeset(changeset, { nameOf: id => titles.get(id) ?? id })}`);
     return;
   }
+  if (command === "outline") {
+    const { options, positional } = readOptions(rest, ["folder"], []);
+    if (positional.length > 1) throw new Error("Name at most one part.");
+    const { document } = new MapStore(options.folder ?? process.cwd()).read();
+    let scopeId: string | undefined;
+    if (positional[0]) {
+      const { reference, candidates } = resolveReference(document, positional[0]);
+      if (reference?.type !== "part") throw new Error(candidates.length ? `"${positional[0]}" could be ${candidates.join(", ")}. Name one of them.` : `"${positional[0]}" is not on the map.`);
+      scopeId = reference.id;
+    }
+    console.log(outlineMap(document, { scopeId }));
+    return;
+  }
   if (command === "context") {
     const { options, positional } = readOptions(rest, ["do", "intent"], []);
     if (!positional[0]) throw new Error("Name a part: a reference copied from Revim, a file path or a name.");
@@ -238,6 +252,8 @@ async function main(args: string[]): Promise<void> {
   const result = new MapStore(paths[0] ?? process.cwd()).refresh({ force });
   console.log(`${result.changed ? "Created" : "Already up to date:"} ${result.file}`);
   console.log(`Analyzed ${result.files} source files; found ${result.imports} import relationships.`);
+  if (result.warning) console.log(`\nWarning: ${result.warning}\n`);
+  result.summary.forEach(line => console.log(line));
   if (result.truncated) console.log(`Analysis was limited to the first ${MAX_SOURCE_FILES} files.`);
   if (result.skipped.length) console.log(`Skipped ${result.skipped.length} files larger than 2 MB: ${result.skipped.slice(0, 5).join(", ")}`);
   for (const problem of result.problems.slice(0, 10)) console.log(`Partly read ${problem.path}:${problem.line}: ${problem.message}`);

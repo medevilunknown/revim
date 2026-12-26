@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import * as path from "path";
 import { parseRevim, serializeRevim, validateRevim } from "@revim/format";
-import { ENGINEERING, applyEdits, formatReference, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
+import { ENGINEERING, applyEdits, coverageWarning, formatReference, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
 import { CONFIG_GLOB, LANGUAGE_NAMES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
 import type { Snapshot } from "@revim/editor";
 import { randomBytes } from "node:crypto";
@@ -590,12 +590,14 @@ async function analyzeWorkspace(): Promise<void> {
     }
     await vscode.workspace.fs.writeFile(outputUri, new TextEncoder().encode(serializeRevim(analysis.document)));
     await vscode.commands.executeCommand("vscode.openWith", outputUri, RevimEditorProvider.viewType);
+    const warning = coverageWarning(analysis.document.coverage);
     const notes = [
+      warning,
       analysis.truncated && `Only the first ${MAX_SOURCE_FILES.toLocaleString()} files were read.`,
       analysis.skipped && `${analysis.skipped} files were skipped because they are larger than 2 MB or outside the folder.`,
       analysis.problems.length && `${analysis.problems.length} files with syntax errors were partly read.`
     ].filter(Boolean).join(" ");
-    void vscode.window.showInformationMessage(`Revim read ${analysis.files} files and found ${analysis.imports} imports. ${notes}`.trim());
+    void vscode.window[warning ? "showWarningMessage" : "showInformationMessage"](`Revim read ${analysis.files} files and found ${analysis.imports} imports. ${notes}`.trim());
   } catch (error) {
     void vscode.window.showErrorMessage(`Revim analysis failed: ${errorMessage(error)}`);
   }

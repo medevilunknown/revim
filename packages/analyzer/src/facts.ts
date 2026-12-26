@@ -69,8 +69,8 @@ export interface LanguageAdapter {
   /** Project files, other than source, that `prepare` needs. */
   readonly configFiles?: RegExp;
   inspect(path: string, content: string): SourceFacts;
-  /** Called once per analysis; returns a resolver for this project's imports. Unknown local imports resolve to nothing. */
-  prepare(project: Project): (importer: string, reference: ImportReference) => ImportTarget[];
+  /** Called once per analysis; returns a resolver for this project's imports. Unknown local imports resolve to nothing, and what is left out on purpose to "skip". */
+  prepare(project: Project): (importer: string, reference: ImportReference) => ImportTarget[] | "skip";
 }
 
 export function normalizeSourcePath(sourcePath: string): string {
@@ -134,6 +134,15 @@ export function lineCounter(content: string): (offset: number) => number {
     while (low < high) { const middle = (low + high + 1) >> 1; if (starts[middle] <= offset) low = middle; else high = middle - 1; }
     return low + 1;
   };
+}
+
+/** Supabase and similar builders: `.from("posts").select()`. The method after it tells a table from a list or a storage bucket. */
+export function tableCalls(content: string, code: string, lineAt: (offset: number) => number, names: Map<string, string>): DataAccessReference[] {
+  return [...content.matchAll(/\.\s*from\(\s*(?:(['"])([\w.]+)\1|(?:\w+\.)?(\w+))\s*,?\s*\)\s*[!?]?\s*\.\s*(select|stream|insert|update|upsert|delete)\b/g)].flatMap(match => {
+    const table = match[2] ?? names.get(match[3]);
+    if (!table || code[match.index] !== "." || /\bstorage\s*$/.test(code.slice(Math.max(0, match.index - 40), match.index))) return [];
+    return [{ table: table.toLowerCase(), access: match[4] === "select" || match[4] === "stream" ? "reads" as const : "writes" as const, line: lineAt(match.index + match[0].indexOf("from")) }];
+  });
 }
 
 export const digest = (text: string): string => createHash("sha256").update(text).digest("base64url").slice(0, 12);

@@ -14,12 +14,12 @@ function positionScope(nodes: RevimNode[], relationships: RevimRelationship[]): 
 /** File roles come from naming conventions, so they are always recorded as inferred. */
 export function fileRole(sourcePath: string): { kind: RevimKind; role: string } {
   const rules: Array<[RegExp, RevimKind, string]> = [
-    [/(?:^|\/)(?:tests?|__tests__|e2e|spec)\/|\.(?:test|spec)\.[^/]+$/i, "software:test", "test"],
+    [/(?:^|\/)(?:tests?|__tests__|e2e|spec|integration_test)\/|\.(?:test|spec)\.[^/]+$|_test\.[^./]+$|(?:^|\/)test_[^/]+\.py$|\wTests?\.(?:swift|java|kt)$/i, "software:test", "test"],
     [/(?:^|\/)[^/]+\.config\.[^/]+$|(?:^|\/)config\//i, "software:config", "configuration"],
     [/(?:^|\/)(?:auth|authentication|authorization|session)(?:[./-])/i, "software:auth", "identity and access code"],
     [/(?:^|\/)(?:api|routes?|controllers?)\/|(?:^|\/)route\.[^/]+$/i, "software:api", "API surface"],
     [/(?:^|\/)(?:db|database|models?|repositories|storage|store|migrations?)(?:\/|\.[^/]+$)|\.sql$/i, "data", "data access code"],
-    [/(?:^|\/)(?:pages?|screens?|views?)\/|(?:page|screen|view)\.(?:tsx|jsx)$/i, "software:screen", "screen"],
+    [/(?:^|\/)(?:pages?|screens?|views?)\/|(?:page|screen|view)\.(?:tsx|jsx|dart|swift)$/i, "software:screen", "screen"],
     [/(?:^|\/)(?:services?|server|workers?)(?:\/|\.[^/]+$)|\.service\.[^/]+$/i, "service", "service"],
     [/(?:^|\/)(?:events?|queue|subscribers?|listeners?)(?:\/|\.[^/]+$)/i, "event", "event handling code"],
     [/(?:^|\/)(?:cli|bin|commands?|scripts?)(?:\/|\.[^/]+$)/i, "software:command", "command"],
@@ -30,6 +30,19 @@ export function fileRole(sourcePath: string): { kind: RevimKind; role: string } 
 }
 
 const titleCase = (name: string) => { const words = name.replace(/[-_]/g, " "); return words.charAt(0).toUpperCase() + words.slice(1); };
+
+/** File names that say nothing without their folder. */
+const GENERIC = /^(?:index|main|mod|lib|page|layout|route|loading|error|handler|actions?|types?|utils?|helpers?|constants?|code|config|models?|schema|styles|app|server|client|__init__|__main__|_layout|\[.*\]|\+\w+)(?:[._](?:test|spec|d))?\.\w+$|^(?:build|settings)\.gradle(?:\.kts)?$/i;
+/** The address for a page or endpoint, otherwise the file name, with its folder where the name alone is not enough. Depends on the path only, so it never changes because of another file. */
+export function displayName(file: string, address?: string): string {
+  if (address) return address;
+  const segments = file.split("/"), name = segments.pop()!;
+  if (!GENERIC.test(name)) return name;
+  // A folder that is itself a placeholder or a convention needs the one above it too.
+  const folders: string[] = [];
+  while (segments.length) { const folder = segments.pop()!; if (/^(?:src|lib|\(.*\))$/.test(folder)) continue; folders.unshift(folder); if (!/^\[.*\]$/.test(folder)) break; }
+  return [...folders, name].join("/");
+}
 
 /** These are navigation hypotheses, never claims that a business feature is verified. */
 function featureGroup(sourcePath: string): { id: string; title: string; basis: string } {
@@ -111,12 +124,25 @@ export function aggregateDependencies(nodes: RevimNode[], relationships: RevimRe
   }).sort((a, b) => a.id.localeCompare(b.id));
 }
 
+const CONTENTS: Record<string, string> = { "software:screen": "screens", "software:api": "API routes", "software:test": "tests", "software:auth": "sign-in code", "software:config": "configuration", "software:command": "commands", data: "data access", service: "services", event: "event handling" };
+/** What a group mostly holds and where, without counts, so that adding a file does not rewrite it. */
+function contentsOf(group: RevimNode, nodes: RevimNode[], groups: RevimNode[]): string | undefined {
+  const inside = new Set([group.id, ...groups.filter(item => item.parentId === group.id).map(item => item.id)]), files = nodes.filter(node => inside.has(node.parentId ?? "") && node.sources?.length);
+  if (!files.length) return undefined;
+  const counts = new Map<string, number>();
+  for (const file of files) if (CONTENTS[file.kind]) counts.set(CONTENTS[file.kind], (counts.get(CONTENTS[file.kind]) ?? 0) + 1);
+  const main = [...counts].filter(([, count]) => count * 5 >= files.length).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 2).map(([name]) => name);
+  const folders = files.map(file => path.posix.dirname(file.sources![0].path)), shared = folders.reduce((common, folder) => { while (common && folder !== common && !folder.startsWith(`${common}/`)) common = common.includes("/") ? common.slice(0, common.lastIndexOf("/")) : ""; return common; });
+  const what = main.length ? main.join(" and ") : "code", where = shared && shared !== "." ? ` in ${shared}` : "";
+  return `${what.charAt(0).toUpperCase()}${what.slice(1)}${where}.`;
+}
+
 const SPLIT_GROUP_ABOVE = 12;
 
 function inferredGroup(id: string, kind: "feature" | "subfeature", title: string, basis: string): RevimNode {
   return {
     id, kind, title,
-    summary: id === "group:external" ? "Packages and runtime modules this project imports." : id === "group:tables" ? "Tables created by the SQL files in this project." : `Files grouped by ${basis}. Give it a name and purpose if the guess is wrong.`,
+    summary: id === "group:external" ? "Packages and runtime modules this project imports." : id === "group:tables" ? "Tables created by the SQL files in this project." : `Files grouped by ${basis}.`,
     position: { x: 60, y: 60 }, verified: "unknown",
     claims: [{ plane: "detected", certainty: "inferred", text: `Navigation group inferred from ${basis}; not a verified business feature.`, evidenceRefs: [] }],
     tags: ["auto-generated", "feature-group", "inferred"]
@@ -162,19 +188,21 @@ export function addFeatureHierarchy(
     const buckets = new Map<string, RevimNode[]>();
     for (const child of children) {
       const rest = child.sources![0].path.slice(scope.length + 1).split("/");
-      if (rest[0] === "src" && rest.length > 2) rest.splice(0, 2, `src/${rest[1]}`);
+      if (/^(?:src|lib)$/.test(rest[0]) && rest.length > 2) rest.splice(0, 2, `${rest[0]}/${rest[1]}`);
       if (rest.length > 1) buckets.set(rest[0], [...(buckets.get(rest[0]) ?? []), child]);
     }
     for (const [name, members] of [...buckets].sort(([a], [b]) => a.localeCompare(b))) {
       if (members.length < 2 || members.length === children.length) continue;
       const id = `group:${scope}/${name}`;
       if (groups.has(id)) continue;
-      const nested = inferredGroup(id, "subfeature", /^(?:src|lib)$/.test(name) ? `${group.title} source` : titleCase(name.replace(/^src\//, "")), `directory ${scope}/${name}`);
+      const nested = inferredGroup(id, "subfeature", /^(?:src|lib)$/.test(name) ? `${group.title} source` : titleCase(name.replace(/^(?:src|lib)\//, "")), `directory ${scope}/${name}`);
       nested.parentId = group.id;
       groups.set(id, nested);
       members.forEach(member => { member.parentId = id; });
     }
   }
+  // Nobody described these, so say what is inside instead.
+  for (const group of groups.values()) if (/^Files grouped by /.test(group.summary ?? "")) group.summary = contentsOf(group, nodes, [...groups.values()]) ?? group.summary;
   const groupNodes = [...groups.values()].sort((a, b) => a.id.localeCompare(b.id));
   nodes.push(...groupNodes);
   relationships.push(...aggregateDependencies(nodes, relationships));

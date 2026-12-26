@@ -97,11 +97,21 @@ export interface RevimDocument {
   relationships: RevimRelationship[];
   evidence?: RevimEvidence[];
   views?: RevimView[];
+  /** What the last scan could and could not read. */
+  coverage?: RevimCoverage;
   annotations?: Array<{
     id: string;
     nodeId?: string;
     text: string;
   }>;
+}
+
+export interface RevimCoverage {
+  read: Array<{ language: string; files: number }>;
+  /** Code in languages Revim cannot read. It is missing from the map. */
+  notRead: Array<{ language: string; files: number }>;
+  /** Files written by tools, left out on purpose. */
+  generated?: number;
 }
 
 /** Truth is scoped to a plane; implementation does not imply deployment or verification. */
@@ -167,3 +177,4 @@ export * from "./context.js";
 export * from "./findings.js";
 export * from "./tools.js";
 export * from "./harness.js";
+export * from "./outline.js";

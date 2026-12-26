@@ -25,7 +25,7 @@ export { value } from "./data";`
       ["file:src/main.ts", "file:src/helper.ts"]
     ]
   );
-  assert.equal(document.evidence.find(item => item.id === document.relationships[0].evidenceRefs[0]).summary, 'src/main.ts:4 imports "react"');
+  assert.equal(document.evidence.find(item => item.id === document.relationships[0].evidenceRefs[0]).summary, 'imports "react"');
   assert.equal(document.nodes.some(node => node.id === "external:not-a-real-dependency"), false);
 });
 
