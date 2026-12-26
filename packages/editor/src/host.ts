@@ -39,6 +39,18 @@ export interface Attachment { kind: "files" | "changes" | "problems"; label: str
 /** A change that an answer suggests. Without `changes` it exists only in words, so the AI still has to draft the map edits. */
 export interface Proposal { id: string; changes: string[] }
 
+/** Something the coding agent needs from the person before it goes on. */
+export interface WorkQuestion { id: string; kind: "permission" | "plan" | "choice"; title: string;
+  /** The command, change or plan itself, shown literally. */
+  detail?: string; note?: string; allow: string; deny: string;
+  /** Offers to allow the same for the rest of the task, in these words. */
+  always?: string;
+  choices?: Array<{ question: string; many: boolean; options: Array<{ label: string; detail?: string }> }> }
+/** `answers` follow the order of the choices. */
+export interface WorkAnswer { allow: boolean; always?: boolean; answers?: string[] }
+/** What happens while the coding agent works, in order. */
+export type WorkEvent = { kind: "request" | "step" | "said" | "end"; text: string } | { kind: "question"; question: WorkQuestion } | { kind: "withdrawn"; id: string } | { kind: "clear" };
+
 export type HostMessage =
   | { type: "document"; document: RevimDocument | null; error: string | null; revision?: string;
       /** The reader approved this change here, so the canvas can undo it. */
@@ -63,7 +75,9 @@ export type HostMessage =
       mode?: AskMode }
   | { type: "voice"; state: "recording" | "writing" | "idle" | "error"; text?: string; message?: string }
   | { type: "attached"; items: Attachment[] }
-  | { type: "assistant"; state: "busy" | "idle" | "error"; message: string };
+  | { type: "assistant"; state: "busy" | "idle" | "error"; message: string }
+  /** The coding agent at work, shown above the question box. */
+  | { type: "work"; event: WorkEvent };
 
 export type EditorMessage =
   | { type: "ready" }
@@ -88,6 +102,7 @@ export type EditorMessage =
   | { type: "setMode"; mode: AskMode }
   | { type: "record"; on: boolean; handsFree?: boolean }
   | { type: "stopAsking" }
+  | { type: "answerWork"; id: string; answer: WorkAnswer }
   | { type: "chooseAi" }
   | { type: "connectAgent" }
   /** Opens the agent in a terminal with a model the person picks. */

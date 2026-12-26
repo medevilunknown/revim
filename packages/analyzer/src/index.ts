@@ -23,9 +23,9 @@ const MAX_ROUTES = 12;
 const MAX_COLUMNS = 12;
 /** Structured facts kept as tags, so that two versions of a map can be compared without reading prose. */
 const MAX_FACETS = 200;
-/** Express ":id", Next.js "[id]" and an inserted value all stand for one path segment. */
+/** Express ":id", Next.js "[id]", "{id}" of ASP.NET, Laravel or Spring and an inserted value all stand for one path segment. */
 const segmentsOf = (url: string) => url.split("/").filter(Boolean);
-const isVariable = (segment: string) => /^:|^\[|\*/.test(segment);
+const isVariable = (segment: string) => /^:|^\[|^\{|\*/.test(segment);
 export function matchesRoute(request: { method: string; path: string }, route: RouteReference): boolean {
   if (route.method === "PAGE" || route.method !== "ANY" && request.method !== "ANY" && route.method !== request.method) return false;
   const wanted = segmentsOf(request.path), offered = segmentsOf(route.path);

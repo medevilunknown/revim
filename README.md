@@ -101,7 +101,7 @@ Open **What this map covers** to see what was read, what is missing because Revi
 | Dashed | Worked out from names or structure. Check it before relying on it |
 | Dotted | Planned, not found in the code |
 
-**Languages:** TypeScript, JavaScript, Python, Go, Java, Kotlin, Dart, Swift and SQL. Revim also finds Express, Next.js and Flutter (go_router and `MaterialApp`) routes, and shows which page calls which route and which code uses which table.
+**Languages:** TypeScript, JavaScript, Python, Go, Java, Kotlin, C#, C, C++, PHP, Ruby, Rust, Dart, Swift and SQL. Revim also finds the routes of Express, Next.js, Flutter (go_router and `MaterialApp`), ASP.NET, Laravel, Symfony, Rails, Sinatra, Actix, Rocket and Axum, and shows which page calls which route and which code uses which table.
 
 ## Connect your coding agent
 
@@ -136,7 +136,7 @@ Once an AI is connected, the question box has these controls:
 |---|---|
 | **+** | Adds project files, recent changes or known problems to the question, or starts a new conversation |
 | Ask, Edit map | Answers only, or may suggest map edits that you approve |
-| Manual, Accept edits, Plan, Auto | Starts Claude Code in the terminal on what you selected, in that permission mode. Revim remembers the mode for each project |
+| Manual, Accept edits, Plan, Auto | Claude Code works on what you selected, in that permission mode, and you follow it in the chat above the question box. It shows each step, and its questions, plans and permission requests have buttons there. Your next message continues the same session. Revim remembers the mode for each project |
 | Model and effort | Lists the models your AI reports, with its own names and descriptions. Effort appears only for models that are known to support it |
 | Microphone and talk | Writes down what you say, or holds a spoken conversation. Needs ffmpeg and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on macOS or Linux; without them the button explains how to dictate with your system |
 
@@ -151,7 +151,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Area | State |
 |---|---|
 | Live map in VS Code, with search, history, notes and layout | Works |
-| Reading nine languages, including routes and database tables | Works |
+| Reading 14 languages, including routes and database tables | Works |
 | Built-in answers with evidence | Works |
 | Goals, requirements and checks | Works |
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
@@ -159,6 +159,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Handing a selection to an agent, with the context shown first | Works |
 | Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, not a real one |
 | Importing scanner, test and crash reports | Works for SARIF, JUnit XML and stack traces |
+| Claude Code working in the chat | Tested with a stand-in in a real VS Code window, and with one small real task and a follow-up in Claude Code 2.1.337. Larger tasks have not been tried |
 | Your own AI inside Revim | Built, and tested with stand-in models only |
 | Voice | Built, and tested with a stand-in recorder and transcriber only |
 | Command line and offline export | Works |
@@ -173,9 +174,11 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 <details>
 <summary><b>Known limits</b></summary>
 
-- Rust, C#, C++, Ruby, PHP and other languages are not read. The map says how many such files it is missing. Neither is runtime behaviour.
-- In Go, Java, Kotlin and Swift, files that use each other within one package without an import are not connected.
-- Routes are found for Express-style and Next.js code only, without prefixes added in another file.
+- Scala, Elixir, Lua, Vue, Svelte and other languages are not read. The map says how many such files it is missing. Neither is runtime behaviour.
+- In Go, Java, Kotlin, C#, PHP and Swift, files that use each other within one package or namespace without an import are not connected. Neither are Ruby files that Rails loads by name.
+- C and C++ includes are matched by file name and folder, because Revim does not read the build settings. When two files fit equally well, the link is left out.
+- Closing the map stops Claude Code when it is working in the chat.
+- Routes are read without prefixes added in another file or an enclosing group, and Rails `resources` are not expanded.
 - Groups are guessed from folders and package descriptions until you name them.
 - Costs are not analysed. Security and quality problems come only from reports you import.
 - A renamed file keeps its place, name and group, but history still shows it as one part removed and one added.

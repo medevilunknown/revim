@@ -3,11 +3,11 @@ import * as path from "path";
 import { parseRevim, serializeRevim, validateRevim } from "@revim/format";
 import { ENGINEERING, applyEdits, coverageWarning, proposedChanges, formatReference, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
 import { CONFIG_GLOB, LANGUAGE_NAMES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
-import type { Snapshot } from "@revim/editor";
+import type { AgentMode, Snapshot, WorkAnswer, WorkEvent } from "@revim/editor";
 import { randomBytes, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { describeInventory, inventory } from "../../../packages/cli/src/resources";
-import { isAgentMode, registerAgentSupport, startWork } from "./agent";
+import { isAgentMode, registerAgentSupport } from "./agent";
 import { Assistant, isReadable } from "./ai";
 import { Conversation } from "./conversation";
 import { Voice } from "./voice";
@@ -16,6 +16,7 @@ import { FolderAnalyzer, isInside } from "./sources";
 import { Connections, ConnectionsView } from "./connections";
 import { ArchitectureOutline } from "./tree";
 import { Updater } from "./update";
+import { startWork, type Work } from "./work";
 
 const MAX_PREVIEW_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_HISTORY_BYTES = 3 * 1024 * 1024;
@@ -87,29 +88,64 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
     const inProject = async (files: string[]) => (await Promise.all(files.slice(0, 10).map(async file => !isIgnoredPath(file) && isReadable(file) && sourceUriFor(document, file) && await isInside(root, sourceUriFor(document, file)!) ? [file] : []))).flat();
     const conversation = new Conversation(this.context.workspaceState, key);
     let proposed: { id: string; edits: unknown[]; author: string; question: string; nodeId?: string; text: string } | undefined;
+    let work: Work | undefined, session: string | undefined, closed = false, talk = 0;
+    const showWork = (event: WorkEvent, of = talk) => { if (!closed && of === talk) void webviewPanel.webview.postMessage({ type: "work", event }); };
+    /** Claude Code works on the request, and everything it does or asks appears in the question box. */
+    const handOver = async (question: string, nodeId: string | undefined, mode: AgentMode, files: string[], kinds: string[], signal: AbortSignal) => {
+      showWork({ kind: "request", text: question });
+      const resume = session, mine = talk; // After "new conversation" nothing more is shown or kept of this one.
+      let said = "", mineWork: Work | undefined;
+      try {
+        if (!project || !folder) throw new Error("Open and trust a folder on this computer first");
+        const node = parseRevim(document.getText()).nodes.find(item => item.id === nodeId), ai = this.assistant.choice();
+        const earlier = resume ? "" : conversation.describe(true);
+        if (node) await project.share([formatReference({ type: "part", id: node.id })], question);
+        const request = [question, node && "This is about the part selected on the Revim map. Read it with the tool revim_selection.", files.length && `Look at: ${files.join(", ")}`, ...await project.notes(kinds),
+          earlier && `Earlier in Revim, for background ("You" is the AI that answered there):\n${earlier}`].filter(Boolean).join("\n\n");
+        if (signal.aborted) { showWork({ kind: "end", text: "Stopped." }); return; }
+        const current = await startWork(this.context, folder, request, { model: ai?.agent ? ai.model : "", effort: ai?.agent ? ai.effort : "", mode, resume }, {
+          started: id => { session = id; },
+          step: text => showWork({ kind: "step", text }),
+          said: text => { said = text; showWork({ kind: "said", text }); },
+          ask: item => {
+            showWork({ kind: "question", question: item });
+            // Nothing goes on until this is answered, so it must not wait unseen behind another tab.
+            if (!closed && !webviewPanel.visible) void vscode.window.showInformationMessage("Claude Code needs your answer in Revim.", "Show").then(choice => { if (choice && !closed) webviewPanel.reveal(); });
+          },
+          withdrawn: id => showWork({ kind: "withdrawn", id })
+        });
+        work = mineWork = current;
+        const stop = () => current.stop();
+        if (signal.aborted) stop(); else signal.addEventListener("abort", stop, { once: true });
+        const { text } = await current.done;
+        if (mine !== talk) return;
+        if (text && text !== said) showWork({ kind: "said", text });
+        await conversation.add({ id: randomUUID(), question, answer: signal.aborted ? `${text}\n(Stopped before it was finished.)`.trim() : text, outcome: "handed-over", source: true });
+        showWork({ kind: "end", text: signal.aborted ? "Stopped. Changes made so far are still in your files." : "Done." });
+      } catch (error) {
+        if (resume) session = undefined; // It may be this session that cannot go on.
+        showWork({ kind: "end", text: "" }, mine);
+        throw error;
+      } finally { if (work === mineWork) work = undefined; }
+    };
     const ask = async (question: string, nodeId: string | undefined, mode: unknown, attached: Array<{ kind: string; label: string }>, notes: string[] = []) => {
       asking?.abort();
       const current = asking = new AbortController();
-      const report = (state: "busy" | "idle" | "error", message = "") => { if (asking === current) void webviewPanel.webview.postMessage({ type: "assistant", state, message }); };
+      const report = (state: "busy" | "idle" | "error", message = "") => { if (asking === current && !closed) void webviewPanel.webview.postMessage({ type: "assistant", state, message }); };
       report("busy", "Thinking…");
       try {
         const files = await inProject(attached.filter(item => item.kind === "files").map(item => item.label)), kinds = attached.filter(item => item.kind !== "files").map(item => item.kind);
         if (isAgentMode(mode)) {
-          if (!project || !folder) throw new Error("Open and trust a folder on this computer first");
-          const node = parseRevim(document.getText()).nodes.find(item => item.id === nodeId), ai = this.assistant.choice();
-          const request = [question, files.length && `Look at: ${files.join(", ")}`, ...await project.notes(kinds)].filter(Boolean).join("\n\n").slice(0, 4000);
-          // The agent starts fresh, so what was said and suggested in Revim goes along as far as it fits.
-          const heading = "\n\nEarlier in Revim, for background (\"You\" is the AI that answered there):\n", earlier = conversation.describe(true, 4000 - request.length - heading.length);
-          await project.share(node ? [formatReference({ type: "part", id: node.id })] : [], earlier ? request + heading + earlier : request);
-          await startWork(this.context, folder, ai?.agent ? ai.model : "", ai?.agent ? ai.effort : "", mode);
-          await conversation.add({ id: randomUUID(), question, answer: "", outcome: "handed-over" });
-          report("idle", "Claude Code is working on it in the terminal.");
+          report("busy", "Claude Code is working…");
+          await handOver(question, nodeId, mode, files, kinds, current.signal);
+          report("idle");
           return;
         }
         const finished = await project?.finished();
         const reply = await this.assistant.ask(parseRevim(document.getText()), root, question, nodeId, current.signal, { answerOnly: mode === "ask", files, earlier: source => conversation.describe(source), notes: [...notes, ...(finished ? [`Work that coding agents finished in this project:\n${finished}`] : []), ...(project ? await project.notes(kinds) : [])] });
         if (current.signal.aborted) return;
         if (reply) {
+          session = undefined; // The coding agent has not seen this answer, so its next task starts fresh with the whole conversation.
           const changes = proposedChanges(reply);
           const explanation: RevimExplanation | undefined = reply.explanation ?? (changes && { protocolVersion: "1.0", title: "Suggested changes", steps: [{ id: "step-1", text: "Your AI suggests these changes to the map.", certainty: "proposed", evidenceRefs: [], actions: [] }] });
           const id = randomUUID(), text = explanation?.steps.map(step => step.text).join("\n") ?? "";
@@ -127,6 +163,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
       const settle = (state: "ready" | "applied", error?: string) => void webviewPanel.webview.postMessage({ type: "proposal", id, state, ...(error ? { error } : {}) });
       if (current?.id !== id) { settle("ready", "This suggestion is no longer available. Ask again."); return; }
       if (!current.edits.length) {
+        if (work) { settle("ready", "Claude Code is still working. Try again when it is done."); return; }
         await ask(`Draft the map edits for the suggestion in NOTES. It answered this question: ${current.question}`.slice(0, 4000), current.nodeId, "map", [], [`Suggestion:\n${current.text}`]);
         settle("ready");
         return;
@@ -154,6 +191,8 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
     recordWatcher?.onDidChange(sendRecords); recordWatcher?.onDidCreate(sendRecords);
     webviewPanel.onDidDispose(() => {
       changeSubscription.dispose();
+      if (work) void vscode.window.showInformationMessage("Claude Code stopped because its map was closed. Changes made so far are still in your files.");
+      closed = true;
       asking?.abort();
       voice.dispose();
       liveSync.dispose();
@@ -202,7 +241,8 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         return;
       }
       if (message?.type === "applyProposal" && typeof message.id === "string") { await approve(message.id); return; }
-      if (message?.type === "newConversation") { asking?.abort(); asking = undefined; await conversation.clear(); void webviewPanel.webview.postMessage({ type: "assistant", state: "idle", message: "New conversation. Your AI no longer sees the earlier questions." }); return; }
+      if (message?.type === "newConversation") { asking?.abort(); asking = undefined; session = undefined; talk += 1; await conversation.clear(); showWork({ kind: "clear" }); void webviewPanel.webview.postMessage({ type: "assistant", state: "idle", message: "New conversation. Your AI no longer sees the earlier questions." }); return; }
+      if (message?.type === "answerWork") { const answer = workAnswer(message.answer); if (typeof message.id === "string" && answer) work?.answer(message.id, answer); return; }
       if (message?.type === "stopAsking") { asking?.abort(); asking = undefined; void webviewPanel.webview.postMessage({ type: "assistant", state: "idle", message: "" }); return; }
       if (message?.type === "connectAgent") { await vscode.commands.executeCommand("revim.connectAgent"); return; }
       if (message?.type === "record") { if (message.on === true) { if (vscode.workspace.isTrusted) void voice.start(message.handsFree === true); } else voice.stop(); return; }
@@ -355,6 +395,13 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
 </body>
 </html>`;
   }
+}
+
+/** An answer comes from a web view, so only an explicit yes counts as one. */
+function workAnswer(value: unknown): WorkAnswer | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { allow, always, answers } = value as Record<string, unknown>;
+  return { allow: allow === true, always: always === true, ...(Array.isArray(answers) ? { answers: answers.slice(0, 4).map(item => typeof item === "string" ? item : "") } : {}) };
 }
 
 /** Version of each document whose unsaved text came only from Revim, so a change during a save is still saved. */

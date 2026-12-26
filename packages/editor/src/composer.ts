@@ -1,7 +1,8 @@
 // The question box and its controls. A control appears only when the connected model or this computer supports it.
 import { el, icon, iconButton } from "./dom.js";
 import { createPicker, type PickerItem } from "./picker.js";
-import type { AskMode, Attachment, EditorHost, HostMessage } from "./host.js";
+import { createWorkLog } from "./worklog.js";
+import type { AskMode, Attachment, EditorHost, HostMessage, WorkEvent } from "./host.js";
 
 type Connections = Omit<Extract<HostMessage, { type: "connections" }>, "type">;
 type Voice = Extract<HostMessage, { type: "voice" }>;
@@ -52,8 +53,10 @@ export function createComposer(host: EditorHost) {
     event.preventDefault();
     if (busy) { host.post({ type: "stopAsking" }); return; }
     if (!question.value.trim()) { question.focus(); return; }
-    sent = true;
+    // The conversation shows what the coding agent was given, so the box is free for the next message.
+    sent = !isAgent(mode);
     host.post({ type: "ask", question: question.value.trim(), mode, attached, ...(subject ? { nodeId: subject } : {}) });
+    if (!sent) { question.value = ""; attached = []; attach([]); }
   });
   question.addEventListener("keydown", event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!busy) form.requestSubmit(); } });
 
@@ -64,7 +67,7 @@ export function createComposer(host: EditorHost) {
     if (mode === "auto" && noAuto) mode = "manual";
     const agentMode = isAgent(mode);
     modes.set((Object.keys(MODES) as AskMode[]).filter(id => canStartAgent || !isAgent(id)).map((id): PickerItem => ({ id, label: MODES[id].label, detail: id === "auto" && noAuto ? `${current!.label} does not support this mode.` : MODES[id].hint,
-      ...(id === "ask" ? { group: "Answers here" } : id === "manual" ? { group: "Claude Code works in the terminal" } : {}), ...(id === "auto" && noAuto ? { disabled: true } : {}) })), mode);
+      ...(id === "ask" ? { group: "Answers here" } : id === "manual" ? { group: "Claude Code works here" } : {}), ...(id === "auto" && noAuto ? { disabled: true } : {}) })), mode);
     form.classList.toggle("connected", Boolean(ai || canStartAgent));
     // The model of another AI has no say in what the coding agent does.
     model.element.hidden = !ai || agentMode && !ai.agent;
@@ -119,14 +122,21 @@ export function createComposer(host: EditorHost) {
     const { agents, waiting, ai } = next, used = (value: string) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     note.replaceChildren(
       ai ? el("p", {}, `Answers come from ${ai.name}.`) : el("p", {}, "No AI answers here yet. ", act("Choose an AI", "chooseAi")),
-      ...agents.map(agent => el("p", { class: "connected" }, icon("check"), el("span", {}, `${agent.name} is connected${agent.lastUsedAt ? `, last used ${used(agent.lastUsedAt)}` : ""}. `, act("Start it with another model", "startAgent")))),
+      ...agents.map(agent => el("p", { class: "connected" }, icon("check"), el("span", {}, `${agent.name} is connected${agent.lastUsedAt ? `, last used ${used(agent.lastUsedAt)}` : ""}. `, act("Open it in a terminal", "startAgent")))),
       ...(waiting ? [el("p", {}, `Waiting for ${waiting}. Start a new session in this folder. `, act("Start it", "startAgent"))] : []),
-      ...(!agents.length && !waiting ? [el("p", {}, "No coding agent is connected right now. ", act("Connect yours", "connectAgent"), " or ", act("start one", "startAgent"))] : []));
+      ...(!agents.length && !waiting ? [next.canStartAgent ? el("p", {}, "Claude Code can work here: choose Manual, Accept edits, Plan or Auto. ", act("Connect another agent", "connectAgent")) : el("p", {}, "No coding agent is connected right now. ", act("Connect yours", "connectAgent"))] : []));
     drawControls();
   }
   setConnections(state);
-  const element = el("div", {}, form, note);
+  const log = createWorkLog((id, answer) => host.post({ type: "answerWork", id, answer }));
+  let said = "";
+  function showWork(event: WorkEvent): void {
+    log.add(event);
+    if (event.kind === "said") said = event.text;
+    if (event.kind === "end") { if (said) speak(said); said = ""; }
+  }
+  const element = el("div", {}, log.element, form, note);
   /** The same box moves between panels, so a half-typed question survives live updates. */
-  const show = (nodeId: string | undefined, title: string) => { subject = nodeId; question.placeholder = `Ask about ${title}, or describe a change`; return element; };
-  return { show, setAssistant, setConnections, setVoice, attach, speak };
+  const show = (nodeId: string | undefined, title: string) => { subject = nodeId; question.placeholder = `Ask about ${title}, or describe a change`; log.moved(); return element; };
+  return { show, showWork, setAssistant, setConnections, setVoice, attach, speak };
 }

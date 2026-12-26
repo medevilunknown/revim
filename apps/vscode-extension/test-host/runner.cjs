@@ -89,7 +89,7 @@ exports.run = async () => {
       await delay(300);
     }
     await eventually(async () => { try { return await canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.stage [data-node-id]') && document.querySelector('[aria-label^="Vision"]'))`)); } catch { return false; } }, 'the canvas is ready');
-    const checksOf = { live: liveChecks, vision: visionChecks, project: projectChecks, ask: askChecks };
+    const checksOf = { live: liveChecks, vision: visionChecks, project: projectChecks, ask: askChecks, work: workChecks };
     await checksOf[process.env.REVIM_HOST_PART]();
     const commands = await vscode.commands.getCommands(true);
     for (const name of ['connectAgent', 'chooseAi', 'forgetAi', 'showResources']) assert.ok(commands.includes(`revim.${name}`));
@@ -267,6 +267,37 @@ exports.run = async () => {
       await eventually(() => title() === 'Entrance', 'the drafted change is applied');
       checks.push('A suggestion made in words becomes a change that the reader can apply');
     } finally { server.closeAllConnections(); server.close(); }
+    }
+    async function workChecks() {
+      const source = async () => String(await fs.readFile(path.join(folder.uri.fsPath, 'src/main.ts')));
+      const log = text => eventually(() => canvas(({ evaluate }) => evaluate(`return (document.querySelector('.work-log')?.textContent ?? '').includes(${JSON.stringify(text)})`)), `the chat shows ${text}`);
+      const start = text => canvas(async tools => { await tools.press('.composer textarea'); await tools.send('Input.insertText', { text }); await pressText(tools, '.composer', 'Start'); });
+      await canvas(async tools => { await reveal(tools); await tools.press(main); });
+      await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.composer.connected .picker'))`)), 'Claude Code is offered');
+      await canvas(async tools => { await tools.press('.composer .picker'); assert.match(await tools.evaluate(`return document.querySelector('.picker-list').textContent`), /Claude Code works here/); await tools.evaluate(`[...document.querySelectorAll('.picker-list button')].find(item => item.textContent.startsWith('Manual')).click()`); });
+      await start('Make main 2');
+      try { await log('Edit src/main.ts?'); } catch (error) { throw new Error(`${error.message}. The panel shows: ${await canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').innerText.slice(0, 1500)`))}`); }
+      await delay(2000);
+      assert.equal(await source(), 'export const main = 1;\n', 'nothing changes while the question waits');
+      await canvas(async ({ evaluate }) => { assert.match(await evaluate(`return document.querySelector('.work-question pre').textContent`), /- main = 1\n\+ main = 2/); assert.equal(await evaluate(`return document.querySelector('.composer textarea').value`), ''); });
+      await canvas(tools => pressText(tools, '.work-question', "Don't allow"));
+      await log('I left it alone.'); await log('Done.');
+      assert.equal(await source(), 'export const main = 1;\n');
+      checks.push('Claude Code asks in the chat, and a no is respected');
+      await start('Make main 2 now');
+      await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.work-question'))`)), 'the second question');
+      if (process.env.REVIM_HOST_SHOT) await canvas(async ({ send }) => { const { result } = await send('Page.captureScreenshot'); if (result?.data) await fs.writeFile(process.env.REVIM_HOST_SHOT, Buffer.from(result.data, 'base64')); });
+      await canvas(tools => pressText(tools, '.work-question', 'Allow'));
+      await log('I changed main to 2.');
+      await eventually(async () => await source() === 'export const main = 2;\n', 'the allowed change is made');
+      checks.push('An allowed change is made, with every step in the chat');
+      await start('Please wait');
+      await log('Still here.');
+      await canvas(tools => pressText(tools, '.composer', 'Stop'));
+      await log('Stopped.');
+      checks.push('A follow-up continues the same session and can be stopped');
+      assert.equal(vscode.window.terminals.length, 0, 'no terminal was opened');
+      checks.push('No terminal is used');
     }
     async function projectChecks() {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: folder.uri.fsPath, stdio: 'pipe' });

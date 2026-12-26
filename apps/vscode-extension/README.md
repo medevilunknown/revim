@@ -4,7 +4,7 @@ See what your AI builds. Revim draws your codebase as a map you can read: featur
 
 ## Getting started
 
-1. Open a project folder you trust. Revim reads TypeScript, JavaScript, Python, Go, Java, Kotlin, Dart, Swift and SQL.
+1. Open a project folder you trust. Revim reads TypeScript, JavaScript, Python, Go, Java, Kotlin, C#, C, C++, PHP, Ruby, Rust, Dart, Swift and SQL.
 2. Run **Revim: Analyze Workspace** from the Command Palette.
 3. Revim creates `architecture.revim` and opens it. Double-click a part to look inside.
 

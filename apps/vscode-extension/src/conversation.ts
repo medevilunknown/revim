@@ -47,7 +47,7 @@ export class Conversation {
   describe(source: boolean, limit = 12_000): string {
     return newest(this.all.filter(item => source || !item.source).map(item => [
       `Reader: ${item.question}`,
-      item.answer && `You: ${item.answer}`,
+      item.answer && `${item.outcome === "handed-over" ? "Coding agent" : "You"}: ${item.answer}`,
       item.changes?.length && `You suggested these map changes:\n${item.changes.map(change => `- ${change}`).join("\n")}`,
       OUTCOME[item.outcome]
     ].filter(Boolean).join("\n")), limit);

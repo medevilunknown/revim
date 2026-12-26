@@ -14,7 +14,7 @@ function positionScope(nodes: RevimNode[], relationships: RevimRelationship[]): 
 /** File roles come from naming conventions, so they are always recorded as inferred. */
 export function fileRole(sourcePath: string): { kind: RevimKind; role: string } {
   const rules: Array<[RegExp, RevimKind, string]> = [
-    [/(?:^|\/)(?:tests?|__tests__|e2e|spec|integration_test)\/|\.(?:test|spec)\.[^/]+$|_test\.[^./]+$|(?:^|\/)test_[^/]+\.py$|\wTests?\.(?:swift|java|kt)$/i, "software:test", "test"],
+    [/(?:^|\/)(?:tests?|__tests__|e2e|spec|integration_test)\/|\.(?:test|spec)\.[^/]+$|_test\.[^./]+$|(?:^|\/)test_[^/]+\.(?:py|rb|c|cc|cpp)$|_spec\.rb$|\wTests?\.(?:swift|java|kt|cs|php|cc|cpp)$|(?:^|\/)[\w.]+\.(?:\w+)?Tests?\//i, "software:test", "test"],
     [/(?:^|\/)[^/]+\.config\.[^/]+$|(?:^|\/)config\//i, "software:config", "configuration"],
     [/(?:^|\/)(?:auth|authentication|authorization|session)(?:[./-])/i, "software:auth", "identity and access code"],
     [/(?:^|\/)(?:api|routes?|controllers?)\/|(?:^|\/)route\.[^/]+$/i, "software:api", "API surface"],

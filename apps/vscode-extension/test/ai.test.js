@@ -7,7 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { build } = require("esbuild");
 
-let ai, agent, voice, claude, conversation, update, vscode, folder;
+let ai, agent, work, voice, claude, conversation, update, vscode, folder;
 test.before(async () => {
   // A Claude Code that is really installed here must never be started by a test.
   process.env.PATH = (process.env.PATH ?? "").split(path.delimiter).filter(place => !["claude", "claude.exe", "claude.cmd"].some(name => fs.existsSync(path.join(place, name)))).join(path.delimiter);
@@ -15,8 +15,8 @@ test.before(async () => {
   fs.mkdirSync(path.join(folder, "src"));
   fs.writeFileSync(path.join(folder, "src", "pay.ts"), 'const apiKey = "sk-live-abcdefghijklmnopqrstuvwxyz123456";\nexport const pay = 1;\n');
   fs.writeFileSync(path.join(folder, ".env"), "TOKEN=hidden-value\n");
-  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as voice from "./src/voice"; export * as claude from "./src/claude"; export * as conversation from "./src/conversation"; export * as update from "./src/update"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
-  ({ ai, agent, voice, claude, conversation, update, vscode } = require(path.join(folder, "bundle.cjs")));
+  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as work from "./src/work"; export * as voice from "./src/voice"; export * as claude from "./src/claude"; export * as conversation from "./src/conversation"; export * as update from "./src/update"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
+  ({ ai, agent, work, voice, claude, conversation, update, vscode } = require(path.join(folder, "bundle.cjs")));
   vscode = vscode.default ?? vscode;
 });
 test.after(() => fs.rmSync(folder, { recursive: true, force: true }));
@@ -201,7 +201,7 @@ test("without a list from Claude Code its usual names are offered", { skip: proc
   assert.equal(ai.settings().provider, "claude-code", "picking one of its models chooses Claude Code");
   for (const value of [undefined, {}, [null], [{ value: "a b", displayName: "x" }], [{ value: "opus" }]]) assert.deepEqual(claude.readModels(value), []);
 });
-test("only plain model names reach a terminal", () => {
+test("only plain model names are passed on", () => {
   for (const name of ["opus", "claude-opus-5-6", "opus[1m]", "openai/gpt-5", "qwen3:8b"]) assert.ok(agent.isModelName(name), name);
   for (const name of ["", "-x", "a b", "a;b", "$(x)", "a`b", "a'b", "a\nb"]) assert.equal(agent.isModelName(name), false, name);
   assert.equal(agent.agentName("claude-code"), "Claude Code");
@@ -237,14 +237,91 @@ test("speech becomes text on this computer and the sound is deleted", { skip: ![
   assert.equal(messages.at(-1).text, "What does pay do?");
   assert.equal(fs.existsSync(path.dirname(fs.readFileSync(log, "utf8"))), false);
 });
-test("handing work to the agent types a fixed request, never the person's words", async () => {
-  const context = { ...vscode.context, extensionUri: vscode.Uri.file(path.join(__dirname, "..")) };
-  await agent.startWork(context, vscode.Uri.file(folder), "opus", "high", "auto");
-  const { text } = vscode.asked.at(-1).detail;
-  assert.match(text, /^claude ["']Call the Revim tool revim_selection and do what the person asks there\.["'] --mcp-config .+claude-mcp\.json["']? --permission-mode auto --model opus --effort high$/);
-  await agent.startWork(context, vscode.Uri.file(folder), "$(touch x)", "high; x", "bypassPermissions");
-  assert.doesNotMatch(vscode.asked.at(-1).detail.text, /touch|; x|--model|--effort|bypass/);
-  assert.match(vscode.asked.at(-1).detail.text, /--permission-mode manual$/, "anything unknown falls back to asking");
+/** A stand-in that speaks the messages Claude Code 2.1 sent when this was written, and notes what it receives. */
+function standIn(t, name, body) {
+  const bin = path.join(folder, name), log = path.join(bin, "log.json"); fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "claude"), `#!${process.execPath}
+const fs = require("fs"), got = [], note = () => fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), got }));
+const send = value => process.stdout.write(JSON.stringify(value) + "\\n"), say = text => send({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text }] } });
+const use = (name, input) => send({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "tool_use", name, input }] } });
+const may = (id, tool_name, input, more = {}) => send({ type: "control_request", request_id: id, request: { subtype: "can_use_tool", tool_name, input, ...more } });
+const finish = (result, more = {}) => send({ type: "result", subtype: "success", is_error: false, result, ...more });
+let rest = ""; process.stdin.on("data", part => { rest += part; const lines = rest.split("\\n"); rest = lines.pop(); for (const line of lines) { const message = JSON.parse(line); got.push(message); note(); on(message, got.length); } }); process.stdin.on("end", () => process.exit(0));
+send({ type: "system", subtype: "init", session_id: "session-1" });
+function on(message, count) { ${body} }
+`, { mode: 0o755 });
+  const saved = process.env.PATH; process.env.PATH = `${bin}${path.delimiter}${saved}`; t.after(() => { process.env.PATH = saved; });
+  return () => JSON.parse(fs.readFileSync(log, "utf8"));
+}
+/** Runs one request. `answers` holds what the person says to each question. */
+async function handOver(request, options, answers = {}) {
+  const seen = [], context = { ...vscode.context, extensionUri: vscode.Uri.file(path.join(__dirname, "..")) };
+  let running;
+  const events = { started: id => seen.push(["started", id]), step: text => seen.push(["step", text]), said: text => seen.push(["said", text]), withdrawn: id => seen.push(["withdrawn", id]),
+    ask: question => { seen.push(["ask", question]); if (answers[question.id]) setImmediate(() => running.answer(question.id, answers[question.id])); } };
+  running = await work.startWork(context, vscode.Uri.file(folder), request, { model: "", effort: "", mode: "manual", ...options }, events);
+  return { seen, running, questions: () => seen.filter(([kind]) => kind === "ask").map(([, question]) => question) };
+}
+const unix = { skip: process.platform === "win32" && "the stand-in program needs a Unix shell" };
+
+test("work happens in the chat: steps, permission and the answer, without a terminal", unix, async t => {
+  const suggestion = [{ type: "addRules", behavior: "allow", destination: "localSettings", rules: [{ toolName: "Bash", ruleContent: "npm test:*" }] }];
+  const log = standIn(t, "chat-bin", `
+    if (count === 1) { use("Read", { file_path: process.cwd() + "/src/pay.ts" }); use("ToolSearch", { query: "x" }); say("I will change it."); may("a", "Edit", { file_path: process.cwd() + "/src/pay.ts", old_string: "pay = 1", new_string: "pay = 2" }); }
+    if (count === 2) may("b", "Bash", { command: "npm test", description: "Run the tests" }, { permission_suggestions: ${JSON.stringify(suggestion)} });
+    if (count === 3) may("c", "Bash", { command: "rm -rf /" }, { permission_suggestions: [{ type: "addDirectories", directories: ["/"] }] });
+    if (count === 4) { send({ type: "control_request", request_id: "d", request: { subtype: "hook_callback" } }); }
+    if (count === 5) finish("All done.");`);
+  const words = 'Rename "pay"; $(touch x) `y`\nand test it';
+  const { seen, running, questions } = await handOver(words, { model: "opus", effort: "high", mode: "auto" }, { a: { allow: true }, b: { allow: true, always: true }, c: { allow: false } });
+  assert.deepEqual(await running.done, { text: "All done." });
+  assert.deepEqual(seen.filter(([kind]) => kind !== "ask"), [["started", "session-1"], ["step", "Read src/pay.ts"], ["said", "I will change it."]]);
+  const [edit, run, danger] = questions();
+  assert.equal(edit.title, "Edit src/pay.ts?"); assert.equal(edit.detail, "- pay = 1\n+ pay = 2"); assert.equal(edit.always, undefined);
+  assert.equal(run.title, "Run npm test?"); assert.equal(run.note, "Run the tests"); assert.equal(run.always, "Allow Bash(npm test:*) for this task");
+  assert.equal(danger.always, undefined, "a rule Revim does not understand is not offered");
+  const { args, got, cwd } = log();
+  assert.equal(cwd, folder); assert.equal(got[0].message.content, words, "the words arrive unchanged");
+  assert.ok(!args.some(arg => /touch|Rename/.test(arg)), "and are not on the command line");
+  const after = name => args[args.indexOf(name) + 1];
+  assert.equal(after("--permission-mode"), "auto"); assert.equal(after("--model"), "opus"); assert.equal(after("--effort"), "high"); assert.equal(after("--permission-prompt-tool"), "stdio");
+  assert.match(after("--mcp-config"), /claude-mcp\.json$/); assert.doesNotMatch(after("--allowedTools"), /edit|undo|refresh|Bash|Write/i, "only reading the map is allowed beforehand");
+  assert.deepEqual(got[1].response.response, { behavior: "allow", updatedInput: { file_path: `${folder}/src/pay.ts`, old_string: "pay = 1", new_string: "pay = 2" } });
+  assert.deepEqual(got[2].response.response.updatedPermissions, [{ ...suggestion[0], destination: "session" }], "nothing is written to the project's settings");
+  assert.equal(got[3].response.response.behavior, "deny"); assert.equal(got[4].response.subtype, "error");
+  assert.equal(vscode.asked.some(item => item.kind === "terminal"), false);
+});
+test("plans and questions of the agent are answered in the chat", unix, async t => {
+  const log = standIn(t, "plan-bin", `
+    if (count === 1) may("q", "AskUserQuestion", { questions: [{ question: "Which one?", header: "Pick", multiSelect: false, options: [{ label: "A", description: "First" }, { label: "B" }] }] });
+    if (count === 2) may("p", "ExitPlanMode", { plan: "1. Do it" });
+    if (count === 3) finish("Planned.");`);
+  const { running, questions } = await handOver("Plan it", { mode: "plan", resume: "session-0" }, { q: { allow: true, answers: ["B"] }, p: { allow: true } });
+  await running.done;
+  const [choice, plan] = questions(), { got, args } = log();
+  assert.deepEqual(choice.choices, [{ question: "Which one?", many: false, options: [{ label: "A", detail: "First" }, { label: "B" }] }]);
+  assert.deepEqual(got[1].response.response.updatedInput.answers, { "Which one?": "B" });
+  assert.equal(plan.kind, "plan"); assert.equal(plan.detail, "1. Do it");
+  assert.deepEqual(got[2].response.response.updatedPermissions, [{ type: "setMode", mode: "default", destination: "session" }], "an approved plan still asks before each change");
+  assert.equal(args[args.indexOf("--resume") + 1], "session-0");
+});
+test("work can be stopped, questions can be withdrawn, and odd settings fall back to asking", unix, async t => {
+  const log = standIn(t, "stop-bin", 'if (count === 1) { may("a", "Write", { file_path: "/elsewhere/x", content: "y".repeat(9000) }); send({ type: "control_cancel_request", request_id: "a" }); may("b", "Bash", { command: "sleep 9" }); }');
+  const { seen, running, questions } = await handOver("Go", { model: "$(touch x)", effort: "high; x", mode: "bypassPermissions", resume: "--dangerously" });
+  for (let tries = 0; questions().length < 2 && tries < 100; tries += 1) await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(questions()[0].title, "Write /elsewhere/x?", "a place outside the project is shown in full"); assert.match(questions()[0].detail, /3,000 more characters are not shown$/);
+  assert.deepEqual(seen.at(-2), ["withdrawn", "a"]); assert.equal(running.answer("a", { allow: true }), false, "a withdrawn question cannot be allowed");
+  running.stop();
+  assert.deepEqual(await running.done, { text: "" });
+  assert.equal(running.answer("b", { allow: true }), false);
+  const { args } = log();
+  assert.equal(args[args.indexOf("--permission-mode") + 1], "manual"); assert.ok(!args.some(arg => /touch|; x|bypass|dangerously|^--(?:model|effort|resume)$/.test(arg)));
+});
+test("a failure of the agent is explained, and nothing starts in a workspace that is not trusted", unix, async t => {
+  standIn(t, "fail-bin", 'finish("Credit balance is too low", { is_error: true });');
+  await assert.rejects((await handOver("Go", {})).running.done, /Claude Code said: Credit balance is too low/);
+  vscode.workspace.isTrusted = false;
+  await assert.rejects(handOver("Go", {}), /Trust this workspace/);
 });
 test("a conversation remembers suggestions and what became of them, within limits and permissions", async () => {
   const kept = new Map(), storage = { get: key => kept.get(key), update: async (key, value) => { if (value === undefined) kept.delete(key); else kept.set(key, value); }, keys: () => [...kept.keys()] };

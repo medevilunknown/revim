@@ -136,15 +136,10 @@ async function startAgent(claudeModels: () => Promise<KnownModel[]>): Promise<vo
 const AGENT_MODES: readonly string[] = ["manual", "acceptEdits", "plan", "auto"] satisfies AgentMode[];
 export const isAgentMode = (value: unknown): value is AgentMode => typeof value === "string" && AGENT_MODES.includes(value);
 
-/**
- * Starts Claude Code in a terminal to work on what was just shared. The typed command holds no text from the request,
- * so nothing in it can be read by the shell; the agent fetches the request through Revim. The mode decides what it does without asking.
- */
-export async function startWork(context: vscode.ExtensionContext, folder: vscode.Uri, model: string, effort: string, mode: AgentMode): Promise<void> {
+/** Settings that give Claude Code this map, in a file whose path stays the same. */
+export async function mapServer(context: vscode.ExtensionContext): Promise<string> {
   const node = runtime(), place = vscode.Uri.joinPath(context.globalStorageUri, "agent", "claude-mcp.json").fsPath;
   const server = await stableServer(context);
   await fs.writeFile(place, JSON.stringify({ mcpServers: { revim: { command: node.command, args: [server, "mcp"], env: node.env } } }), { mode: 0o600 });
-  const terminal = vscode.window.createTerminal({ name: "Claude Code", cwd: folder });
-  terminal.show();
-  terminal.sendText(["claude", quote("Call the Revim tool revim_selection and do what the person asks there."), "--mcp-config", quote(place), "--permission-mode", isAgentMode(mode) ? mode : "manual", ...(isModelName(model) ? ["--model", quote(model)] : []), ...(/^[a-z]+$/.test(effort) ? ["--effort", effort] : [])].join(" "));
+  return place;
 }

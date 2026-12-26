@@ -1066,6 +1066,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       case "attached": inspector.composer.attach(message.items); break;
       case "connections": inspector.composer.setConnections(message); break;
       case "assistant": inspector.composer.setAssistant(message.state, message.message); break;
+      case "work": inspector.composer.showWork(message.event); break;
       case "reveal": if (past) leavePast(); reveal(message.nodeId); break;
       case "baseline": if (message.error === undefined) { if (documentModel) openBaseline(message.label, message); } else setStatus("error", message.error); break;
       case "tools": inspector.work.setTools(message); refreshInspector(); break;
