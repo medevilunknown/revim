@@ -277,7 +277,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
   <title>Revim</title>
 </head>
 <body>
-  <div id="revim" data-live="${live}" data-mascot="${resource("media", "mascot")}"></div>
+  <div id="revim" data-live="${live}" data-mascot="${resource("media", "mascot")}"><p class="opening">Opening the map…</p></div>
   <script nonce="${nonce}" src="${resource("out", "editor.js")}"></script>
 </body>
 </html>`;

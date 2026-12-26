@@ -44,7 +44,7 @@ Then one command builds Revim, installs it into VS Code, maps your project and o
 npm run setup /path/to/your/project
 ```
 
-Setup adds one file to your project, `architecture.revim`, and keeps one that is already there. If VS Code was already open, run **Developer: Reload Window** once. To map another project later, open its folder and run **Revim: Analyze Workspace** from the Command Palette.
+Setup adds one file to your project, `architecture.revim`, and keeps one that is already there. You do not need to reload VS Code. If you update Revim while it is running, the new version starts the next time you open VS Code. To map another project later, open its folder and run **Revim: Analyze Workspace** from the Command Palette.
 
 **Just looking?** Run `npm run setup examples/social-app` to open the app in these pictures.
 
