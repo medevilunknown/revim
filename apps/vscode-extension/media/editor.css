@@ -1,0 +1,205 @@
+:root {
+  --revim-bg: #0e1117;
+  --revim-panel: #151922;
+  --revim-panel-2: #1b202b;
+  --revim-line: #2a3241;
+  --revim-text: #eef2f8;
+  --revim-muted: #929dad;
+  --revim-blue: #4c8dff;
+  --revim-cyan: #55d6be;
+  --revim-orange: #ffb86b;
+}
+
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: var(--revim-bg);
+  color: var(--revim-text);
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+}
+
+#toolbar {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--revim-line);
+  background: var(--revim-panel);
+}
+.brand { font-size: 12px; font-weight: 800; letter-spacing: 0.18em; margin-right: 8px; }
+#search {
+  width: min(280px, 35vw);
+  min-width: 100px;
+  height: 30px;
+  border: 1px solid var(--revim-line);
+  border-radius: 6px;
+  padding: 0 10px;
+  background: #10141c;
+  color: var(--revim-text);
+}
+button {
+  height: 30px;
+  border: 1px solid var(--revim-line);
+  border-radius: 6px;
+  background: var(--revim-panel-2);
+  color: var(--revim-text);
+}
+button:disabled { opacity: 0.45; }
+#zoom-controls { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+#zoom-controls button { min-width: 30px; padding: 0 8px; }
+#zoom-controls #fit-canvas { min-width: 42px; }
+#zoom-level { min-width: 42px; color: var(--revim-muted); font-size: 11px; text-align: center; }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; height: calc(100% - 48px); }
+#canvas-shell {
+  position: relative;
+  overflow: hidden;
+  background-image: radial-gradient(circle, #313846 1px, transparent 1px);
+  background-size: 24px 24px;
+  cursor: grab;
+}
+#canvas-shell.panning { cursor: grabbing; }
+#canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: 2;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+#edge-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  z-index: 1;
+  pointer-events: none;
+}
+.node {
+  position: absolute;
+  width: 180px;
+  min-height: 72px;
+  z-index: 2;
+  border: 1px solid var(--revim-line);
+  border-radius: 10px;
+  background: var(--revim-panel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  user-select: none;
+  cursor: grab;
+  padding: 12px;
+  pointer-events: auto;
+}
+.node.selected { border-color: var(--revim-blue); box-shadow: 0 0 0 2px rgba(76, 141, 255, 0.18); }
+.node.hidden-by-search { opacity: 0.18; }
+.node-kind {
+  color: var(--revim-cyan);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: 6px;
+}
+.node-title { font-size: 14px; font-weight: 700; }
+.node-summary { color: var(--revim-muted); font-size: 11px; margin-top: 6px; line-height: 1.35; }
+.node.feature { border-top: 3px solid var(--revim-blue); }
+.node.data { border-top: 3px solid var(--revim-orange); }
+.node.component { border-top: 3px solid var(--revim-cyan); }
+#inspector {
+  border-left: 1px solid var(--revim-line);
+  background: var(--revim-panel);
+  padding: 16px;
+  overflow: auto;
+}
+.inspector-empty { color: var(--revim-muted); font-size: 12px; }
+.inspector h2 { font-size: 16px; margin: 0 0 12px; }
+.inspector dl { display: grid; grid-template-columns: 74px 1fr; gap: 8px 10px; font-size: 12px; }
+.inspector dt { color: var(--revim-muted); }
+.inspector dd { margin: 0; overflow-wrap: anywhere; }
+.source-link {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.source-preview {
+  margin-top: 16px;
+  border: 1px solid var(--revim-line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #10141c;
+}
+.source-preview-heading {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--revim-line);
+  color: var(--revim-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.source-preview-content {
+  margin: 0;
+  padding: 7px 0;
+  overflow-x: auto;
+  color: var(--revim-text);
+  font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.source-preview-line {
+  display: flex;
+  min-width: max-content;
+  padding: 0 9px;
+}
+.source-preview-line.active {
+  background: rgba(76, 141, 255, 0.16);
+}
+.source-preview-number {
+  width: 28px;
+  flex: none;
+  padding-right: 9px;
+  color: var(--revim-muted);
+  text-align: right;
+  user-select: none;
+}
+.source-preview-text {
+  white-space: pre;
+}
+.source-preview-error {
+  display: block;
+  padding: 9px;
+  color: #ffc0c0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#minimap {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 150px;
+  height: 90px;
+  z-index: 5;
+  border: 1px solid var(--revim-line);
+  border-radius: 6px;
+  background: rgba(16, 20, 28, 0.86);
+  overflow: hidden;
+  pointer-events: none;
+}
+#minimap-content { position: relative; transform-origin: 0 0; }
+.mini-node { position: absolute; width: 6px; height: 4px; background: var(--revim-cyan); }
+#error {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 20;
+  max-width: 520px;
+  color: #ffc0c0;
+  background: #3b2024;
+  border: 1px solid #7c3c43;
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: none;
+}

@@ -1,0 +1,68 @@
+{
+  "name": "revim-vscode",
+  "displayName": "Revim",
+  "description": "Visual understanding for software repositories",
+  "version": "0.1.0",
+  "publisher": "revim",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Visualization",
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onCustomEditor:revim.visualDocument",
+    "onCommand:revim.analyzeWorkspace"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "revim.visualDocument",
+        "displayName": "Revim Visual Document",
+        "selector": [
+          {
+            "filenamePattern": "*.revim"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "revim.openSource",
+        "title": "Revim: Open Source"
+      },
+      {
+        "command": "revim.analyzeWorkspace",
+        "title": "Revim: Analyze Workspace"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit && esbuild src/extension.ts --bundle --platform=node --external:vscode --minify --outfile=out/extension.js && esbuild src/cli.ts --bundle --platform=node --format=cjs --minify --outfile=out/analyze-cli.cjs",
+    "package:vsix": "npm run build && vsce package --no-dependencies --no-yarn --out revim-vscode.vsix",
+    "test": "npm run build && esbuild src/analyzer.ts --bundle --platform=node --format=cjs --external:typescript --outfile=out/analyzer.test.js && node --test test/*.test.js",
+    "vscode:prepublish": "npm run build"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.96.0",
+    "esbuild": "^0.24.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/medevilunknown/revim.git"
+  },
+  "homepage": "https://github.com/medevilunknown/revim#readme",
+  "bugs": {
+    "url": "https://github.com/medevilunknown/revim/issues"
+  },
+  "keywords": [
+    "architecture",
+    "visualization",
+    "graph",
+    "revim"
+  ]
+}

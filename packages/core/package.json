@@ -1,0 +1,11 @@
+{
+  "name": "@revim/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./out/index.js",
+  "types": "./out/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

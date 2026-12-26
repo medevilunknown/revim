@@ -1,0 +1,25 @@
+{
+  "name": "revim",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "check": "npm run build && npm run test",
+    "package:vsix": "rm -f revim-vscode.vsix && npm run build && cd apps/vscode-extension && npx vsce package --no-dependencies --no-yarn --out revim-vscode.vsix && mv -f revim-vscode.vsix ../../revim-vscode.vsix"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.96.0",
+    "@vscode/vsce": "^3.2.1",
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "https://revim.dev/schemas/revim.schema.json",
+  "formatVersion": "1.0",
+  "project": {
+    "name": "Social Media Sample",
+    "description": "Small architecture sample for Revim"
+  },
+  "nodes": [
+    {
+      "id": "feature-feed",
+      "kind": "feature",
+      "title": "Post feed",
+      "summary": "Displays posts and enables social interactions.",
+      "position": { "x": 80, "y": 120 },
+      "sources": [{ "path": "src/features/feed.ts", "line": 1, "symbol": "feed" }],
+      "verified": "proposed"
+    },
+    {
+      "id": "component-feed-ui",
+      "kind": "component",
+      "title": "Feed UI",
+      "summary": "React view for the post feed.",
+      "position": { "x": 360, "y": 40 },
+      "sources": [{ "path": "src/components/Feed.tsx", "line": 1, "symbol": "Feed" }],
+      "verified": "proposed"
+    },
+    {
+      "id": "service-post",
+      "kind": "service",
+      "title": "Post service",
+      "summary": "Provides post query operations.",
+      "position": { "x": 360, "y": 210 },
+      "sources": [{ "path": "src/services/posts.ts", "line": 1, "symbol": "PostService" }],
+      "verified": "proposed"
+    },
+    {
+      "id": "data-post",
+      "kind": "data",
+      "title": "Posts database",
+      "summary": "Stores posts and engagement data.",
+      "position": { "x": 640, "y": 210 },
+      "sources": [{ "path": "prisma/schema.prisma", "line": 1, "symbol": "Post" }],
+      "verified": "proposed"
+    }
+  ],
+  "relationships": [
+    { "id": "feed-ui", "source": "feature-feed", "target": "component-feed-ui", "kind": "contains" },
+    { "id": "feed-service", "source": "feature-feed", "target": "service-post", "kind": "uses" },
+    { "id": "service-data", "source": "service-post", "target": "data-post", "kind": "reads" }
+  ],
+  "views": [],
+  "annotations": []
+}

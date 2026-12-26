@@ -1,0 +1,14 @@
+src/**
+test/**
+tsconfig.json
+node_modules/**
+*.vsix
+out/analyzer.js
+out/analyzer.test.js
+out/analyze-cli.cjs
+.git/**
+.github/**
+docs/**
+examples/**
+packages/**
+specifications/**
