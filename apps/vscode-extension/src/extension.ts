@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import * as path from "path";
 import { parseRevim, serializeRevim, validateRevim } from "@revim/format";
-import { applyEdits, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
+import { ENGINEERING, applyEdits, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
 import { CONFIG_GLOB, LANGUAGE_NAMES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
 import type { Snapshot } from "@revim/editor";
 import { randomBytes } from "node:crypto";
@@ -9,7 +9,9 @@ import { homedir } from "node:os";
 import { describeInventory, inventory } from "../../../packages/cli/src/resources";
 import { registerAgentSupport } from "./agent";
 import { Assistant } from "./ai";
+import { Project, isProjectMessage, projectFolder } from "./project";
 import { FolderAnalyzer, isInside } from "./sources";
+import { Connections, ConnectionsView } from "./connections";
 import { ArchitectureOutline } from "./tree";
 
 const MAX_PREVIEW_FILE_BYTES = 2 * 1024 * 1024;
@@ -24,7 +26,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
 
   private readonly pendingExplanations = new Map<string, RevimExplanation>();
 
-  constructor(private readonly context: vscode.ExtensionContext, private readonly assistant: Assistant) {}
+  constructor(private readonly context: vscode.ExtensionContext, private readonly assistant: Assistant, private readonly connections: Connections) {}
 
   /** Plays an explanation in the editor showing this map, opening it first when needed. */
   async explain(uri: vscode.Uri, explanation: RevimExplanation): Promise<void> {
@@ -104,15 +106,29 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
       if (event.document.uri.toString() === document.uri.toString()) updateWebview();
     });
     const liveSync = watchArchitecture(document, webviewPanel);
+    const folder = projectFolder(document.uri);
+    const project = folder && new Project(this.context, folder, path.posix.relative(folder.path, document.uri.path));
+    const sendRecords = async () => { try { if (project) void webviewPanel.webview.postMessage(await project.records()); } catch { /* Without records the map still works. */ } };
+    const recordWatcher = folder && vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, ".revim/{tasks,findings,runs}.json"));
+    const connectionChanges = this.connections.onDidChange(state => void webviewPanel.webview.postMessage(state));
+    recordWatcher?.onDidChange(sendRecords); recordWatcher?.onDidCreate(sendRecords);
     webviewPanel.onDidDispose(() => {
       changeSubscription.dispose();
       asking?.abort();
       liveSync.dispose();
+      recordWatcher?.dispose();
+      connectionChanges.dispose();
       panels.delete(webviewPanel);
       if (!panels.size) this.panels.delete(key);
     });
 
     webviewPanel.webview.onDidReceiveMessage(async message => {
+      if (isProjectMessage(message)) {
+        if (!project) return;
+        try { const answer = await project.handle(message); if (answer) void webviewPanel.webview.postMessage(answer); }
+        catch (error) { void vscode.window.showWarningMessage(`Revim: ${errorMessage(error)}`); }
+        return;
+      }
       if (message?.type === "importExplanation") {
         const choices = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { "Revim explanation": ["json"] } });
         if (!choices?.[0]) return;
@@ -135,6 +151,8 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         const explanation = this.pendingExplanations.get(key);
         this.pendingExplanations.delete(key);
         if (explanation) void webviewPanel.webview.postMessage({ type: "explanation", explanation });
+        void sendRecords();
+        void webviewPanel.webview.postMessage(this.connections.current);
         return;
       }
       if (message?.type === "ask" && typeof message.question === "string" && message.question.trim()) {
@@ -143,6 +161,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
       }
       if (message?.type === "stopAsking") { asking?.abort(); asking = undefined; void webviewPanel.webview.postMessage({ type: "assistant", state: "idle", message: "" }); return; }
       if (message?.type === "connectAgent") { await vscode.commands.executeCommand("revim.connectAgent"); return; }
+      if (message?.type === "startAgent") { await vscode.commands.executeCommand("revim.startAgent"); return; }
       if (message?.type === "chooseAi") { await vscode.commands.executeCommand("revim.chooseAi"); return; }
       if (message?.type === "saveHistory" && Array.isArray(message.snapshots)) {
         // Kept in VS Code workspace storage: private to this machine and absent from the repository.
@@ -251,7 +270,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         }
       }
     });
-    webviewPanel.webview.html = this.getHtml(webviewPanel.webview, liveSync.eligible());
+    webviewPanel.webview.html = this.getHtml(webviewPanel.webview, liveSync.eligible(), Boolean(project));
   }
 
   private parseDocument(document: vscode.TextDocument): { document: RevimDocument | null; error: string | null } {
@@ -263,7 +282,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
     }
   }
 
-  private getHtml(webview: vscode.Webview, live: boolean): string {
+  private getHtml(webview: vscode.Webview, live: boolean, project: boolean): string {
     const nonce = randomBytes(16).toString("base64url");
     const resource = (...parts: string[]) => webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, ...parts));
     return `<!DOCTYPE html>
@@ -277,7 +296,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
   <title>Revim</title>
 </head>
 <body>
-  <div id="revim" data-live="${live}" data-mascot="${resource("media", "mascot")}"><p class="opening">Opening the map…</p></div>
+  <div id="revim" data-live="${live}" data-project="${project}" data-mascot="${resource("media", "mascot")}"><p class="opening">Opening the map…</p></div>
   <script nonce="${nonce}" src="${resource("out", "editor.js")}"></script>
 </body>
 </html>`;
@@ -327,7 +346,7 @@ function watchArchitecture(document: vscode.TextDocument, panel: vscode.WebviewP
     if (!enabled || disposed || !folder || !vscode.workspace.isTrusted) return false;
     try {
       const value = parseRevim(document.getText());
-      return value.nodes.some(node => node.tags?.includes("auto-generated"));
+      return value.project.map !== ENGINEERING && value.nodes.some(node => node.tags?.includes("auto-generated"));
     } catch { return false; }
   };
   const refresh = async (ticket: number) => {
@@ -454,11 +473,14 @@ async function showFirstMaps(context: vscode.ExtensionContext): Promise<void> {
 
 export function activate(context: vscode.ExtensionContext): void {
   const assistant = new Assistant(context);
-  const provider = new RevimEditorProvider(context, assistant);
-  registerAgentSupport(context);
+  const connections = new Connections(context);
+  const provider = new RevimEditorProvider(context, assistant, connections);
+  registerAgentSupport(context, () => void connections.check());
   const outline = new ArchitectureOutline();
   const watcher = vscode.workspace.createFileSystemWatcher("**/*.revim");
   context.subscriptions.push(
+    connections,
+    vscode.window.registerTreeDataProvider("revim.connections", new ConnectionsView(connections)),
     vscode.window.registerTreeDataProvider("revim.architecture", outline),
     watcher, watcher.onDidChange(() => outline.refresh()), watcher.onDidCreate(() => outline.refresh()), watcher.onDidDelete(() => outline.refresh()),
     watchExplanations(provider),
@@ -472,7 +494,12 @@ export function activate(context: vscode.ExtensionContext): void {
       { webviewOptions: { retainContextWhenHidden: true } }
     ),
     vscode.commands.registerCommand("revim.analyzeWorkspace", analyzeWorkspace),
-    vscode.commands.registerCommand("revim.showResources", showResources)
+    vscode.commands.registerCommand("revim.showResources", showResources),
+    vscode.commands.registerCommand("revim.openTools", async () => {
+      const folder = vscode.workspace.workspaceFolders?.map(item => projectFolder(item.uri)).find(Boolean);
+      if (!folder) { void vscode.window.showInformationMessage("Open and trust a folder on this computer first."); return; }
+      try { await new Project(context, folder, "architecture.revim").openTools(); } catch (error) { void vscode.window.showWarningMessage(`Revim: ${errorMessage(error)}`); }
+    })
   );
   void showFirstMaps(context);
 }

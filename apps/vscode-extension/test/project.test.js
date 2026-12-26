@@ -59,3 +59,25 @@ test("a report is placed on the map, reaches the agent context, and stays out of
   assert.match(context.stderr, /characters/);
   assert.match(run(folder, "context", "src/none.ts").all, /not on the map/);
 });
+test("the editor's requests are answered as JSON and refused with a reason", t => {
+  const { folder, write } = project(t);
+  const ask = (action, input = {}) => { const result = spawnSync(process.execPath, [cli, "bridge", folder, action], { input: JSON.stringify({ map: "architecture.revim", ...input }), encoding: "utf8" }); return { status: result.status, error: result.stderr, value: result.status === 0 ? JSON.parse(result.stdout) : undefined }; };
+  assert.equal(run(folder).status, 0);
+  assert.deepEqual(ask("records").value, { tasks: [], findings: [], runs: [] });
+  write("src/new.ts", "export const fresh = 1;\n");
+  const baseline = ask("baseline").value;
+  assert.match(baseline.label, /^[\da-f]{7} First$/);
+  assert.ok(baseline.nodes.some(node => node.id === "file:src/pay.ts") && !baseline.nodes.some(node => node.id === "file:src/new.ts"));
+  assert.match(ask("baseline", { since: "--upload-pack=x" }).error, /Not a revision name/);
+  const tools = ask("tools").value;
+  assert.ok(tools.statuses.length > 40 && tools.presets.some(preset => preset.id === "checks-only"));
+  ask("select", { references: ["revim:part/file:src/pay.ts"], objective: "Explain" });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(folder, ".revim/selection.json"), "utf8")).objective, "Explain");
+  assert.match(ask("select", { references: [] }).error, /Select 1 to 50 parts/);
+  assert.match(ask("harness", { preset: "nope" }).error, /Choose from/);
+  assert.match(ask("anything").error, /Unknown request/);
+});
+test("the tool registry that ships is complete and up to date", () => {
+  const checked = spawnSync(process.execPath, [path.join(__dirname, "../../../scripts/registry.mjs"), "--check"], { encoding: "utf8" });
+  assert.equal(checked.status, 0, checked.stderr);
+});

@@ -70,6 +70,28 @@ function readOptions<V extends string, F extends string>(args: string[], values:
   return { options: options as Partial<Record<V, string> & Record<F, true>>, positional };
 }
 
+/** What the editor asks for, in a process of its own so that a large project never blocks VS Code. One JSON answer on standard output. */
+function bridge(root: string, action: string): void {
+  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}") as { map?: string; since?: string; references?: unknown; objective?: unknown; preset?: string; file?: string };
+  const store = new MapStore(root);
+  const answer = ((): unknown => {
+    switch (action) {
+      case "records": return { tasks: store.tasks(), findings: store.findings(), runs: store.runs() };
+      case "baseline": {
+        const { document, revision } = store.at(input.since ?? "HEAD", store.read(input.map).document);
+        return { label: `${revision.commit.slice(0, 7)} ${revision.subject}`, nodes: document.nodes, relationships: document.relationships };
+      }
+      case "tools": { const { statuses, advice } = store.tools(); return { statuses, advice, presets: HARNESS_PRESETS.map(({ id, title, summary }) => ({ id, title, summary })) }; }
+      case "tools-map": return { file: store.refreshTools().file };
+      case "harness": return store.addHarness(String(input.preset));
+      case "select": store.share(input.references, input.objective); return {};
+      case "import": return store.importReport(fs.readFileSync(String(input.file), "utf8")).map(run => ({ tool: run.tool, findings: run.findings.length, placed: run.findings.filter(item => item.path).length, passed: run.passed }));
+      default: throw new Error(`Unknown request ${action}`);
+    }
+  })();
+  process.stdout.write(JSON.stringify(answer));
+}
+
 async function ask(question: string): Promise<boolean | undefined> {
   if (!process.stdin.isTTY) return undefined;
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
@@ -128,6 +150,7 @@ async function main(args: string[]): Promise<void> {
     serve(new MapStore(rest[0] ?? process.cwd()), REVIM_VERSION);
     return;
   }
+  if (command === "bridge") { bridge(rest[0], rest[1]); return; }
   if (command === "tools") { tools(rest); return; }
   if (command === "run") { await run(rest); return; }
   if (command === "harness") {

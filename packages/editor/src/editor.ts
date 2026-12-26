@@ -1,6 +1,6 @@
 // The Revim canvas: rendering, navigation, live updates and the chrome around them.
 import { route, type Box, type End } from "./routing.js";
-import { GraphIndex, QUESTIONS, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
+import { GraphIndex, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
 import { el, glyph, icon, iconButton, svg } from "./dom.js";
 import { CERTAINTY, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { History, compareGraphs, describeDiff } from "./history.js";
@@ -8,6 +8,7 @@ import type { EditorHost, HostMessage } from "./host.js";
 import { createInspector } from "./inspector.js";
 import { createPlayer } from "./player.js";
 import { openCount } from "./vision.js";
+import type { Records, Review } from "./work.js";
 import { buildView, portalId, type ScopeView, type ViewEdge } from "./view.js";
 
 interface Preferences {
@@ -30,7 +31,12 @@ const ROUTED_CARDS = 60, ROUTED_WIRES = 240;
 const DEFAULT_CLOSED = ["dependencies", "history", "appearance", "implementation"];
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-export function mountEditor(root: HTMLElement, host: EditorHost): void {
+type Viewport = { scale: number; x: number; y: number };
+/** How a second, read-only canvas follows the first one, for comparing side by side. */
+interface Embedding { marks: ReadonlyMap<string, "added" | "modified" | "removed">; moved(viewport: Viewport): void; entered(id: string | null): void; signal: AbortSignal }
+export interface EditorHandle { follow(viewport: Viewport): void; show(id: string | null): void }
+
+export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Embedding): EditorHandle {
   const preferences = (host.getState() ?? {}) as Preferences;
   const collapsed = new Set(preferences.collapsed ?? []);
   const closedSections = new Set(preferences.closedSections ?? DEFAULT_CLOSED);
@@ -41,8 +47,17 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
   let view: ScopeView = { nodes: [], edges: [], portals: [] };
   let scopeId = preferences.scopeId ?? null;
   let selected: { type: "node" | "edge"; id: string } | null = null;
-  let panel: "auto" | "history" | "vision" = "auto";
-  let past: { mode: "view" | "compare"; position: number } | null = null;
+  /** Everything picked together, including `selected`. */
+  const picked = new Map<string, "node" | "edge">();
+  let panel: "auto" | "history" | "vision" | "changes" | "work" | "library" = "auto";
+  type Graph = Pick<RevimDocument, "nodes" | "relationships">;
+  let past: { mode: "view" | "compare"; position: number } | { mode: "revision"; label: string; graph: Graph } | null = null;
+  let review: Review | null = null;
+  let onlyChanges = false, split = false;
+  let peer: { handle: EditorHandle; life: AbortController } | null = null;
+  let following = false;
+  let runsOfTools: FindingRun[] = [], problems: PlacedFinding[] = [];
+  let records: Records = { tasks: [], runs: [] };
   let revision: string | undefined;
   let scale = 1, panX = 0, panY = 0;
   /** True while the picture is the automatic fit, so a window resize may refit it. */
@@ -63,7 +78,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
   const wires = new Map<string, SVGElement>();
 
   function clamp(value: number, low: number, high: number) { return Math.max(low, Math.min(high, value)); }
-  const readOnly = () => !host.capabilities.edit || past !== null;
+  const readOnly = () => !host.capabilities.edit || past !== null || review !== null;
   const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // ---- Chrome -------------------------------------------------------------------------------
@@ -105,8 +120,10 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
   const inspectorRoot = el("aside", { class: "inspector", "aria-label": "Inspector" });
   const splitter = el("div", { class: "splitter", role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": "Inspector width", "aria-valuemin": 260, "aria-valuemax": 560 });
   const menu = el("div", { class: "menu", role: "menu", hidden: true });
-  const main = el("main", {}, shell, splitter, inspectorRoot);
-  root.replaceChildren(toolbar, main, menu);
+  const beforePane = el("div", { class: "before-pane", hidden: true });
+  const main = el("main", {}, beforePane, shell, splitter, inspectorRoot);
+  root.replaceChildren(...(embedding ? [shell] : [toolbar, main, menu]));
+  root.classList.toggle("embedded", Boolean(embedding));
 
   const player = createPlayer(playerRoot, {
     mascot: host.mascot("explaining"),
@@ -125,6 +142,12 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     }),
     showSnapshot: position => openPast("view", position), compareWith: position => openPast("compare", position),
     change, refresh: () => refreshInspector(), play: explanation => { if (!past) player.play(explanation); },
+    work: {
+      selection: chosenReferences, unselect: id => { picked.delete(id); if (selected?.id === id) selected = lastPicked(); decorate(); refreshInspector(); },
+      clearSelection, workOn: startWork, review: () => review, openReview, closeReview: leavePast,
+      view: () => ({ only: onlyChanges, split }), setView: change => { onlyChanges = change.only ?? onlyChanges; split = change.split ?? split; render(); fit(); renderPeer(); refreshInspector(); },
+      problems: () => problems, records: () => records
+    },
     selectedNode: () => selected?.type === "node" ? index.nodes.get(selected.id) : undefined,
     openVision: id => { if (id) inspector.openRequirement(id); panel = "vision"; setInspector(true); refreshInspector(); if (id) inspectorRoot.querySelector(`[data-requirement="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }); },
     checkpoint: () => { if (documentModel && history.record(documentModel, "Checkpoint", { revision, force: true })) { saveHistory(); refreshInspector(); } },
@@ -160,7 +183,8 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     const change = event.key === "ArrowLeft" ? 20 : event.key === "ArrowRight" ? -20 : 0;
     if (change) { event.preventDefault(); event.stopPropagation(); resize(inspectorWidth + change); }
   });
-  function togglePanel(next: "history" | "vision"): void {
+  function togglePanel(next: "history" | "vision" | "library"): void {
+    if (next === "library" && inspector.work.needsTools()) host.post({ type: "loadTools" });
     const showing = panel === next && !inspectorHidden;
     panel = showing ? "auto" : next;
     setInspector(true);
@@ -174,8 +198,11 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     // Preserve typing and scroll position when a live update arrives.
     const top = inspectorRoot.scrollTop;
     const edge = selected?.type === "edge" ? view.edges.find(item => item.id === selected!.id) : undefined;
-    if (panel === "history") inspector.showHistory(past?.position ?? null);
+    if (panel === "history") inspector.showHistory(past && past.mode !== "revision" ? past.position : null);
     else if (panel === "vision") inspector.showVision();
+    else if (panel === "library") inspector.work.showLibrary();
+    else if (picked.size > 1 || panel === "work" && picked.size) inspector.work.showWork();
+    else if (panel === "changes" || review && !selected) inspector.work.showChanges();
     else if (selected?.type === "node") inspector.showNode(selected.id);
     else if (edge) inspector.showEdge(edge);
     else inspector.showOverview();
@@ -196,6 +223,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     if (documentModel && !past) viewports.set(scopeId ?? "", { scale, x: panX, y: panY });
     const width = shell.clientWidth, height = shell.clientHeight;
     const hiddenParts = [...boxes.values()].filter(box => (box.x + box.width) * scale + panX < 8 || box.x * scale + panX > width - 8 || (box.y + box.height) * scale + panY < 8 || box.y * scale + panY > height - 8).length;
+    if (!following) { embedding?.moved({ scale, x: panX, y: panY }); if (peer) { following = true; peer.handle.follow({ scale, x: panX, y: panY }); following = false; } }
     outside.hidden = !hiddenParts;
     if (hiddenParts) outside.textContent = `${plural(hiddenParts, "part")} outside the view. Show all`;
     drawMinimap();
@@ -248,7 +276,8 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
   // ---- Rendering ----------------------------------------------------------------------------
   function render(): void {
     if (!documentModel) return;
-    const graph = past ? pastGraph() : documentModel;
+    const graph = onlyChanged(past ? pastGraph() : documentModel);
+    problems = past ? [] : currentFindings(graph, runsOfTools);
     index = new GraphIndex(graph);
     if (scopeId && !index.nodes.has(scopeId)) scopeId = null;
     view = buildView(index, scopeId);
@@ -287,25 +316,28 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     const refs = new Set([...(node.evidenceRefs ?? []), ...(node.claims ?? []).flatMap(claim => claim.evidenceRefs), ...[...index.outgoing(node.id), ...index.incoming(node.id)].flatMap(edge => edge.evidenceRefs ?? [])]).size;
     const certainty = node.tags?.includes("inferred") ? "Inferred group" : state.label;
     const change = changed.get(node.id);
+    const known = problems.length ? problems.filter(item => item.nodeId && index.lineage(item.nodeId).includes(node.id)) : [];
+    const fresh = known.filter(item => !item.stale).length;
     const wanted = requirementsFor(index.document, index, node.id).filter(item => item.approval === "approved");
     const unproven = wanted.filter(item => requirementStatus(index, item).state !== "verified").length;
     const element = el("article", {
       class: `node tone-${nodeTone(node)} ${state.state}`, "data-node-id": node.id, tabindex: "-1", role: "group", "aria-roledescription": "diagram node",
-      "aria-label": `${nodeTitle(node)}, ${kindLabel(node.kind)}, ${certainty}${unproven ? `, ${plural(unproven, "requirement")} not confirmed` : ""}${children.length ? `, contains ${children.length}. Press Enter to open` : ". Press Enter to inspect"}${change ? `, ${change}` : ""}`
+      "aria-label": `${nodeTitle(node)}, ${kindLabel(node.kind)}, ${certainty}${unproven ? `, ${plural(unproven, "requirement")} not confirmed` : ""}${known.length ? `, ${plural(known.length, "known problem")}` : ""}${children.length ? `, contains ${children.length}. Press Enter to open` : ". Press Enter to inspect"}${change ? `, ${change}` : ""}`
     },
       el("header", {}, icon(nodeIcon(node)), el("div", {}, el("h3", { title: nodeTitle(node) }, nodeTitle(node)), el("small", {}, kindLabel(node.kind)))),
       el("div", { class: "pin-row" }, pinColumn(node.id, "in"), pinColumn(node.id, "out")),
       summary ? description(node.id, summary) : null,
       el("footer", {}, el("span", { class: `state ${state.state}`, title: state.detail }, certainty), refs ? el("span", { class: "refs", title: `${plural(refs, "evidence record")}` }, icon("evidence"), String(refs)) : null,
+        known.length ? el("span", { class: `refs${fresh ? " unproven" : ""}`, title: `${plural(known.length, "known problem")} from imported reports${fresh < known.length ? `, ${known.length - fresh} out of date` : ""}` }, icon("problem"), String(known.length)) : null,
         wanted.length ? el("span", { class: `refs wanted${unproven ? " unproven" : ""}`, title: `${plural(wanted.length, "requirement")}, ${unproven ? `${unproven} not confirmed` : "all confirmed"}` }, icon("vision"), unproven ? `${wanted.length - unproven}/${wanted.length}` : String(wanted.length)) : null,
         children.length ? el("button", { type: "button", class: "open", tabindex: "-1", onclick: (event: MouseEvent) => { event.stopPropagation(); enter(node.id); } }, `${children.length} inside`, icon("chevron")) : null),
       el("div", { class: "far-face", "aria-hidden": "true" }, el("span", { class: "far-title" }, icon(nodeIcon(node)), el("b", {}, nodeTitle(node)), unproven ? icon("vision", "icon far-flag") : null), summary ? el("p", {}, summary) : null),
       el("span", { class: "step-number", hidden: true }));
     place(element, node.position.x, node.position.y);
     element.addEventListener("pointerdown", event => beginDrag(event, node, element));
-    element.addEventListener("click", event => { if ((event.target as HTMLElement).closest("details")) return; select("node", node.id); });
+    element.addEventListener("click", event => { if ((event.target as HTMLElement).closest("details")) return; if (extending(event)) togglePick("node", node.id); else select("node", node.id); });
     element.addEventListener("dblclick", event => { if (!(event.target as HTMLElement).closest("button, details")) { if (children.length) enter(node.id); else openSource(node); } });
-    element.addEventListener("contextmenu", event => { event.preventDefault(); event.stopPropagation(); select("node", node.id); openMenu(nodeMenu(node), event.clientX, event.clientY); });
+    element.addEventListener("contextmenu", event => { event.preventDefault(); event.stopPropagation(); if (!picked.has(node.id)) select("node", node.id); openMenu(nodeMenu(node), event.clientX, event.clientY); });
     element.addEventListener("pointerenter", () => hover(node.id));
     element.addEventListener("pointerleave", () => hover(null));
     cards.set(node.id, element);
@@ -383,7 +415,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
       const text = svg("text", { x: label.x, y: label.y - 7, class: labels ? "label always" : "label" });
       text.textContent = edge.members.length > 1 ? `${meaning.out} (${edge.members.length})` : meaning.out;
       group.append(text);
-      group.addEventListener("click", event => { event.stopPropagation(); select("edge", edge.id); });
+      group.addEventListener("click", event => { event.stopPropagation(); if (extending(event as MouseEvent)) togglePick("edge", edge.id); else select("edge", edge.id); });
       wires.set(edge.id, group);
       layer.push(group);
     }
@@ -404,13 +436,13 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     for (const [id, element] of cards) {
       const node = index.nodes.get(id);
       const lit = explained?.lit.has(id) ?? false;
-      element.classList.toggle("selected", id === chosen);
+      element.classList.toggle("selected", id === chosen || picked.has(id));
       element.classList.toggle("linked", linked.has(id) && id !== chosen);
       element.classList.toggle("lit", lit);
       element.classList.toggle("impact", explained?.impact.has(id) ?? false);
       element.classList.toggle("dim", Boolean(explained ? explained.dim && !lit && !explained.impact.has(id)
         : focusMode && (chosen || chosenEdge) ? !linked.has(id) && id !== chosen : query && node && !matches(node, query)));
-      const change = changed.get(id);
+      const change = (embedding?.marks ?? changed).get(id);
       if (change) element.dataset.change = change; else delete element.dataset.change;
       const number = element.querySelector<HTMLElement>(".step-number");
       const order = explained?.order.get(id);
@@ -418,7 +450,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     }
     for (const [id, element] of wires) {
       const edge = view.edges.find(item => item.id === id)!;
-      const active = edge === chosenEdge || edge.source === anchor || edge.target === anchor || (explained?.edges.has(id) ?? false);
+      const active = edge === chosenEdge || picked.has(id) || edge.source === anchor || edge.target === anchor || (explained?.edges.has(id) ?? false);
       element.classList.toggle("active", active);
       element.classList.toggle("dim", !active && Boolean(anchor || chosenEdge || explained?.dim));
     }
@@ -481,8 +513,32 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
   }
 
   // ---- Selection and navigation ---------------------------------------------------------------
+  const extending = (event: MouseEvent) => !embedding && (event.shiftKey || event.metaKey || event.ctrlKey);
+  const lastPicked = (): typeof selected => { const last = [...picked].at(-1); return last ? { id: last[0], type: last[1] } : null; };
+  function togglePick(type: "node" | "edge", id: string): void {
+    if (selected && !picked.size) picked.set(selected.id, selected.type);
+    if (picked.has(id)) picked.delete(id); else picked.set(id, type);
+    selected = lastPicked();
+    if (panel !== "vision") panel = picked.size ? "work" : "auto";
+    decorate(); drawMinimap();
+    if (picked.size && inspectorHidden) setInspector(true);
+    refreshInspector();
+  }
+  /** Wires on the canvas can stand for several recorded connections; references name the recorded ones. */
+  function chosenReferences(): Reference[] {
+    return [...picked].flatMap(([id, type]): Reference[] => type === "node" ? [{ type: "part", id }] : (view.edges.find(edge => edge.id === id)?.members ?? []).slice(0, 10).map(member => ({ type: "connection", id: member.id })));
+  }
+  function startWork(ids: string[], intent: Intent = "explain"): void {
+    picked.clear();
+    for (const id of ids) if (index.nodes.has(id)) picked.set(id, "node");
+    if (!picked.size) return;
+    selected = lastPicked(); panel = "work";
+    inspector.work.setIntent(intent);
+    decorate(); setInspector(true); refreshInspector();
+  }
   function select(type: "node" | "edge", id: string): void {
     selected = { type, id };
+    picked.clear(); picked.set(id, type);
     // The Vision panel stays while parts are picked, so that they can be linked to a requirement.
     if (panel !== "vision" || type === "edge") panel = "auto";
     if (type === "node") setRoving(id);
@@ -490,7 +546,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     if (!distraction && inspectorHidden && shell.clientWidth > 700) setInspector(true);
     refreshInspector();
   }
-  function clearSelection(): void { selected = null; if (focusMode) setFocus(false); decorate(); drawMinimap(); refreshInspector(); }
+  function clearSelection(): void { selected = null; picked.clear(); if (panel === "work") panel = review ? "changes" : "auto"; if (focusMode) setFocus(false); decorate(); drawMinimap(); refreshInspector(); }
   /** Keyboard reading starts where the picture starts: leftmost column, topmost card. */
   const firstCard = (): string | undefined => [...view.nodes].sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y)[0]?.id;
   function setRoving(id: string | undefined): void { for (const [key, element] of cards) element.tabIndex = key === id ? 0 : -1; }
@@ -499,7 +555,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     const leaving = scopeId;
     const deeper = id !== null && index.lineage(id).includes(leaving ?? "") || leaving === null;
     scopeId = id;
-    if (!options.keepSelection) selected = null;
+    if (!options.keepSelection) { selected = null; picked.clear(); if (panel === "work") panel = review ? "changes" : "auto"; }
     hovered = null;
     render();
     const saved = viewports.get(id ?? "");
@@ -510,6 +566,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     else cards.get(firstCard() ?? "")?.focus({ preventScroll: true });
     refreshInspector();
     persist();
+    if (!following) { following = true; embedding?.entered(id); peer?.handle.show(id); if (peer) { peer.handle.follow({ scale, x: panX, y: panY }); } following = false; }
   }
   function reveal(id: string): void {
     const node = index.nodes.get(id);
@@ -668,15 +725,59 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
   }
 
   // ---- History ------------------------------------------------------------------------------
-  function pastGraph(): RevimDocument {
+  /** The two graphs being compared. The older one is missing for the first snapshot. */
+  function sides(): { other?: Graph; base: Graph } {
+    if (past!.mode === "revision") return { other: past!.graph, base: documentModel! };
     const snapshot = history.snapshots[past!.position];
+    return past!.mode === "view" ? { other: history.snapshots[past!.position - 1], base: snapshot } : { other: snapshot, base: documentModel! };
+  }
+  /** A change inside a closed group is signalled on the group itself. */
+  function signalGroups(graph: GraphIndex): void { for (const id of [...changed.keys()]) for (const parent of graph.lineage(id).slice(1)) if (!changed.has(parent)) changed.set(parent, "modified"); }
+  /** With "Changes only" on, leaves what changed and the groups around it. */
+  function onlyChanged(graph: RevimDocument): RevimDocument {
+    if (!review || !onlyChanges || !changed.size) return graph;
+    const nodes = graph.nodes.filter(node => changed.has(node.id)), ids = new Set(nodes.map(node => node.id));
+    return { ...graph, nodes, relationships: graph.relationships.filter(edge => ids.has(edge.source) && ids.has(edge.target)) };
+  }
+  function openReview(next: Review): void {
+    if (past) leavePast();
+    review = next; onlyChanges = split = false; panel = "changes"; selected = null; picked.clear();
+    changed = new Map();
+    const visit = (areas: Review["changeset"]["areas"]): void => areas.forEach(area => { area.parts.forEach(part => { if (part.state !== "removed" && index.nodes.has(part.nodeId)) changed.set(part.nodeId, part.state === "added" ? "added" : "modified"); }); visit(area.areas); });
+    visit(next.changeset.areas);
+    signalGroups(index);
+    setInspector(true); render(); refreshInspector(); renderBanner();
+  }
+  function reviewPast(label: string): void {
+    const { other, base } = sides();
+    review = other ? { label, both: true, changeset: compareMaps(other, { ...base, ...(past!.mode !== "view" && documentModel?.requirements ? { requirements: documentModel.requirements } : {}) }) } : null;
+  }
+  /** Draws the older side in a second canvas that moves together with this one. */
+  function renderPeer(): void {
+    peer?.life.abort(); peer = null;
+    const older = split && past ? sides().other : undefined;
+    beforePane.hidden = !older;
+    main.classList.toggle("split", Boolean(older));
+    if (!older) { beforePane.replaceChildren(); return; }
+    const life = new AbortController(), holder = el("div", {});
+    beforePane.replaceChildren(holder);
+    let deliver: (message: HostMessage) => void = () => undefined;
+    const handle = mountEditor(holder, {
+      post: message => { if (message.type === "ready") deliver({ type: "document", document: { ...documentModel!, evidence: [], annotations: [], views: [], requirements: [], nodes: older.nodes, relationships: older.relationships }, error: null }); },
+      onMessage: listener => { deliver = listener; }, getState: () => null, setState: () => undefined, mascot: host.mascot,
+      capabilities: { edit: false, source: false, liveSync: false, explanations: false, analyze: false, ask: false, project: false }
+    }, { marks: new Map([...changed].filter(([, state]) => state !== "added")), signal: life.signal, moved: viewport => { if (!following) { following = true; ({ scale, x: panX, y: panY } = viewport); applyTransform(); following = false; } }, entered: id => { if (id === null || index.nodes.has(id)) enter(id); } });
+    peer = { handle, life };
+    handle.show(scopeId); fit();
+  }
+  function pastGraph(): RevimDocument {
+    const { other, base } = sides();
     const graph = { ...documentModel!, evidence: past!.mode === "view" ? [] : documentModel!.evidence };
-    const other = past!.mode === "view" ? history.snapshots[past!.position - 1] : snapshot;
-    const base = past!.mode === "view" ? snapshot : documentModel!;
     changed = new Map();
     if (!other) return { ...graph, nodes: base.nodes, relationships: base.relationships };
     const diff = compareGraphs(other, base);
     for (const key of ["added", "modified", "removed"] as const) diff.nodes[key].forEach(id => changed.set(id, key));
+    signalGroups(new GraphIndex(base as RevimDocument));
     const removed = other.nodes.filter(node => diff.nodes.removed.includes(node.id));
     const nodes = [...base.nodes, ...removed];
     const ids = new Set(nodes.map(node => node.id));
@@ -692,13 +793,25 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     player.dismiss();
     past = { mode, position };
     panel = "history";
-    render(); fit(); refreshInspector(); renderBanner();
+    const time = new Date(history.snapshots[position].time).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    reviewPast(mode === "compare" ? `${time} compared with now` : `Recorded ${time}`);
+    render(); fit(); refreshInspector(); renderBanner(); renderPeer();
   }
-  function leavePast(): void { past = null; changed.clear(); render(); renderBanner(); refreshInspector(); const saved = viewports.get(scopeId ?? ""); if (saved) { scale = saved.scale; panX = saved.x; panY = saved.y; applyTransform(); } else fit(OPENING); }
+  function openBaseline(label: string, graph: Graph): void {
+    player.dismiss();
+    past = { mode: "revision", label, graph };
+    panel = "changes"; selected = null; picked.clear();
+    reviewPast(`Since ${label}`);
+    setInspector(true); render(); fit(); refreshInspector(); renderBanner(); renderPeer();
+  }
+  function leavePast(): void { past = null; review = null; onlyChanges = split = false; if (panel === "changes") panel = "auto"; renderPeer(); changed.clear(); render(); renderBanner(); refreshInspector(); const saved = viewports.get(scopeId ?? ""); if (saved) { scale = saved.scale; panX = saved.x; panY = saved.y; applyTransform(); } else fit(OPENING); }
   function renderBanner(): void {
-    banner.hidden = !past;
+    banner.hidden = !past && !review;
     root.classList.toggle("in-past", past !== null);
-    if (!past || !documentModel) return;
+    const details = () => el("button", { type: "button", class: "chip", onclick: () => { panel = "changes"; selected = null; picked.clear(); setInspector(true); decorate(); refreshInspector(); } }, "What changed");
+    const back = () => el("button", { type: "button", class: "chip", onclick: leavePast }, "Back to now");
+    if (review && (!past || past.mode === "revision")) { banner.replaceChildren(icon("compare"), el("span", {}, el("strong", { title: review.label }, review.label), review.changeset.headline.split(":")[0].replace(/\.$/, "")), ...(panel === "changes" && !inspectorHidden ? [] : [details()]), back()); return; }
+    if (!past || past.mode === "revision" || !documentModel) return;
     const { mode, position } = past;
     const snapshot = history.snapshots[position];
     const diff = mode === "compare" ? compareGraphs(snapshot, documentModel) : history.change(position);
@@ -707,7 +820,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
       el("span", {}, el("strong", {}, mode === "compare" ? `${time} compared with now` : `As it was, ${time}`), diff ? describeDiff(diff) : "First recorded graph"),
       iconButton("chevron", "Earlier snapshot", () => openPast(mode, position - 1), { class: "icon-button flip", disabled: position === 0 }),
       iconButton("chevron", "Later snapshot", () => openPast(mode, position + 1), { disabled: position === history.snapshots.length - 1 }),
-      el("button", { type: "button", class: "chip", onclick: leavePast }, "Back to now"));
+      ...(review ? [details()] : []), back());
   }
 
   // ---- Menus and search ---------------------------------------------------------------------
@@ -717,11 +830,16 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     { label: "Focus on this", icon: "focus", run: () => setFocus(true) }, null,
     ...(["explain", "impact", "flow", "unknown"] as Question[]).map(question => ({ label: QUESTIONS[question], icon: "explain", run: () => explain(node.id, question) })), null,
     ...(readOnly() ? [] : [{ label: "Edit appearance", icon: "edit", run: () => { closedSections.delete("appearance"); setInspector(true); refreshInspector(); inspectorRoot.querySelector<HTMLElement>("[data-section=appearance] input")?.focus(); } }]),
-    { label: "Copy context for your AI agent", icon: "copy", run: () => copyPrompt(node.id) }
+    { label: picked.size > 1 ? `Work on these ${picked.size} with your agent` : "Work on this with your agent", icon: "send", run: () => startWork(picked.size > 1 ? [...picked.keys()] : [node.id]) },
+    ...(picked.size > 1 ? [] : (["secure", "faster", "complete"] as Intent[]).map(intent => ({ label: INTENTS[intent].label, icon: "send", run: () => startWork([node.id], intent) }))),
+    { label: "Copy a reference to this", icon: "evidence", run: () => host.post({ type: "copyText", text: formatReference({ type: "part", id: node.id }), label: "Reference copied. An agent connected to Revim understands it." }) },
+    { label: "Copy context for an explanation", icon: "copy", run: () => copyPrompt(node.id) }
   ];
   const canvasMenu = (): Array<MenuItem | null> => [
     { label: "Fit to view", icon: "fit", run: () => fit() },
     ...(readOnly() ? [] : [{ label: "Arrange automatically", icon: "arrange", run: arrange }, { label: "Save a view", icon: "bookmark", run: () => { selected = null; panel = "auto"; closedSections.delete("views"); setInspector(true); refreshInspector(); decorate(); inspectorRoot.querySelector<HTMLElement>("[data-section=views] input")?.focus(); } }]), null,
+    ...(host.capabilities.project ? [{ label: "What changed since the last commit", icon: "compare", run: () => host.post({ type: "compareWithRevision" }) }, { label: "Parts library (L)", icon: "library", run: () => togglePanel("library") },
+      { label: "Import a test or security report", icon: "problem", run: () => host.post({ type: "importReport" }) }, null] : []),
     { label: "Expand all descriptions", icon: "expand", run: () => setDescriptions(true) }, { label: "Collapse all descriptions", icon: "collapse", run: () => setDescriptions(false) }, null,
     { label: distraction ? "Leave distraction-free mode" : "Distraction-free mode", icon: "distraction", run: () => setDistraction(!distraction) },
     ...(host.capabilities.liveSync ? [{ label: liveSync ? "Pause live analysis" : "Resume live analysis", icon: liveSync ? "pause" : "run", run: toggleLive }] : [])
@@ -744,7 +862,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); closeMenu(); }
     event.stopPropagation();
   });
-  document.addEventListener("pointerdown", event => { if (!menu.contains(event.target as Node)) menu.hidden = true; if (!results.contains(event.target as Node) && event.target !== search) closeResults(); }, true);
+  document.addEventListener("pointerdown", event => { if (!menu.contains(event.target as Node)) menu.hidden = true; if (!results.contains(event.target as Node) && event.target !== search) closeResults(); }, { capture: true, signal: embedding?.signal });
 
   let active = 0;
   function closeResults(): void { results.hidden = true; search.setAttribute("aria-expanded", "false"); search.removeAttribute("aria-activedescendant"); }
@@ -829,12 +947,13 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
   }
   // The editor owns its page, so shortcuts also work before anything has been focused.
   document.addEventListener("keydown", event => {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || embedding) return;
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea, select") || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Escape") {
       if (player.active) player.dismiss();
-      else if (past) leavePast();
+      else if (picked.size > 1) clearSelection();
+      else if (past || review) leavePast();
       else if (selected) clearSelection();
       else if (scopeId) enter(index.nodes.get(scopeId)?.parentId ?? null);
       else if (distraction) setDistraction(false);
@@ -843,7 +962,8 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     const node = target.dataset.nodeId ? index.nodes.get(target.dataset.nodeId) : undefined;
     if (node && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
-      if (event.key === "Enter" && index.children(node.id).length) enter(node.id); else select("node", node.id);
+      if (event.shiftKey) togglePick("node", node.id);
+      else if (event.key === "Enter" && index.children(node.id).length) enter(node.id); else select("node", node.id);
       return;
     }
     if (event.key.startsWith("Arrow") && (shell.contains(target) || target === document.body)) { event.preventDefault(); moveSelection(event.key); return; }
@@ -852,7 +972,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
       return;
     }
     const actions: Record<string, () => void> = {
-      "/": () => search.focus(), i: () => setInspector(inspectorHidden), h: () => togglePanel("history"), v: () => togglePanel("vision"), f: () => fit(), a: arrange, z: () => setFocus(!focusMode),
+      "/": () => search.focus(), i: () => setInspector(inspectorHidden), h: () => togglePanel("history"), v: () => togglePanel("vision"), ...(host.capabilities.project ? { l: () => togglePanel("library") } : {}), f: () => fit(), a: arrange, z: () => setFocus(!focusMode),
       d: () => setDistraction(!distraction), "+": () => zoomAt(scale * 1.25), "=": () => zoomAt(scale * 1.25), "-": () => zoomAt(scale / 1.25), "0": () => zoomAt(1)
     };
     const action = actions[event.key.toLowerCase()];
@@ -895,6 +1015,8 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     const leaving = diff?.nodes.removed.map(id => cards.get(id)).filter((item): item is HTMLElement => Boolean(item)) ?? [];
     if (message.undoable && documentModel) { undoStack = [...undoStack, createPatch(documentModel, incoming)].slice(-100); redoStack = []; }
     documentModel = incoming;
+    if (past && past.mode !== "view" && review) reviewPast(review.label);
+    if (review && !past) { review = null; onlyChanges = false; if (panel === "changes") panel = "auto"; renderBanner(); }
     if (diff && !past) {
       changed = new Map([...diff.nodes.added.map(id => [id, "added"] as const), ...diff.nodes.modified.map(id => [id, "modified"] as const)]);
       // A change inside a closed group is signalled on the group itself.
@@ -903,6 +1025,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     }
     if (history.record(incoming, first && !history.snapshots.length ? "First opened" : first ? "Changed while closed" : diff ? describeDiff(diff) : "Updated", { revision })) saveHistory();
     if (selected?.type === "node" && !incoming.nodes.some(node => node.id === selected!.id)) selected = null;
+    for (const [id, type] of picked) if (type === "node" && !incoming.nodes.some(node => node.id === id)) picked.delete(id);
     // An explanation stays open while what it points at still exists.
     if (step?.actions.some(action => "nodeIds" in action && action.nodeIds.some(id => !incoming.nodes.some(node => node.id === id)))) player.dismiss();
     render();
@@ -928,8 +1051,12 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
       case "document": receiveDocument(message); break;
       case "analysisStatus": setStatus(message.status, message.message); break;
       case "explanation": if (past) leavePast(); player.play(message.explanation); break;
+      case "connections": inspector.setConnections(message); break;
       case "assistant": inspector.setAssistant(message.state, message.message); break;
       case "reveal": if (past) leavePast(); reveal(message.nodeId); break;
+      case "baseline": if (message.error === undefined) { if (documentModel) openBaseline(message.label, message); } else setStatus("error", message.error); break;
+      case "tools": inspector.work.setTools(message); refreshInspector(); break;
+      case "records": records = { tasks: message.tasks, runs: message.runs }; runsOfTools = message.findings; if (documentModel) { render(); refreshInspector(); } break;
       case "sourcePreview": {
         const preview = inspectorRoot.querySelector<HTMLElement>(".source-preview");
         const content = preview?.querySelector("pre");
@@ -939,8 +1066,13 @@ export function mountEditor(root: HTMLElement, host: EditorHost): void {
     }
   });
   new ResizeObserver(() => { if (documentModel) drawMinimap(); }).observe(shell);
-  addEventListener("resize", () => { if (documentModel && fitted) fit(OPENING); });
+  addEventListener("resize", () => { if (documentModel && fitted) fit(OPENING); }, { signal: embedding?.signal });
   setInspector(!inspectorHidden && innerWidth > 860);
   setDistraction(distraction);
   host.post({ type: "ready" });
+  return {
+    follow: viewport => { following = true; ({ scale, x: panX, y: panY } = viewport); applyTransform(); following = false; },
+    // A group that did not exist yet has nothing to show, so its nearest known container is shown instead.
+    show: id => { following = true; enter(id !== null && index.nodes.has(id) ? id : null); following = false; }
+  };
 }

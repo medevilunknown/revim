@@ -12,6 +12,6 @@ mountEditor(root, {
   onMessage: listener => window.addEventListener("message", event => { if (event.data && typeof event.data.type === "string") listener(event.data as HostMessage); }),
   getState: () => api.getState(),
   setState: state => api.setState(state),
-  capabilities: { edit: true, source: true, liveSync: root.dataset.live === "true", explanations: true, analyze: true, ask: true },
+  capabilities: { edit: true, source: true, liveSync: root.dataset.live === "true", explanations: true, analyze: true, ask: true, project: root.dataset.project === "true" },
   mascot: state => `${root.dataset.mascot}/${state}.svg`
 });

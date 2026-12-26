@@ -1,11 +1,15 @@
 // Connects a model the reader chooses. Nothing is sent until they pick one and agree to what leaves the editor.
 import * as vscode from "vscode";
 import Anthropic from "@anthropic-ai/sdk";
+import { execFile } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { onPath } from "../../../packages/cli/src/resources";
+import { isModelName } from "./agent";
 import { GraphIndex, assistantPrompt, readAssistantReply, type AssistantPrompt, type AssistantReply, type RevimDocument } from "@revim/core";
 import { languageOf } from "@revim/analyzer";
 import { isInside } from "./sources";
 
-type Provider = "vscode" | "anthropic" | "openai-compatible";
+type Provider = "claude-code" | "vscode" | "anthropic" | "openai-compatible";
 interface Settings { provider: Provider; model: string; baseUrl: string }
 interface Turn { role: "user" | "assistant"; text: string }
 interface Consent { destination: string; source: boolean }
@@ -21,7 +25,12 @@ export function settings(): Settings | undefined {
   // Only the user's own settings count: an opened project must not be able to redirect requests or keys.
   const read = (key: string) => vscode.workspace.getConfiguration("revim.ai").inspect<string>(key)?.globalValue?.trim() ?? "";
   const provider = read("provider");
-  return provider === "vscode" || provider === "anthropic" || provider === "openai-compatible" ? { provider, model: read("model"), baseUrl: read("baseUrl").replace(/\/+$/, "") } : undefined;
+  return provider === "claude-code" || provider === "vscode" || provider === "anthropic" || provider === "openai-compatible" ? { provider, model: read("model"), baseUrl: read("baseUrl").replace(/\/+$/, "") } : undefined;
+}
+/** What the reader chose, in a few words. */
+export function modelLabel(): string | undefined {
+  const current = settings();
+  return current && (current.provider === "claude-code" ? `${current.model || "usual model"}, through Claude Code` : current.model || current.provider);
 }
 const isLocal = (url: URL) => /^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(url.hostname);
 export function checkedUrl(value: string): URL {
@@ -34,10 +43,33 @@ export function checkedUrl(value: string): URL {
 /** Keys are stored per address, so changing the address never sends a key to a different service. */
 const secretName = (current: Settings) => current.provider === "anthropic" ? "revim.ai.key:anthropic" : `revim.ai.key:${checkedUrl(current.baseUrl).origin}`;
 function destinationOf(current: Settings): { id: string; label: string } {
+  if (current.provider === "claude-code") return { id: "claude-code", label: "the service your Claude Code uses, normally Anthropic" };
   if (current.provider === "vscode") return { id: `vscode:${current.model}`, label: `${current.model || "the model chosen in VS Code"}, through VS Code` };
   if (current.provider === "anthropic") return { id: "anthropic", label: "Anthropic (api.anthropic.com)" };
   const url = checkedUrl(current.baseUrl);
   return { id: url.origin, label: isLocal(url) ? `${current.model} on this computer (${url.host})` : url.host };
+}
+
+/**
+ * Asks the Claude Code that is already on this computer, with its own sign-in and plan. It gets no tools, no project
+ * folder and no extensions, so it can only answer.
+ */
+function askClaudeCode(model: string, system: string, prompt: string, cwd: string, signal: AbortSignal): Promise<string> {
+  const { ELECTRON_RUN_AS_NODE: _electron, CLAUDECODE: _nested, ...env } = process.env;
+  const args = ["-p", "--output-format", "json", "--tools", "", "--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", system, ...(model ? ["--model", model] : [])];
+  return new Promise((resolve, reject) => {
+    const child = execFile("claude", args, { cwd, env, signal, timeout: TIMEOUT, maxBuffer: MAX_REPLY, windowsHide: true }, (error, stdout, stderr) => {
+      let reply: { result?: unknown; is_error?: boolean } | undefined;
+      try { reply = JSON.parse(stdout); } catch { /* Reported below. */ }
+      const text = typeof reply?.result === "string" ? reply.result : "";
+      if (!error && text && !reply?.is_error) { resolve(text); return; }
+      if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") reject(new Error("Claude Code was not found on this computer. Install it, or choose another AI"));
+      else if (/unknown option/i.test(stderr)) reject(new Error("this Claude Code is too old for Revim. Update it with: claude update"));
+      else reject(new Error(`Claude Code said: ${(text || stderr.trim() || error?.message || "nothing").slice(0, 400)}`));
+    });
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.end(prompt);
+  });
 }
 
 async function openAiRequest(current: Settings, key: string | undefined, route: string, body: unknown, signal: AbortSignal): Promise<unknown> {
@@ -72,6 +104,11 @@ export class Assistant {
   }
 
   private async complete(current: Settings, prompt: AssistantPrompt, turns: Turn[], signal: AbortSignal): Promise<string> {
+    if (current.provider === "claude-code") {
+      const place = this.context.globalStorageUri.fsPath;
+      await mkdir(place, { recursive: true });
+      return askClaudeCode(current.model, prompt.system, turns.map(turn => turn.role === "assistant" ? `Your earlier reply:\n${turn.text}` : turn.text).join("\n\n"), place, signal);
+    }
     if (current.provider === "vscode") {
       const model = (await vscode.lm.selectChatModels(current.model ? { id: current.model } : {}))[0];
       if (!model) throw new Error("VS Code has no language model available. Sign in to GitHub Copilot or another model provider, or choose a different AI");
@@ -108,6 +145,7 @@ export class Assistant {
   async choose(): Promise<boolean> {
     type Item = vscode.QuickPickItem & { provider: Provider; baseUrl?: string };
     const items: Item[] = [
+      ...(onPath()("claude") ? [{ provider: "claude-code" as const, label: "Claude Code", detail: "The one already on this computer, with its own sign-in. Counts toward your plan or account. No key needed here." }] : []),
       { provider: "vscode", label: "Models in VS Code", detail: "GitHub Copilot or any model provider you added to VS Code. No key needed here." },
       { provider: "openai-compatible", baseUrl: "http://localhost:11434/v1", label: "Ollama on this computer", detail: "Runs locally. Nothing leaves your computer." },
       { provider: "anthropic", label: "Claude", detail: "Your own Anthropic account. Usage is billed to it." },
@@ -117,7 +155,14 @@ export class Assistant {
     if (!picked) return false;
     const next: Settings = { provider: picked.provider, model: "", baseUrl: picked.baseUrl ?? "" };
     try {
-      if (next.provider === "vscode") {
+      if (next.provider === "claude-code") {
+        const usual = "Its usual model", typed = "Type a model name";
+        const model = await vscode.window.showQuickPick([usual, "opus", "sonnet", "haiku", "fable", typed].map(label => ({ label })), { title: "Choose a model" });
+        if (!model) return false;
+        const name = model.label === usual ? "" : model.label === typed ? await vscode.window.showInputBox({ title: "Model for Claude Code", validateInput: value => isModelName(value) ? undefined : "Enter a model name without spaces" }) : model.label;
+        if (name === undefined || name && !isModelName(name)) return false;
+        next.model = name;
+      } else if (next.provider === "vscode") {
         const models = await vscode.lm.selectChatModels();
         if (!models.length) throw new Error("VS Code has no language model available yet. Sign in to GitHub Copilot or add a model provider, then try again");
         const model = await vscode.window.showQuickPick(models.map(item => ({ label: item.name, description: item.vendor, id: item.id })), { title: "Choose a model" });
@@ -167,7 +212,7 @@ export class Assistant {
 
   async forget(): Promise<void> {
     const current = settings();
-    if (current && current.provider !== "vscode") try { await this.context.secrets.delete(secretName(current)); } catch { /* An invalid address has no key. */ }
+    if (current && current.provider !== "vscode" && current.provider !== "claude-code") try { await this.context.secrets.delete(secretName(current)); } catch { /* An invalid address has no key. */ }
     for (const key of ["provider", "model", "baseUrl"]) await vscode.workspace.getConfiguration("revim.ai").update(key, undefined, vscode.ConfigurationTarget.Global);
     await this.context.workspaceState.update(CONSENT, undefined);
     void vscode.window.showInformationMessage("Revim is no longer connected to an AI. The key and permission were removed.");

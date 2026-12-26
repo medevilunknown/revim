@@ -53,8 +53,18 @@
         "category": "Revim"
       },
       {
+        "command": "revim.openTools",
+        "title": "Open the Engineering Map",
+        "category": "Revim"
+      },
+      {
         "command": "revim.connectAgent",
         "title": "Connect Your Coding Agent",
+        "category": "Revim"
+      },
+      {
+        "command": "revim.startAgent",
+        "title": "Start Your Agent with Another Model",
         "category": "Revim"
       },
       {
@@ -97,6 +107,12 @@
         {
           "id": "revim.architecture",
           "name": "Architecture",
+          "icon": "media/icons/revim-activity.svg",
+          "contextualTitle": "Revim"
+        },
+        {
+          "id": "revim.connections",
+          "name": "Agent and model",
           "icon": "media/icons/revim-activity.svg",
           "contextualTitle": "Revim"
         }
@@ -216,12 +232,14 @@
           "type": "string",
           "enum": [
             "off",
+            "claude-code",
             "vscode",
             "anthropic",
             "openai-compatible"
           ],
           "enumDescriptions": [
             "No AI. Built-in explanations still work.",
+            "The Claude Code on this computer, with its own sign-in.",
             "Models available in VS Code, such as GitHub Copilot.",
             "Claude, with your own Anthropic account.",
             "Any service that speaks the OpenAI chat format, including models on this computer."

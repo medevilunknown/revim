@@ -19,15 +19,22 @@ const map = { type: "string", description: "Path of the .revim file inside the p
 const object = (properties: Record<string, unknown>, required: string[] = []) => fromJsonSchema<Record<string, never>>({ type: "object", properties: { ...properties, map }, required, additionalProperties: false } as Parameters<typeof fromJsonSchema>[0]);
 type Arguments = { map?: string; scopeId?: string; query?: string; limit?: number; id?: string; question?: Question; edits?: unknown; reason?: string; references?: string[]; objective?: string; intent?: Intent; since?: string; until?: string; action?: "start" | "finish"; request?: string; revision?: string; dryRun?: boolean; all?: boolean; title?: string; steps?: unknown };
 
+const clientName = (client: { name?: string; title?: string } | undefined) => client?.title ?? client?.name ?? "A coding agent";
 export function createServer(store: MapStore, version: string): McpServer {
   const server = new McpServer({ name: "revim", title: "Revim architecture map", version }, { instructions: INSTRUCTIONS });
   const authorOf = (context: ServerContext): string => {
     const envelope = (context.mcpReq as { envelope?: Record<string, unknown> }).envelope;
     const client = (envelope?.[CLIENT_INFO_META_KEY] ?? server.server.getClientVersion()) as { name?: string; title?: string } | undefined;
-    return client?.title ?? client?.name ?? "A coding agent";
+    return clientName(client);
   };
+  const connectedAt = new Date().toISOString();
+  let noted = 0;
+  /** At most every few seconds, because agents call tools in quick succession. */
+  const announce = (name: string, used: boolean) => { if (used && Date.now() - noted < 5000) return; if (used) noted = Date.now(); try { store.announce(name, connectedAt, used); } catch { /* The map works without it. */ } };
+  server.server.oninitialized = () => announce(clientName(server.server.getClientVersion()), false);
   const tool = (name: string, title: string, description: string, schema: ReturnType<typeof object>, hints: { readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean }, run: (input: Arguments, author: string) => unknown) =>
     server.registerTool(name, { title, description, inputSchema: schema, annotations: { ...hints, openWorldHint: false } }, async (input: unknown, context: ServerContext): Promise<CallToolResult> => {
+      announce(authorOf(context), true);
       try { return { content: [{ type: "text", text: JSON.stringify(run(input as Arguments, authorOf(context))) }] }; }
       catch (error) { return { isError: true, content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }] }; }
     });

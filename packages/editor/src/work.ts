@@ -1,0 +1,222 @@
+// Panels for working with an agent: what changed, a selection with its context, and the tools around the project.
+import {
+  CHANGE_KINDS, INTENTS, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, formatReference, readHarness, requirementEffectText,
+  type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type ToolState, type ToolStatus
+} from "@revim/core";
+import { el, icon, iconButton } from "./dom.js";
+import { nodeIcon, nodeTitle, nodeTone } from "./grammar.js";
+import type { EditorHost, HostMessage, RunSummary, TaskRecord } from "./host.js";
+import { stateBadge, type PanelParts } from "./vision.js";
+
+/** A changeset on screen, and what it compares. */
+export interface Review { label: string; changeset: Changeset; /** The canvas can draw both sides. */ both: boolean }
+export type ToolsData = Extract<HostMessage, { type: "tools" }>;
+export interface Records { tasks: TaskRecord[]; runs: RunSummary[] }
+export interface WorkActions {
+  host: EditorHost;
+  document(): RevimDocument;
+  index(): GraphIndex;
+  reveal(id: string): void;
+  refresh(): void;
+  selection(): Reference[];
+  unselect(id: string): void;
+  clearSelection(): void;
+  /** Opens the panel that prepares context for these parts. */
+  workOn(ids: string[], intent?: Intent): void;
+  review(): Review | null;
+  openReview(review: Review): void;
+  closeReview(): void;
+  view(): { only: boolean; split: boolean };
+  setView(change: { only?: boolean; split?: boolean }): void;
+  problems(): PlacedFinding[];
+  records(): Records;
+}
+
+const plural = (count: number, noun: string) => `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
+const KIND_ICONS: Record<ChangeKind, string> = { access: "auth", api: "api", data: "data", removed: "close", dependency: "dependency", interface: "component", added: "add", config: "config", connection: "arrange", logic: "logic", renamed: "edit", moved: "group", tests: "test", plan: "bookmark" };
+const partsIn = (area: ChangeArea): PartChange[] => [...area.parts, ...area.areas.flatMap(partsIn)];
+
+export function createWorkPanels({ heading, section, nodeRow, capped, show }: PanelParts, ctx: WorkActions) {
+  const { host } = ctx;
+  const text = (value: string, className = "") => el("p", { class: className }, value);
+  const chip = (label: string, onclick: () => void, extra: Record<string, string | boolean> = {}) => el("button", { type: "button", class: "chip", onclick, ...extra }, label);
+  const link = (iconId: string, label: string, onclick: () => void) => el("button", { type: "button", class: "text-button", onclick }, icon(iconId), label);
+  const copy = (value: string, label: string) => host.post({ type: "copyText", text: value, label });
+
+  // ---- What changed ---------------------------------------------------------------------------
+  let kind: ChangeKind | null = null;
+  const opened = new Set<string>();
+  function partRow(part: PartChange): Node {
+    const node = ctx.index().nodes.get(part.nodeId);
+    const facts = part.facts.filter(fact => !kind || fact.kind === kind);
+    const mark = { added: "New", removed: "Removed", changed: "Changed" }[part.state];
+    const content = [icon(node ? nodeIcon(node) : "file"), el("span", {}, el("b", {}, part.title), el("em", {}, ` ${mark}`), ...facts.map(fact => el("small", {}, icon(KIND_ICONS[fact.kind]), `${fact.text}${fact.certainty === "confirmed" ? "" : ` (${fact.certainty})`}`)))];
+    return el("div", { class: "row-group" }, node ? el("button", { type: "button", class: `row change-row tone-${nodeTone(node)}`, onclick: () => ctx.reveal(part.nodeId) }, ...content) : el("div", { class: "row static change-row" }, ...content),
+      host.capabilities.source && part.path && part.state !== "removed" ? iconButton("file", `Open ${part.path}`, () => host.post({ type: "openSource", source: { path: part.path! } })) : null);
+  }
+  function areaBlock(area: ChangeArea, depth: number): Node | null {
+    const parts = area.parts.filter(part => !kind || part.facts.some(fact => fact.kind === kind));
+    const areas = area.areas.map(item => areaBlock(item, depth + 1)).filter((item): item is Node => item !== null);
+    if (!parts.length && !areas.length) return null;
+    const key = `${depth}:${area.nodeId ?? area.title}`;
+    const node = area.nodeId ? ctx.index().nodes.get(area.nodeId) : undefined;
+    const block = el("details", { class: "area", open: opened.has(key) },
+      el("summary", {}, icon(node ? nodeIcon(node) : "feature"), el("span", {}, el("b", {}, area.title), el("small", {}, area.kinds.map(item => CHANGE_KINDS[item].label).join(", "))), area.files ? el("small", {}, plural(area.files, "file")) : null),
+      el("div", {}, ...areas, el("div", { class: "rows" }, ...capped(parts, 12, partRow))));
+    block.addEventListener("toggle", () => { if (block.open) opened.add(key); else opened.delete(key); });
+    return block;
+  }
+  function showChanges(): void {
+    const review = ctx.review();
+    if (!review) { show(heading("compare", "neutral", "What changed", "Nothing is being compared"), text("Choose a point in time to compare with.", "quiet padded"), el("div", { class: "chips padded" }, ...compareChips())); return; }
+    const { changeset, label, both } = review, { only, split } = ctx.view();
+    const kinds = (Object.keys(CHANGE_KINDS) as ChangeKind[]).filter(item => changeset.counts[item]);
+    if (kind && !kinds.includes(kind)) kind = null;
+    const areas = changeset.areas.map(area => areaBlock(area, 0)).filter((item): item is Node => item !== null);
+    const ids = changeset.areas.flatMap(partsIn).filter(part => ctx.index().nodes.has(part.nodeId) && part.state !== "removed").map(part => part.nodeId);
+    show(
+      heading("compare", "neutral", "What changed", label, iconButton("close", "Stop comparing (Escape)", ctx.closeReview)),
+      el("div", { class: "review-summary" }, text(changeset.headline, "vision-statement"),
+        el("div", { class: "chips" }, chip("Changes only", () => ctx.setView({ only: !only }), { "aria-pressed": String(only) }), both ? chip("Side by side", () => ctx.setView({ split: !split }), { "aria-pressed": String(split) }) : null),
+        kinds.length ? el("div", { class: "chips", role: "group", "aria-label": "Show one kind of change" }, ...kinds.map(item => el("button", { type: "button", class: "chip kind", title: CHANGE_KINDS[item].detail, "aria-pressed": String(kind === item), onclick: () => { kind = kind === item ? null : item; ctx.refresh(); } }, icon(KIND_ICONS[item]), `${CHANGE_KINDS[item].label} ${changeset.counts[item]}`))) : null),
+      section("change-areas", "Where", areas.length ? plural(changeset.files, "file") : "Nowhere", ...(areas.length ? areas : [text("Nothing changed that Revim can see.", "quiet")])),
+      changeset.requirements.length ? section("change-requirements", "Requirements to look at", String(changeset.requirements.length), ...changeset.requirements.map(item => el("div", { class: "claim" }, el("div", { class: "row static" }, icon("vision"), el("span", {}, item.title, el("small", {}, requirementEffectText(item)))), stateBadge(item.state)))) : "",
+      changeset.affected.length ? section("change-affected", "Could be affected", String(changeset.affected.length), text("Unchanged parts that reach something changed. This is reachability, not proof of breakage.", "quiet"), el("div", { class: "rows" }, ...capped(changeset.affected, 6, id => nodeRow(ctx.index().nodes.get(id), id)))) : "",
+      section("change-tests", "Tests that reach it", changeset.tests.length ? String(changeset.tests.length) : "None found", text(changeset.tests.length ? "Found by following imports. Revim has not run them." : "No test on the map reaches what changed.", "quiet"), el("div", { class: "rows" }, ...capped(changeset.tests, 5, id => nodeRow(ctx.index().nodes.get(id), id)))),
+      changeset.limits.length ? section("change-limits", "What this does not say", undefined, ...changeset.limits.map(item => text(item, "quiet"))) : "",
+      el("div", { class: "inspector-foot stacked" }, ids.length ? link("send", "Work on these changes with your agent", () => ctx.workOn(ids.slice(0, 30), "fix")) : null,
+        link("copy", "Copy this summary", () => copy(describeChangeset(changeset, { nameOf: id => { const node = ctx.index().nodes.get(id); return node ? node.sources?.[0]?.path ?? nodeTitle(node) : id; } }), "Summary copied.")))
+    );
+  }
+  function compareChips(): Node[] {
+    return host.capabilities.project ? [chip("Since the last commit", () => host.post({ type: "compareWithRevision" })), chip("Since another commit", () => host.post({ type: "compareWithRevision", choose: true }))] : [];
+  }
+  /** Work that agents reported, for the history panel. Only what was recorded is shown; nothing is attributed by guessing. */
+  function requests(): Node[] {
+    const { tasks, runs } = ctx.records();
+    const when = (value: string) => el("time", { datetime: value }, new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }));
+    const chips = compareChips();
+    return [
+      ...(chips.length ? [el("div", { class: "chips padded" }, ...chips)] : []),
+      ...(tasks.length ? [section("requests", "Requests", String(tasks.length), text("Reported by agents through Revim. What else changed at the same time is included.", "quiet"), el("ol", { class: "timeline inset" }, ...capped([...tasks].reverse(), 5, task => el("li", {}, when(task.finishedAt ?? task.startedAt), el("strong", {}, task.title),
+        task.request && task.request !== task.title ? el("span", {}, `"${task.request.slice(0, 300)}"`) : null, el("span", {}, task.finishedAt ? `Implemented by ${task.author}. ${task.changeset?.headline ?? ""}` : `Started by ${task.author}, not finished`),
+        task.overlaps?.length ? el("span", {}, "Another task was open at the same time, so some of this may belong to it.") : null,
+        task.changeset ? el("div", { class: "chips" }, chip("What changed", () => ctx.openReview({ label: task.title, changeset: task.changeset!, both: false }))) : null))))] : []),
+      ...(runs.length ? [section("runs", "Harness runs", String(runs.length), el("ol", { class: "timeline inset" }, ...capped([...runs].reverse(), 5, runItem)))] : [])
+    ];
+  }
+  const RUN_STATES = { passed: ["check", "Passed"], failed: ["problem", "Failed"], blocked: ["approval", "Stopped"], "not-run": ["pause", "Not run"] } as const;
+  function runItem(run: RunSummary): Node {
+    return el("li", {}, el("time", { datetime: run.startedAt }, new Date(run.startedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })),
+      el("strong", {}, `${RUN_STATES[run.state][1]}: ${run.objective || "checks"}`),
+      ...run.steps.map(step => el("details", { class: "run-step" }, el("summary", {}, icon(RUN_STATES[step.state][0]), `${step.title}: ${RUN_STATES[step.state][1].toLowerCase()}${step.attempt > 1 ? `, try ${step.attempt}` : ""}${step.seconds ? `, ${step.seconds}s` : ""}`), step.reason ? el("span", {}, step.reason) : null, step.output ? el("pre", {}, step.output) : el("span", {}, "No output was recorded."))),
+      run.patch ? el("div", { class: "chips" }, chip("Copy the command that applies it", () => copy(`git apply ${run.patch}`, "Copied. Read the patch before you apply it."))) : null);
+  }
+
+  // ---- A selection and its context --------------------------------------------------------------
+  const excluded = new Set<ContextSectionId>();
+  const intent = el("select", { "aria-label": "What should happen" }, ...(Object.keys(INTENTS) as Intent[]).map(id => el("option", { value: id }, INTENTS[id].label)), el("option", { value: "" }, "Something else"));
+  const objective = el("textarea", { rows: 4, maxlength: 4000, "aria-label": "The request in full" });
+  objective.value = INTENTS.explain.objective;
+  intent.addEventListener("change", () => { if (intent.value) objective.value = INTENTS[intent.value as Intent].objective; else { objective.value = ""; objective.focus(); } ctx.refresh(); });
+  objective.addEventListener("input", () => { intent.value = ""; drawContext(); });
+  const contextBody = el("div", { class: "context-body" });
+  const preview = el("details", { class: "context-preview" }, el("summary", {}, "Read it before you share it"), el("pre", {}));
+  function setIntent(id: Intent): void { intent.value = id; objective.value = INTENTS[id].objective; }
+  function compile(exclude = excluded): CompiledContext {
+    return compileContext(ctx.document(), ctx.selection(), objective.value, { exclude: [...exclude], ...(ctx.review() ? { changeset: ctx.review()!.changeset } : {}), issues: ctx.problems().map(item => ({ nodeId: item.nodeId, path: item.path, line: item.line, text: `${item.run.tool}: ${item.name}. ${item.text}${item.stale ? " (the file changed since)" : ""}` })) });
+  }
+  function drawContext(): void {
+    let compiled: CompiledContext;
+    try { compiled = compile(); } catch (error) { contextBody.replaceChildren(text(error instanceof Error ? error.message : String(error), "form-error")); preview.hidden = true; return; }
+    preview.hidden = false;
+    preview.querySelector("pre")!.textContent = compiled.text;
+    contextBody.replaceChildren(
+      el("fieldset", { class: "includes" }, el("legend", {}, "What to include"), ...compiled.sections.map(item => {
+        const box = el("input", { type: "checkbox", checked: item.included });
+        box.addEventListener("change", () => { if (box.checked) excluded.delete(item.id); else excluded.add(item.id); drawContext(); });
+        return el("label", {}, box, item.label, el("small", {}, plural(item.lines.length + item.dropped, "line")));
+      })),
+      text(`${compiled.characters.toLocaleString()} characters and ${plural(compiled.files.length, "file name")}. It holds no source code.${compiled.redactions ? ` ${plural(compiled.redactions, "value")} that looked like a credential ${compiled.redactions === 1 ? "was" : "were"} removed.` : ""}`, "quiet"),
+      el("div", { class: "form-actions" }, host.capabilities.project ? el("button", { type: "button", class: "primary", title: "A connected agent sees this when you say \"this\"", onclick: () => host.post({ type: "shareSelection", references: compiled.references, objective: compiled.objective }) }, "Point my agent here") : null,
+        el("button", { type: "button", class: host.capabilities.project ? "text-button" : "primary", onclick: () => copy(compiled.text, "Context copied. Paste it into your agent.") }, "Copy context")));
+  }
+  function showWork(): void {
+    const chosen = ctx.selection(), index = ctx.index();
+    const nameOf = (id: string) => { const node = index.nodes.get(id); return node ? nodeTitle(node) : id; };
+    show(
+      heading("send", "neutral", chosen.length === 1 ? "Work on this" : "Work on these", `${plural(chosen.length, "part")} selected`, iconButton("copy", "Copy references", () => copy(chosen.map(formatReference).join(" "), "References copied. An agent connected to Revim understands them.")), iconButton("close", "Clear the selection (Escape)", ctx.clearSelection)),
+      el("div", { class: "rows padded" }, ...capped(chosen, 8, item => {
+        const edge = item.type === "connection" ? index.relationships.get(item.id) : undefined;
+        return el("div", { class: "row-group" }, edge ? el("div", { class: "row static" }, icon("dependency"), el("span", {}, `${nameOf(edge.source)} to ${nameOf(edge.target)}`)) : nodeRow(index.nodes.get(item.id), item.id), chosen.length > 1 ? iconButton("close", `Leave out ${nameOf(item.id)}`, () => ctx.unselect(item.id)) : null);
+      }), text("Hold Shift and click to add or remove parts and connections.", "quiet")),
+      el("div", { class: "form padded" }, el("label", {}, "What should happen", intent), objective, contextBody, preview)
+    );
+    drawContext();
+  }
+
+  // ---- The tools around the project ---------------------------------------------------------------
+  let tools: ToolsData | null = null;
+  const find = el("input", { type: "search", placeholder: "Find a tool, a job or a licence", "aria-label": "Find a tool" });
+  const state = el("select", { "aria-label": "Which tools" }, el("option", { value: "here" }, "Already here"), el("option", { value: "all" }, "Everything known"), ...(Object.keys(TOOL_STATES) as ToolState[]).map(id => el("option", { value: id }, TOOL_STATES[id].label)));
+  const list = el("div", { class: "tool-list" });
+  find.addEventListener("input", () => { if (find.value && state.value === "here") state.value = "all"; drawTools(); });
+  state.addEventListener("change", drawTools);
+  function toolItem({ tool, state: status, reason, age }: ToolStatus): Node {
+    const facts: Array<[string, string]> = [["Does", tool.does.map(job => TOOL_JOBS[job]).join(". ")], ["May", tool.permissions.map(item => TOOL_PERMISSIONS[item]).join(". ") || "Nothing recorded"], ["Cost", `${{ free: "Free to use", usage: "Paid by use", subscription: "Subscription", unknown: "Not known" }[tool.cost.kind]}${tool.cost.note ? `. ${tool.cost.note}` : ""}`], ["Licence", tool.licence.replace("LicenseRef-Proprietary", "Proprietary")],
+      ["Checked", `${tool.checked.date}${tool.checked.version ? `, version ${tool.checked.version}` : ""}${age > 180 ? `. That is ${age} days ago, so look again` : ""}`], ...(tool.reports ? [["Reports", `${tool.reports}, which Revim can import`] as [string, string]] : [])];
+    return el("details", { class: "tool" }, el("summary", {}, icon(`${{ agent: "agent", "model-runtime": "model", instructions: "instructions", "mcp-server": "plug", scanner: "scanner", quality: "quality", library: "dependency", service: "service", "design-system": "design", cli: "command", script: "command", hook: "hook", workflow: "workflow" }[tool.kind]}`), el("span", {}, el("b", {}, tool.name), el("small", {}, tool.summary)), el("span", { class: `badge tool-${status}`, title: TOOL_STATES[status].detail }, TOOL_STATES[status].label)),
+      el("div", { class: "section-body" }, text(reason, "quiet"), el("dl", { class: "facts" }, ...facts.flatMap(([term, value]) => [el("dt", {}, term), el("dd", {}, value)])), ...tool.limits.map(item => text(item, "quiet")),
+        el("div", { class: "ask-links" }, link("external", "Open its page", () => host.post({ type: "openLink", toolId: tool.id })),
+          status === "available" || status === "installed" ? link("copy", "Ask your agent to set it up", () => copy(`Set up ${tool.name} (${tool.homepage}) in this project for: ${tool.does.map(job => TOOL_JOBS[job].toLowerCase()).join(", ")}. First check that nothing already here does this job, read its current documentation, and tell me what it will be allowed to do, what it costs and which files you will change. Wait for my yes before installing anything.`, "Request copied. Paste it into your agent.")) : null)));
+  }
+  function drawTools(): void {
+    if (!tools || tools.error !== undefined) return;
+    const query = find.value.trim().toLowerCase();
+    const shown = tools.statuses.filter(({ tool, state: status }) => (state.value === "all" || (state.value === "here" ? status === "in-project" || status === "installed" : status === state.value))
+      && (!query || `${tool.name} ${tool.summary} ${tool.licence} ${tool.does.map(job => TOOL_JOBS[job]).join(" ")}`.toLowerCase().includes(query)));
+    const groups = (Object.keys(TOOL_KINDS) as Array<keyof typeof TOOL_KINDS>).map(id => ({ id, items: shown.filter(item => item.tool.kind === id) })).filter(group => group.items.length);
+    list.replaceChildren(...(groups.length ? groups.flatMap(group => [el("h4", {}, TOOL_KINDS[group.id]), ...group.items.map(toolItem)]) : [text(query ? "No tool matches." : "None found. Choose Everything known to browse.", "quiet padded")]));
+  }
+  function showLibrary(): void {
+    const top = heading("library", "neutral", "Parts library", tools && tools.error === undefined ? `${plural(tools.statuses.length, "tool")} described` : "Tools around this project", iconButton("redo", "Look again", () => { tools = null; host.post({ type: "loadTools" }); ctx.refresh(); }));
+    if (!tools) { show(top, text("Looking for tools by name. Nothing is started.", "quiet padded")); return; }
+    if (tools.error !== undefined) { show(top, text(tools.error, "form-error padded")); return; }
+    const { advice, presets } = tools;
+    show(top,
+      el("div", { class: "form padded" }, find, state, text("Found by name in this project and on this computer. Nothing was started, installed or sent.", "quiet"), link("harness", "Open the Engineering Map", () => host.post({ type: "openToolsMap" }))),
+      section("advice", "What to keep or change", advice.length ? String(advice.length) : "Nothing", ...(advice.length ? advice.map(item => el("div", { class: "claim" }, text(item.text), text(item.why, "quiet"))) : [text("Nothing on the map gives a reason to add, replace or remove a tool.", "quiet")])),
+      section("tools", "Tools", undefined, list),
+      section("harnesses", "Harnesses", undefined, text("A chain of steps: an agent you have, checks, and your approval. Adding one only draws it. It runs when you start it and agree to its exact commands.", "quiet"),
+        ...presets.map(item => el("div", { class: "claim" }, el("b", {}, item.title), text(item.summary, "quiet"), chip("Add to the Engineering Map", () => host.post({ type: "addHarness", preset: item.id }))))));
+    drawTools();
+  }
+
+  // ---- Sections for the inspector ---------------------------------------------------------------
+  function problemsOf(id: string): Node | null {
+    const inside = (nodeId: string | undefined) => nodeId !== undefined && ctx.index().lineage(nodeId).includes(id);
+    const found = ctx.problems().filter(item => inside(item.nodeId));
+    if (!found.length) return null;
+    const fresh = found.filter(item => !item.stale).length;
+    return section("problems", "Known problems", fresh === found.length ? String(found.length) : `${fresh}, and ${found.length - fresh} out of date`,
+      text("From reports you imported. A scan suspects a problem; a clean one does not prove safety.", "quiet"),
+      el("div", { class: "rows" }, ...capped(found, 6, item => el(host.capabilities.source && item.path ? "button" : "div", { class: `row problem-${item.level}${item.stale ? " stale" : ""}`, ...(host.capabilities.source && item.path ? { type: "button", onclick: () => host.post({ type: "openSource", source: { path: item.path!, ...(item.line ? { line: item.line } : {}) } }) } : {}) },
+        icon("problem"), el("span", {}, item.name, el("small", {}, `${{ error: "Error", warning: "Warning", note: "Note" }[item.level]} from ${item.run.tool}${item.stale ? ". The file changed since, so check again" : ""}`), el("small", {}, item.text))))));
+  }
+  function harnessOf(node: RevimNode): Node | null {
+    if (node.kind !== "harness:flow" && node.kind !== "harness:step") return null;
+    const flowId = node.kind === "harness:flow" ? node.id : node.parentId;
+    let harness;
+    try { harness = readHarness(ctx.document(), flowId ?? "", tools && tools.error === undefined ? tools.statuses : []); } catch { return null; }
+    const steps = node.kind === "harness:flow" ? harness.steps : [node];
+    const problems = harness.problems.filter(item => node.kind === "harness:flow" || item.nodeId === node.id);
+    const runs = ctx.records().runs.filter(run => run.flowId === flowId);
+    return section("harness", "What it runs", STEP_TYPES[node.step?.type as "check"]?.label,
+      ...steps.map((item, at) => el("div", { class: "claim" }, el("b", {}, node.kind === "harness:flow" ? `${at + 1}. ${nodeTitle(item)}` : STEP_TYPES[item.step?.type as "check"]?.detail ?? "Not described"), Array.isArray(item.step?.run) ? el("code", {}, item.step.run.map(String).join(" ")) : null)),
+      ...problems.map(item => el("div", { class: "row static" }, icon("problem"), el("span", {}, item.text, el("small", {}, item.level === "error" ? "It cannot run like this" : "Worth knowing")))),
+      host.capabilities.project && flowId ? el("div", { class: "form-actions" }, el("button", { type: "button", class: "primary", onclick: () => host.post({ type: "prepareRun", flowId }) }, "Prepare in the terminal")) : null,
+      host.capabilities.project ? text("Writes the command into a terminal. You press Enter, read what would run, and agree. The work happens in a separate copy.", "quiet") : null,
+      runs.length ? el("ol", { class: "timeline inset" }, ...capped([...runs].reverse(), 3, runItem)) : null);
+  }
+  return { showChanges, showWork, showLibrary, requests, problemsOf, harnessOf, setIntent, setTools: (data: ToolsData) => { tools = data; }, needsTools: () => tools === null };
+}

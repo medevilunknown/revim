@@ -26,3 +26,18 @@ test("snapshots hold no evidence text or claims", () => {
   history.record({ ...doc(["a"], { claims: [{ plane: "documented", certainty: "confirmed", text: "private", evidenceRefs: [] }] }), evidence: [{ id: "x", summary: "private" }] }, "First opened");
   assert.doesNotMatch(JSON.stringify(history.snapshots), /private/);
 });
+test("saves within two minutes join one snapshot until a part comes or goes", () => {
+  const history = new History(), at = seconds => ({ now: new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)) });
+  const code = (ids, fingerprint) => doc(ids, { sources: [{ path: "a.ts", fingerprint }] });
+  history.record(code(["a"], "1"), "First opened", at(0));
+  assert.equal(history.record(code(["a"], "2"), "Source files changed", at(10)), true);
+  history.record(code(["a"], "3"), "Source files changed", at(40));
+  assert.equal(history.snapshots.length, 2, "the opened state stays as it was");
+  assert.equal(history.snapshots[0].nodes[0].sources[0].fingerprint, "1");
+  assert.equal(history.snapshots[1].nodes[0].sources[0].fingerprint, "3");
+  history.record(code(["a"], "4"), "Source files changed", at(300));
+  assert.equal(history.snapshots.length, 3, "a later stretch of work is its own step");
+  history.record(code(["a", "b"], "4"), "Source files changed", at(301));
+  history.record(code(["a", "b"], "5"), "Checkpoint", { ...at(302), force: true });
+  assert.equal(history.snapshots.length, 5);
+});

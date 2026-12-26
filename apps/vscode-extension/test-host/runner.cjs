@@ -89,11 +89,17 @@ exports.run = async () => {
       await delay(300);
     }
     await eventually(async () => { try { return await canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.stage [data-node-id]') && document.querySelector('[aria-label^="Vision"]'))`)); } catch { return false; } }, 'the canvas is ready');
-    if (process.env.REVIM_HOST_PART === 'vision') await visionChecks(); else await liveChecks();
+    const checksOf = { live: liveChecks, vision: visionChecks, project: projectChecks };
+    await checksOf[process.env.REVIM_HOST_PART]();
     const commands = await vscode.commands.getCommands(true);
     for (const name of ['connectAgent', 'chooseAi', 'forgetAi', 'showResources']) assert.ok(commands.includes(`revim.${name}`));
     await fs.writeFile(resultPath, JSON.stringify({ passed: true, version: vscode.version, checks: checks.list }, null, 2));
     console.log('REVIM HOST TEST PASS', checks.list.length);
+
+    async function pressText({ evaluate, press }, scope, text) {
+      assert.ok(await evaluate(`const item = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find(button => button.textContent.trim() === ${JSON.stringify(text)}); document.querySelectorAll('[data-host-test]').forEach(old => old.removeAttribute('data-host-test')); if (item) { item.setAttribute('data-host-test', ''); item.scrollIntoView({ block: 'center' }); } return Boolean(item);`), `a "${text}" button is shown`);
+      await press('[data-host-test]');
+    };
 
     async function liveChecks() {
     const initial = graph();
@@ -163,10 +169,6 @@ exports.run = async () => {
     async function visionChecks() {
     // The Vision panel: a person writes down the goal, links code, and is the only one who can confirm a result.
     const requirement = () => (graph().requirements ?? [])[0];
-    const pressText = async ({ evaluate, press }, scope, text) => {
-      assert.ok(await evaluate(`const item = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find(button => button.textContent.trim() === ${JSON.stringify(text)}); document.querySelectorAll('[data-host-test]').forEach(old => old.removeAttribute('data-host-test')); if (item) { item.setAttribute('data-host-test', ''); item.scrollIntoView({ block: 'center' }); } return Boolean(item);`), `a "${text}" button is shown`);
-      await press('[data-host-test]');
-    };
     const type = async ({ press, send, evaluate }, selector, text) => { await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`); await press(selector); await send('Input.insertText', { text }); };
     const has = (evaluate, text) => evaluate(`return [...document.querySelectorAll('.requirement button')].some(button => button.textContent.trim() === ${JSON.stringify(text)})`);
     await canvas(async tools => {
@@ -198,6 +200,21 @@ exports.run = async () => {
     await write('src/main.ts', 'import { helper } from "./helper";\nexport const main = helper;\n');
     await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.requirement.state-recheck'))`)), 'a change in what the code relies on asks for a new check');
     checks.push('Changing what the linked code relies on asks for the result to be checked again');
+    }
+    async function projectChecks() {
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: folder.uri.fsPath, stdio: 'pipe' });
+    git('init', '-q'); git('add', 'src'); git('commit', '-qm', 'Before');
+    await write('src/main.ts', 'export const main = 43;\n');
+    const panel = text => eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').textContent.includes(${JSON.stringify(text)})`)), `the panel shows ${text}`);
+    await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
+    await panel('1 file changed in 1 area');
+    await canvas(async tools => { assert.ok(await tools.evaluate(`return Boolean(document.querySelector('.stage [data-change]'))`), 'the canvas marks the change'); await tools.press('[aria-label^="Stop comparing"]'); });
+    checks.push('Comparing with the last commit shows what changed on the canvas and in words');
+    await canvas(async tools => { await tools.press('[aria-label="More actions"]'); await pressText(tools, '.menu', 'Parts library (L)'); });
+    await panel('tools described');
+    await canvas(tools => pressText(tools, '.inspector', 'Open the Engineering Map'));
+    await eventually(() => vscode.window.tabGroups.all.some(group => group.tabs.some(tab => tab.input?.uri?.path.endsWith('/engineering.revim'))), 'the Engineering Map opens');
+    checks.push('The parts library lists tools and opens the Engineering Map');
     }
   } catch (error) {
     await fs.writeFile(resultPath, JSON.stringify({ passed: false, version: vscode.version, checks: checks.list, error: error.stack }, null, 2));

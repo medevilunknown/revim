@@ -175,6 +175,24 @@ export class MapStore {
     const value = this.recall<SharedSelection>("selection");
     return value && Array.isArray(value.references) && value.references.every(item => typeof item === "string") ? value : undefined;
   }
+  share(references: unknown, objective: unknown): void {
+    if (!Array.isArray(references) || !references.length || references.length > 50 || references.some(item => typeof item !== "string" || item.length > 600)) throw new Error("Select 1 to 50 parts");
+    this.keep("selection", { references, ...(typeof objective === "string" && objective.trim() ? { objective: objective.trim().slice(0, 4000) } : {}), at: new Date().toISOString() } satisfies SharedSelection);
+  }
+  /** Tells an open Revim editor which agent uses this map. Written only where a map exists, and removed when this process ends. */
+  announce(name: string, connectedAt: string, used: boolean): void {
+    if (!this.exists()) return;
+    const file = path.join(this.folder(), `agent-${process.pid}.json`);
+    this.keep(`agent-${process.pid}`, { name: name.slice(0, 80), connectedAt, ...(used ? { lastUsedAt: new Date().toISOString() } : {}) });
+    if (!this.announced) for (const name of fs.readdirSync(path.dirname(file))) {
+      const id = Number(/^agent-(\d{1,10})\.json$/.exec(name)?.[1] ?? 0);
+      // Notes of servers that were stopped by force.
+      if (id && id !== process.pid) try { process.kill(id, 0); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") fs.rmSync(path.join(path.dirname(file), name), { force: true }); }
+    }
+    if (!this.announced) process.once("exit", () => { try { fs.rmSync(file, { force: true }); } catch { /* The editor also checks that the process still runs. */ } });
+    this.announced = true;
+  }
+  private announced = false;
   findings(): FindingRun[] { const runs = this.recall<FindingRun[]>("findings"); return Array.isArray(runs) ? runs : []; }
   /** Adds the results in a report. Earlier runs of the same tool are kept, but only the latest one counts. */
   importReport(text: string, map?: string): FindingRun[] {

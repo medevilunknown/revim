@@ -169,7 +169,7 @@ export function addFeatureHierarchy(
       if (members.length < 2 || members.length === children.length) continue;
       const id = `group:${scope}/${name}`;
       if (groups.has(id)) continue;
-      const nested = inferredGroup(id, "subfeature", titleCase(name.replace(/^src\//, "")), `directory ${scope}/${name}`);
+      const nested = inferredGroup(id, "subfeature", /^(?:src|lib)$/.test(name) ? `${group.title} source` : titleCase(name.replace(/^src\//, "")), `directory ${scope}/${name}`);
       nested.parentId = group.id;
       groups.set(id, nested);
       members.forEach(member => { member.parentId = id; });

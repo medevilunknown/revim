@@ -4,6 +4,7 @@ import type { Snapshot } from "./host.js";
 
 const MAX_SNAPSHOTS = 30;
 const MAX_BYTES = 2_000_000;
+const WORKING_MS = 120_000;
 
 export const slimNode = ({ id, kind, title, summary, position, parentId, sources, verified, tags }: RevimNode): RevimNode => ({
   id, kind, title, position,
@@ -25,7 +26,14 @@ export class History {
     const latest = this.snapshots.at(-1);
     if (latest && !options.force && isEmptyDiff(compareGraphs(latest, document))) return false;
     const now = options.now ?? new Date();
-    this.snapshots.push({ id: `snapshot-${now.getTime()}-${(latest ? Number(latest.id.split("-")[2]) || 0 : 0) + 1}`, time: now.toISOString(), reason, ...(options.revision ? { revision: options.revision } : {}), ...slimGraph(document) });
+    const diff = latest && compareGraphs(latest, document);
+    // Saving a file every few seconds is one stretch of work. Its steps join, unless parts or connections came or went.
+    const small = Boolean(diff && !options.force && !diff.nodes.added.length && !diff.nodes.removed.length && isEmptyDiff({ ...diff, nodes: { added: [], removed: [], modified: [] } }));
+    if (small && latest?.working && now.getTime() - Date.parse(latest.time) < WORKING_MS) {
+      Object.assign(latest, { time: now.toISOString(), ...(options.revision ? { revision: options.revision } : {}), ...slimGraph(document) });
+      return true;
+    }
+    this.snapshots.push({ id: `snapshot-${now.getTime()}-${(latest ? Number(latest.id.split("-")[2]) || 0 : 0) + 1}`, time: now.toISOString(), reason, ...(small ? { working: true } : {}), ...(options.revision ? { revision: options.revision } : {}), ...slimGraph(document) });
     while (this.snapshots.length > MAX_SNAPSHOTS || (this.snapshots.length > 1 && JSON.stringify(this.snapshots).length > MAX_BYTES)) this.snapshots.shift();
     return true;
   }

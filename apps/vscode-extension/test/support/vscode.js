@@ -7,7 +7,7 @@ class LanguageModelError extends Error {}
 class CancellationTokenSource { token = {}; cancel() {} }
 module.exports = {
   answers, asked, settings, secrets, state, LanguageModelError, CancellationTokenSource,
-  context: { secrets: { get: async key => secrets.get(key), store: async (key, value) => { secrets.set(key, value); }, delete: async key => { secrets.delete(key); } }, workspaceState: { get: key => state.get(key), update: async (key, value) => { state.set(key, value); } } },
+  context: { globalStorageUri: uri(require("node:path").join(require("node:os").tmpdir(), "revim-ai-storage")), secrets: { get: async key => secrets.get(key), store: async (key, value) => { secrets.set(key, value); }, delete: async key => { secrets.delete(key); } }, workspaceState: { get: key => state.get(key), update: async (key, value) => { state.set(key, value); } } },
   ConfigurationTarget: { Global: 1 }, ProgressLocation: { Notification: 15 },
   Uri: { file: uri, joinPath: (base, ...parts) => uri(require("node:path").join(base.fsPath, ...parts)) },
   lm: { selectChatModels: async () => [] },

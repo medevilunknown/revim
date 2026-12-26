@@ -42,7 +42,7 @@ function connect(t, folder, { modern = false, name = "Test Agent" } = {}) {
     const text = result.content[0].text;
     return result.isError ? { failed: true, text } : JSON.parse(text);
   };
-  return { request, start, call };
+  return { request, start, call, child };
 }
 const read = folder => JSON.parse(fs.readFileSync(path.join(folder, "architecture.revim"), "utf8"));
 
@@ -221,4 +221,19 @@ test("an agent sees what the person pointed at, and asks when a name fits two pa
   assert.match((await agent.call("revim_context", { references: ["nothing"] })).text, /not on the map/);
   assert.match((await agent.call("revim_changes")).text, /not in a Git repository/);
   assert.equal((await agent.call("revim_problems")).total, 0);
+});
+
+test("an open editor can see which agent is connected, only while it is", async t => {
+  const folder = project(t), note = child => path.join(folder, ".revim", `agent-${child.pid}.json`);
+  const early = connect(t, folder, { name: "claude-code" });
+  await early.start();
+  assert.equal(fs.existsSync(path.join(folder, ".revim")), false, "a folder without a map is left alone");
+  assert.equal(spawnSync(process.execPath, [server, folder]).status, 0);
+  await early.call("revim_overview");
+  const seen = JSON.parse(fs.readFileSync(note(early.child), "utf8"));
+  assert.equal(seen.name, "claude-code"); assert.ok(seen.lastUsedAt >= seen.connectedAt);
+  assert.deepEqual(Object.keys(seen).sort(), ["connectedAt", "lastUsedAt", "name"], "nothing about the work is noted");
+  const gone = new Promise(resolve => early.child.on("exit", resolve));
+  early.child.stdin.end(); await gone;
+  assert.equal(fs.existsSync(note(early.child)), false);
 });

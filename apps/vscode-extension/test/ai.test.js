@@ -153,3 +153,31 @@ test("setup commands quote paths and match each agent's syntax", { skip: process
   assert.equal(agent.setupFor("gemini", server, node).terminal, `gemini mcp add --scope project revim node ${quoted} mcp`);
   assert.deepEqual(JSON.parse(agent.setupFor("cursor", server, node).config), { mcpServers: { revim: { command: "node", args: [server, "mcp"] } } });
 });
+
+test("Claude Code answers with its own sign-in, without tools, project folder or project extensions", { skip: process.platform === "win32" && "the stand-in is a script" }, async t => {
+  const bin = path.join(folder, "bin"), log = path.join(folder, "claude-call.json");
+  fs.mkdirSync(bin, { recursive: true });
+  let answer = { result: good, is_error: false };
+  const install = () => fs.writeFileSync(path.join(bin, "claude"), `#!${process.execPath}\nlet text = ""; process.stdin.on("data", part => text += part).on("end", () => { require("fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), text, cwd: process.cwd() })); console.log(${JSON.stringify(JSON.stringify(answer))}); });\n`, { mode: 0o755 });
+  install();
+  const saved = process.env.PATH; process.env.PATH = `${bin}${path.delimiter}${saved}`; t.after(() => { process.env.PATH = saved; });
+  vscode.answers.push(detail => detail.items.find(item => item.provider === "claude-code"), detail => detail.items.find(item => item.label === "sonnet"));
+  assert.equal(await new ai.Assistant(vscode.context).choose(), true);
+  assert.equal(ai.modelLabel(), "sonnet, through Claude Code");
+  vscode.answers.push("Send Map Only");
+  assert.equal((await ask()).explanation.title, "Paying");
+  const { args, text, cwd } = JSON.parse(fs.readFileSync(log, "utf8"));
+  assert.equal(args[args.indexOf("--tools") + 1], "");
+  assert.equal(args[args.indexOf("--model") + 1], "sonnet");
+  for (const flag of ["-p", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"]) assert.ok(args.includes(flag), flag);
+  assert.match(text, /What does pay do/);
+  assert.ok(!args.join(" ").includes("What does pay do"), "the question is not visible in the process list");
+  assert.notEqual(cwd, folder);
+  answer = { result: "Please run /login", is_error: true }; install();
+  await assert.rejects(ask(), /Claude Code said: Please run \/login/);
+});
+test("only plain model names reach a terminal", () => {
+  for (const name of ["opus", "claude-opus-5-6", "opus[1m]", "openai/gpt-5", "qwen3:8b"]) assert.ok(agent.isModelName(name), name);
+  for (const name of ["", "-x", "a b", "a;b", "$(x)", "a`b", "a'b", "a\nb"]) assert.equal(agent.isModelName(name), false, name);
+  assert.equal(agent.agentName("claude-code"), "Claude Code");
+});

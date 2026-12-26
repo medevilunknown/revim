@@ -1,6 +1,6 @@
 /** Original Revim icon geometry: 24px grid, 1.7px round strokes, no fills. */
 export type IconTone = "violet" | "blue" | "green" | "teal" | "cyan" | "amber" | "orange" | "pink" | "neutral";
-export type IconCategory = "architecture" | "source" | "interface" | "service" | "data" | "logic" | "security" | "verification" | "control";
+export type IconCategory = "architecture" | "source" | "interface" | "service" | "data" | "logic" | "security" | "verification" | "tools" | "control";
 
 export interface IconDefinition {
   /** Human-readable name; also the accessible label in catalogs and menus. */
@@ -62,7 +62,25 @@ define("security", {
 define("verification", {
   test: ["Test", "pink", "M8.8 3H15.2M10 3V9.4L4.6 18.4Q3.4 21 6.2 21H17.8Q20.6 21 19.4 18.4L14 9.4V3M7.2 15H16.8"]
 });
+define("tools", {
+  agent: ["Coding agent", "violet", "M6.5 8H17.5Q19.5 8 19.5 10V17Q19.5 19 17.5 19H6.5Q4.5 19 4.5 17V10Q4.5 8 6.5 8ZM12 8V4.5M10.5 4.5H13.5M9 12.5V14M15 12.5V14M2.5 12V15M21.5 12V15"],
+  model: ["Model", "blue", "M7.5 7H16.5V17H7.5ZM10 7V3.5M14 7V3.5M10 20.5V17M14 20.5V17M7.5 10H4M7.5 14H4M20 10H16.5M20 14H16.5"],
+  instructions: ["Instructions", "teal", "M6 3.5H16.5Q18 3.5 18 5V20.5H7.5Q6 20.5 6 19V3.5ZM6 19Q6 17.5 7.5 17.5H18M9.5 7.5H14.5M9.5 11H14.5"],
+  plug: ["Tool connection", "cyan", "M9 3.5V8M15 3.5V8M6.5 8H17.5V11.5A5.5 5.5 0 0 1 6.5 11.5ZM12 17V20.5"],
+  scanner: ["Security scan", "orange", "M12 3L19.5 5.8V11.4C19.5 16 16.6 19.4 12 21C7.4 19.4 4.5 16 4.5 11.4V5.8ZM8.5 12L11 14.5L15.5 9.5"],
+  quality: ["Quality check", "green", "M4 6.5L5.6 8L8.4 5M4 13L5.6 14.5L8.4 11.5M4 19.5L5.6 21L8.4 18M12 6.5H20M12 13H20M12 19.5H20"],
+  design: ["Interface parts", "pink", "M4.5 4.5H11V11H4.5ZM19.5 7.8A3.3 3.3 0 1 1 13 7.8A3.3 3.3 0 1 1 19.5 7.8ZM7.8 13.5L11.5 20H4ZM13.5 14H19.5V20H13.5Z"],
+  hook: ["Hook", "amber", "M13 5.5A2 2 0 1 1 9 5.5A2 2 0 1 1 13 5.5ZM11 7.5V15.5A4 4 0 0 0 19 15.5V13M16.5 15L19 12.5L21.5 15"],
+  workflow: ["Automation", "blue", "M4 4H9.5V9.5H4ZM14.5 14.5H20V20H14.5ZM9.5 6.8H15Q17.2 6.8 17.2 9V14.5M14.8 12L17.2 14.5L19.6 12"],
+  harness: ["Harness", "violet", "M7 5.5A2 2 0 1 1 3 5.5A2 2 0 1 1 7 5.5ZM14 12A2 2 0 1 1 10 12A2 2 0 1 1 14 12ZM21 18.5A2 2 0 1 1 17 18.5A2 2 0 1 1 21 18.5ZM6.5 7L10.4 10.7M13.6 13.3L17.5 17M7.5 5.5H17Q19 5.5 19 7.5V9.5M5 16V14.5M5 18.5H12"],
+  approval: ["Your approval", "amber", "M15.5 7.5A3.5 3.5 0 1 1 8.5 7.5A3.5 3.5 0 1 1 15.5 7.5ZM4.5 20.5V19A5 5 0 0 1 9.5 14H12M14.5 18L16.8 20.3L21 15.5"]
+});
 define("control", {
+  problem: ["Problem", "orange", "M12 4L21 19.5H3ZM12 10V14.2M12 16.8V16.9"],
+  library: ["Parts library", "neutral", "M4 4.5H8.5V19.5H4ZM8.5 4.5H13V19.5H8.5ZM14.6 6.2L18.4 5.2L21 18.2L17.2 19.2ZM4 8H8.5M8.5 16H13"],
+  split: ["Side by side", "neutral", "M4.5 4H19.5Q21 4 21 5.5V18.5Q21 20 19.5 20H4.5Q3 20 3 18.5V5.5Q3 4 4.5 4ZM12 4V20"],
+  filter: ["Changes only", "neutral", "M4 5.5H20L14 12.5V18.5L10 20.5V12.5Z"],
+  send: ["Point an agent here", "neutral", "M5 3.5L19 11L12.6 12.8L9.8 19Z"],
   add: ["Add", "neutral", "M12 5V19M5 12H19"],
   group: ["Group", "neutral", "M5.5 8H14.5Q16 8 16 9.5V18.5Q16 20 14.5 20H5.5Q4 20 4 18.5V9.5Q4 8 5.5 8ZM8 8V5.5Q8 4 9.5 4H18.5Q20 4 20 5.5V14.5Q20 16 18.5 16H16"],
   collapse: ["Collapse", "neutral", "M9 4H5.5Q4 4 4 5.5V9M15 4H18.5Q20 4 20 5.5V9M9 20H5.5Q4 20 4 18.5V15M15 20H18.5Q20 20 20 18.5V15M8.5 12H15.5"],
@@ -98,7 +116,9 @@ const kindIcons: Record<string, string> = {
   product: "project", application: "module", system: "system", feature: "feature", subfeature: "feature",
   component: "component", logic: "logic", source: "file", service: "service", data: "data", event: "event", external: "external",
   "software:test": "test", "software:screen": "screen", "software:api": "api", "software:config": "config",
-  "software:command": "command", "software:auth": "auth", "software:module": "module", "software:table": "table"
+  "software:command": "command", "software:auth": "auth", "software:module": "module", "software:table": "table",
+  "tool:agent": "agent", "tool:model-runtime": "model", "tool:instructions": "instructions", "tool:mcp-server": "plug", "tool:scanner": "scanner", "tool:quality": "quality", "tool:library": "dependency",
+  "tool:service": "service", "tool:design-system": "design", "tool:cli": "command", "tool:script": "command", "tool:hook": "hook", "tool:workflow": "workflow", "harness:flow": "harness", "harness:step": "run"
 };
 export function iconForKind(kind: string, override?: string): string {
   if (override && icons.has(override)) return override;

@@ -3,8 +3,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-// Two independent windows, each with its own project and profile, run at the same time.
-for (const part of ['live', 'vision']) run(part);
+// Independent windows, each with its own project and profile, run at the same time. REVIM_HOST_PART runs only one.
+const PARTS = ['live', 'vision', 'project'];
+for (const part of process.env.REVIM_HOST_PART ? PARTS.filter(name => name === process.env.REVIM_HOST_PART) : PARTS) run(part);
 function run(part) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `revim-host-${part}-`));
   const fixture = path.join(root, 'fixture');
@@ -20,7 +21,7 @@ function run(part) {
   console.log(`Host test artifacts: ${root}`);
   const child = spawn(code, [`--remote-debugging-port=${port}`, fixture, '--new-window', '--wait', '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', `--user-data-dir=${path.join(root, 'user-data')}`, `--extensions-dir=${path.join(root, 'extensions')}`, `--extensionDevelopmentPath=${path.resolve(__dirname, '..')}`, `--extensionTestsPath=${path.join(__dirname, 'runner.cjs')}`], { stdio: 'inherit', shell: process.platform === 'win32', env: { ...process.env, REVIM_DEBUG_PORT: String(port), REVIM_HOST_PART: part } });
   const progress = () => { try { return fs.readFileSync(path.join(fixture, 'host-progress.log'), 'utf8').trim().split('\n').slice(-8).join('\n'); } catch { return 'none'; } };
-  const timeout = setTimeout(() => { child.kill('SIGTERM'); console.error(`${part}: timed out after 90 seconds. Last steps:\n${progress()}`); process.exitCode = 1; }, 90000);
+  const timeout = setTimeout(() => { child.kill('SIGTERM'); console.error(`${part}: timed out after 120 seconds. Last steps:\n${progress()}`); process.exitCode = 1; }, 120000);
   child.on('error', error => { clearTimeout(timeout); console.error(error); process.exitCode = 1; });
   child.on('exit', code => {
     clearTimeout(timeout);
@@ -29,6 +30,8 @@ function run(part) {
       const report = JSON.parse(fs.readFileSync(result, 'utf8'));
       console.log(JSON.stringify(report, null, 2));
       if (!report.passed || code !== 0) process.exitCode = 1;
+      // The folder made above is only worth keeping when something failed.
+      else fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } else {
       console.error(`VS Code exited (${code}) without running the host tests.`);
       process.exitCode = 1;

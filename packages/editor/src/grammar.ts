@@ -16,6 +16,8 @@ const RELATIONS: Record<string, RelationMeaning> = {
   implements: { out: "implements", in: "implemented by", tone: "green", meaning: "The first part fulfils a contract defined by the second." },
   "data:defines": { out: "defines", in: "defined by", tone: "neutral", meaning: "The file creates or alters the table." },
   "data:references": { out: "points to", in: "pointed to by", tone: "amber", meaning: "Each row of the first table names a row of the second through a foreign key." },
+  "harness:next": { out: "then", in: "after", tone: "violet", meaning: "The second step starts when the first one has passed." },
+  "harness:retry": { out: "sends back to", in: "gets back from", tone: "orange", meaning: "When this check fails, the work goes back to an earlier step, a limited number of times." },
   tests: { out: "tests", in: "tested by", tone: "pink", meaning: "The first part checks the behaviour of the second." }
 };
 const words = (kind: string) => kind.slice(kind.indexOf(":") + 1).replace(/[-_.]/g, " ");
@@ -25,6 +27,8 @@ export function relation(kind: string): RelationMeaning {
 
 const KINDS: Record<string, string> = {
   product: "Product", application: "Application", system: "System", feature: "Feature", subfeature: "Group", component: "Component",
+  "tool:agent": "Coding agent", "tool:model-runtime": "Local models", "tool:mcp-server": "Tool for agents", "tool:instructions": "Instructions", "tool:scanner": "Security scan", "tool:quality": "Quality check", "tool:design-system": "Interface parts",
+  "tool:cli": "Command", "tool:script": "Project script", "tool:workflow": "Automation", "harness:flow": "Harness", "harness:step": "Step",
   logic: "Function", source: "File", service: "Service", data: "Data", event: "Event", external: "External"
 };
 export function kindLabel(kind: string): string {
@@ -53,7 +57,9 @@ export function nodeStatus(node: RevimNode): NodeStatus {
   if (claims.some(claim => claim.plane === "verified" && claim.certainty === "confirmed")) return { label: "Verified", state: "verified", detail: "A confirmed verification record exists." };
   const detected = claims.some(claim => claim.plane === "detected") || (node.tags ?? []).includes("auto-generated");
   if (node.kind === "external") return { label: "External", state: "external", detail: "Imported from outside this project." };
+  if (node.kind.startsWith("harness:")) return { label: "Drawn", state: "planned", detail: "Drawn on the map. It runs only when you start it and agree to its commands." };
   if (node.verified === "proposed" || (!detected && claims.some(claim => claim.plane === "desired"))) return { label: "Planned", state: "planned", detail: "Described but not detected in source." };
+  if (node.kind.startsWith("tool:") || node.tags?.includes("tool-group")) return { label: "Set up", state: "implemented", detail: "The project or this computer names it. Revim did not run it or check that it works." };
   if (detected || node.sources?.length) return { label: "Implemented", state: "implemented", detail: "Found in source. Not a statement that it works." };
   return { label: "Unknown", state: "unknown", detail: "No implementation record." };
 }
