@@ -140,6 +140,8 @@ main { flex: 1; min-height: 0; display: flex; }
 .player { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(580px, calc(100% - 24px)); display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; padding: 12px 14px 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px #0004; cursor: default; z-index: 5; }
 .player > img { object-fit: contain; } .player header { display: flex; align-items: center; gap: 10px; justify-content: space-between; } .player p { margin-top: 4px; max-height: 30vh; overflow: auto; overflow-wrap: anywhere; }
 .player details { margin-top: 6px; color: var(--muted); font-size: 12px; } .player summary { cursor: pointer; } .player li { overflow-wrap: anywhere; }
+.player-proposal { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); } .player-proposal > div { display: flex; align-items: center; gap: 10px; margin-top: 8px; } .player-proposal .primary { margin-top: 0; flex: none; } .player-proposal .primary:disabled { opacity: .6; }
+.player-proposal small { color: var(--muted); font-size: 11px; } .player-proposal ul { max-height: 22vh; overflow: auto; } .player [data-control="previous"] .icon { transform: scaleX(-1); }
 .player-controls { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 4px; } .player-controls span { font-size: 11px; color: var(--muted); min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
 .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: var(--bg); cursor: default; z-index: 5; }
 .overlay h2 { font-size: 17px; margin-top: 8px; } .overlay p { color: var(--muted); max-width: 44ch; } .overlay pre { max-width: 70ch; max-height: 30vh; overflow: auto; white-space: pre-wrap; text-align: left; font: 12px/1.5 var(--mono); color: var(--muted); }
@@ -191,6 +193,8 @@ main { flex: 1; min-height: 0; display: flex; }
 
 @media (max-width: 760px) {
   .inspector { position: absolute; right: 0; top: 40px; bottom: 0; max-width: 88vw; z-index: 7; box-shadow: -6px 0 18px #0004; } .splitter { display: none; }
+  /* The panel lies over the canvas here, and an answer behind it would look like a dead button. */
+  .player { z-index: 8; }
   .search { width: 124px; } .tools { gap: 0; } .tools > i { display: none; } .toolbar { gap: 6px; padding-right: 4px; }
 }
 @media (max-width: 520px) { .minimap { display: none; } .tools .icon-button:nth-of-type(-n+2), .crumbs button:not([aria-current]), .crumb-divider { display: none; } .status-region { max-width: calc(100% - 150px); } }

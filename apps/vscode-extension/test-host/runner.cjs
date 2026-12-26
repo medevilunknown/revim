@@ -89,7 +89,7 @@ exports.run = async () => {
       await delay(300);
     }
     await eventually(async () => { try { return await canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.stage [data-node-id]') && document.querySelector('[aria-label^="Vision"]'))`)); } catch { return false; } }, 'the canvas is ready');
-    const checksOf = { live: liveChecks, vision: visionChecks, project: projectChecks };
+    const checksOf = { live: liveChecks, vision: visionChecks, project: projectChecks, ask: askChecks };
     await checksOf[process.env.REVIM_HOST_PART]();
     const commands = await vscode.commands.getCommands(true);
     for (const name of ['connectAgent', 'chooseAi', 'forgetAi', 'showResources']) assert.ok(commands.includes(`revim.${name}`));
@@ -201,6 +201,73 @@ exports.run = async () => {
     await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.requirement.state-recheck'))`)), 'a change in what the code relies on asks for a new check');
     checks.push('Changing what the linked code relies on asks for the result to be checked again');
     }
+    async function askChecks() {
+    // A stand-in for an AI service. It answers in order and keeps what it was sent.
+    const asked = [], step = (text, certainty) => ({ text, certainty, evidenceRefs: [], nodeIds: ['file:src/main.ts'], relationshipIds: [] });
+    const rename = title => [{ op: 'update_node', id: 'file:src/main.ts', title }];
+    const answers = [
+      { title: 'A clearer name', steps: [step('This is where it starts.', 'inferred'), step('Call it Front door.', 'proposed')], edits: rename('Front door') },
+      { title: 'Another idea', steps: [step('Entrance would be shorter.', 'proposed')], edits: [] },
+      { title: 'Entrance', steps: [step('Here is the change.', 'proposed')], edits: rename('Entrance') }
+    ];
+    const server = require('node:http').createServer(async (request, response) => {
+      let body = ''; for await (const chunk of request) body += chunk;
+      asked.push(JSON.parse(body).messages.at(-1).content);
+      response.setHeader('content-type', 'application/json').end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answers[asked.length - 1]) }, finish_reason: 'stop' }] }));
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const settings = vscode.workspace.getConfiguration('revim.ai');
+      for (const [name, value] of Object.entries({ provider: 'openai-compatible', model: 'stand-in', baseUrl: `http://127.0.0.1:${server.address().port}/v1` })) await settings.update(name, value, vscode.ConfigurationTarget.Global);
+      const title = () => { const node = graph().nodes.find(item => item.id === 'file:src/main.ts'); return node.presentation?.title ?? node.title; };
+      const original = title();
+      const player = text => eventually(() => canvas(({ evaluate }) => evaluate(`const player = document.querySelector('.player'); return !player.hidden && player.textContent.includes(${JSON.stringify(text)})`)), `the answer bar shows ${text}`);
+      const ask = text => canvas(async tools => { await tools.press('.composer textarea'); await tools.send('Input.insertText', { text }); await pressText(tools, '.composer', 'Ask'); });
+      await canvas(async tools => { await reveal(tools); await tools.press(main); });
+      // VS Code shows no dialogs in a test window, so the test answers this one. It has to be asked before anything is sent.
+      const show = vscode.window.showWarningMessage, consent = [];
+      vscode.window.showWarningMessage = async message => { consent.push([message, asked.length]); return 'Send Map Only'; };
+      // In a narrow window the panel lies over the canvas, and the answer still has to be on top.
+      await canvas(async ({ press, evaluate }) => {
+        await evaluate(`window.frameElement.style.width = '600px'`); await delay(300);
+        assert.equal(await evaluate(`return getComputedStyle(document.querySelector('.inspector')).position`), 'absolute', 'the narrow layout is in use');
+        await press('.ask .chip'); await press('[data-control="next"]'); await press('[data-control="previous"]'); await press('[data-control="dismiss"]');
+        await evaluate(`window.frameElement.style.width = '100%'`); await delay(300);
+      });
+      checks.push('A question button shows its answer on top, also in a narrow window');
+      await ask('What is a better name?');
+      await player('This is where it starts.');
+      await canvas(async ({ press, evaluate }) => {
+        assert.equal(await evaluate(`return document.querySelector('[data-control="previous"]').disabled`), true, 'there is nothing before the first step');
+        await press('[data-control="next"]');
+        assert.match(await evaluate(`return document.querySelector('.player p').textContent`), /Front door/);
+        assert.equal(await evaluate(`return document.activeElement.dataset.control`), 'previous', 'the keyboard stays in the bar at the last step');
+        await press('[data-control="previous"]');
+        assert.match(await evaluate(`return document.querySelector('.player p').textContent`), /where it starts/);
+      });
+      vscode.window.showWarningMessage = show;
+      assert.equal(consent.length, 1); assert.match(consent[0][0], /^Send this project's map to /); assert.equal(consent[0][1], 0, 'nothing was sent before permission');
+      checks.push('The answer bar goes forward and back');
+      assert.equal(title(), original, 'nothing changes before the reader applies it');
+      await canvas(({ press }) => press('[data-control="apply"]'));
+      await eventually(() => title() === 'Front door', 'the applied change reaches the document');
+      await player('Applied 1 change');
+      await canvas(({ press }) => press('[aria-label="Undo canvas change"]'));
+      await eventually(() => title() === original, 'an applied suggestion can be undone');
+      checks.push('A suggestion changes the map only after Apply, and can be undone');
+      await ask('Any other idea?');
+      await player('Draft map changes');
+      assert.match(asked[1], /EARLIER[\s\S]*What is a better name\?[\s\S]*Front door[\s\S]*The reader applied this/);
+      checks.push('The next question carries the earlier one, its suggestion and what became of it');
+      await canvas(({ press }) => press('[data-control="apply"]'));
+      await player('Here is the change.');
+      assert.match(asked[2], /Entrance would be shorter/);
+      assert.equal(title(), original, 'a draft is not applied by itself');
+      await canvas(({ press }) => press('[data-control="apply"]'));
+      await eventually(() => title() === 'Entrance', 'the drafted change is applied');
+      checks.push('A suggestion made in words becomes a change that the reader can apply');
+    } finally { server.closeAllConnections(); server.close(); }
+    }
     async function projectChecks() {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: folder.uri.fsPath, stdio: 'pipe' });
     git('init', '-q'); git('add', 'src'); git('commit', '-qm', 'Before');
@@ -208,7 +275,8 @@ exports.run = async () => {
     const panel = text => eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').textContent.includes(${JSON.stringify(text)})`)), `the panel shows ${text}`);
     await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
     await panel('1 file changed in 1 area');
-    await canvas(async tools => { assert.ok(await tools.evaluate(`return Boolean(document.querySelector('.stage [data-change]'))`), 'the canvas marks the change'); await tools.press('[aria-label^="Stop comparing"]'); });
+    await canvas(async tools => { assert.ok(await tools.evaluate(`return Boolean(document.querySelector('.stage [data-change]'))`), 'the canvas marks the change'); await reveal(tools); await tools.press(main); await tools.press('.ask .chip');
+      assert.ok(await tools.evaluate(`return !document.querySelector('.player').hidden && !document.querySelector('.in-past')`), 'a question asked while comparing is answered on the current map'); });
     checks.push('Comparing with the last commit shows what changed on the canvas and in words');
     await canvas(async tools => { await tools.press('[aria-label="More actions"]'); await pressText(tools, '.menu', 'Parts library (L)'); });
     await panel('tools described');

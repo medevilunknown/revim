@@ -31,6 +31,11 @@
     ],
     "commands": [
       {
+        "command": "revim.checkForUpdates",
+        "title": "Check for Updates",
+        "category": "Revim"
+      },
+      {
         "command": "revim.analyzeWorkspace",
         "title": "Analyze Workspace",
         "category": "Revim",
@@ -222,6 +227,12 @@
     "configuration": {
       "title": "Revim",
       "properties": {
+        "revim.autoUpdate": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Install new versions of Revim from its GitHub releases. GitHub is asked every few hours and learns nothing about you or your project. Also off when VS Code's own extension updates are off."
+        },
         "revim.saveAutomatically": {
           "type": "boolean",
           "default": true,
