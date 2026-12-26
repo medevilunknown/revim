@@ -72,6 +72,6 @@ These need a person, money or another computer. Nothing else is blocked.
 |---|---|---|
 | Nobody has watched people use Revim | The maintainer, with five or more participants who agree | Any claim that people understand more |
 | Real models have not been called | Permission to spend, or a free local model large enough to be useful | Judging the quality of answers |
-| CI has not run on Windows or Linux | A push to GitHub | Claiming support for them |
+| Nobody has used Revim on Windows or Linux. Automated tests pass there | Someone with each system | Claiming support for them |
 | No screen reader test | Someone who uses one | Any accessibility claim beyond labels and keyboard |
 | Marketplace publisher account | The maintainer | Installing without building |

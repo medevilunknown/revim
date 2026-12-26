@@ -3553,7 +3553,7 @@ Do not rely on a single hand-authored demonstration graph.
 
 - **Implemented:** Unit, process, schema, security and real-editor tests.
 - **Proposed:** Visual comparison, accessibility and sandbox tests.
-- **Blocked:** Windows and Linux need a push so that CI runs.
+- **Verified:** Unit tests pass on Windows and Linux in CI, and the VS Code window test passes on Linux. Nobody has used it by hand there.
 
 <!-- /status -->
 

@@ -109,7 +109,7 @@ Frame rate while dragging has not been measured.
 
 - Screen readers. Labels, keyboard use and a text outline exist, but nobody has tested them with one.
 - Comprehension. No study has been run, so no claim is made that people understand code faster.
-- Windows and Linux. CI is set up for both but has not run yet. Remote and web versions of VS Code are untested.
+- Windows and Linux by hand. Unit tests pass on both in CI, and the VS Code window test passes on Linux. The window test has not run on Windows, and `npm run setup` has not run on either. Remote and web versions of VS Code are untested.
 - Answers from a real model. Claude, Copilot and Ollama were not called; only stand-in servers were.
 - A full session in which a real agent decides to use the tools.
 

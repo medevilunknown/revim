@@ -130,7 +130,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
 | Your own AI inside Revim | Built, and tested with stand-in models only |
 | Command line and offline export | Works |
-| Windows and Linux | Not tried by hand |
+| Windows and Linux | Automated tests pass, including a real VS Code window on Linux. Not tried by hand |
 | VS Code Marketplace | Not published. Install from source |
 | Cost, security and code quality checks | Planned |
 | Agents that build and test in a sandbox | Planned |
