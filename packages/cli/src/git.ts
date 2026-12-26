@@ -1,6 +1,6 @@
 // Reads an earlier version of the project out of Git. Nothing is checked out, and no hook or filter runs.
 import { execFileSync } from "node:child_process";
-import { MAX_CONFIG_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, isConfigFile, isIgnoredPath, languageOf, type SourceInput } from "@revim/analyzer";
+import { MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, isConfigFile, isFormat, isIgnoredPath, isLanguageFile, languageSet, type LanguageSet, type SourceInput } from "@revim/analyzer";
 
 /** Settings in a project's own Git configuration can name programs to run, so the ones that could apply are switched off. */
 export const SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "--no-pager", "--no-optional-locks"];
@@ -27,19 +27,25 @@ export function resolveRevision(root: string, name: string): Revision {
 export const headCommit = (root: string): string | undefined => { try { return resolveRevision(root, "HEAD").commit; } catch { return undefined; } };
 
 /** Source files as they were in a commit, with the same limits as a normal scan. */
-export function sourcesAt(root: string, commit: string): { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean } {
+export function sourcesAt(root: string, commit: string): { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; languages: LanguageSet } {
   const wanted: Array<{ path: string; id: string; config: boolean }> = [];
-  let sourceCount = 0, configCount = 0, truncated = false;
-  for (const entry of git(root, ["ls-tree", "-r", "-l", "-z", commit]).toString().split("\0")) {
+  let sourceCount = 0, formatCount = 0, configCount = 0, truncated = false;
+  const entries = git(root, ["ls-tree", "-r", "-l", "-z", commit]).toString().split("\0");
+  const described = entries.flatMap(entry => { const match = /^100\d+ blob ([\da-f]+)\s+(\d+)\t([\s\S]+)$/.exec(entry); return match && Number(match[2]) <= 64 * 1024 && isLanguageFile(match[3]) ? [{ path: match[3], id: match[1] }] : []; }).slice(0, MAX_LANGUAGE_FILES);
+  const languages = languageSet(described.map(({ path, id }) => ({ path, content: git(root, ["cat-file", "blob", id]).toString("utf8") })));
+  for (const entry of entries) {
     const match = /^(\d+) blob ([\da-f]+)\s+(\d+)\t([\s\S]+)$/.exec(entry);
     // 120000 is a symbolic link: its text is a path, not source.
     if (!match || match[1] === "120000" || Number(match[3]) > MAX_SOURCE_BYTES) continue;
     const path = match[4], config = isConfigFile(path.slice(path.lastIndexOf("/") + 1));
-    if (isIgnoredPath(path) || !config && !languageOf(path)) continue;
+    if (isIgnoredPath(path)) continue;
+    const language = config ? undefined : languages.of(path);
+    if (!config && !language) continue;
+    if (isFormat(language)) { if (++formatCount > MAX_FORMAT_FILES) continue; wanted.push({ path, id: match[2], config }); continue; }
     if (config ? ++configCount > MAX_CONFIG_FILES : ++sourceCount > MAX_SOURCE_FILES) { truncated ||= !config; continue; }
     wanted.push({ path, id: match[2], config });
   }
-  const result = { sources: [] as SourceInput[], configFiles: [] as SourceInput[], truncated };
+  const result = { sources: [] as SourceInput[], configFiles: [] as SourceInput[], truncated, languages };
   if (!wanted.length) return result;
   const output = git(root, ["cat-file", "--batch"], `${wanted.map(item => item.id).join("\n")}\n`);
   let at = 0;

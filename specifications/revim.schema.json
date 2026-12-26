@@ -106,7 +106,7 @@
     "languageCount": {
       "type": "object",
       "required": ["language", "files"],
-      "properties": { "language": { "type": "string" }, "files": { "type": "integer", "minimum": 0 } }
+      "properties": { "language": { "type": "string" }, "files": { "type": "integer", "minimum": 0 }, "links": { "type": "boolean", "description": "False when links between files of this language are not followed." } }
     },
     "node": {
       "type": "object",

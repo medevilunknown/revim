@@ -43,6 +43,7 @@ All 15 deliverables are implemented. The table says how each was checked, becaus
 | Agent access over MCP | Child-process tests with both protocol versions, traversal, links, stale edits, undo; Claude Code 2.1.337 reports "Connected"; Codex 0.166.0 and Gemini CLI accepted the configuration |
 | Agent edits appear live | Host test: an edit from another process shows on the open canvas |
 | Your own AI | Tests against local stand-in servers for the OpenAI format and Claude; the whole flow used in an installed copy with a stand-in model |
+| Over 100 languages and formats | One sample project each, a test that no level is claimed without a sample, and hostile text for every reader. Read once by hand, as text only: Tokio, rustls, syn, Homebrew, Plug, Slim, Dapper, xmonad, PicoRV32, Ring, DataStructures.jl, Fortran stdlib, llm.c, Cowboy, os-lib, Sinatra, Pinia, Zap, terraform-aws-vpc, OpenZeppelin, Lean batteries and the Gleam standard library |
 | Dart, Swift, missing languages, generated files, reasons for unconnected files | Analyzer tests; one private Flutter and Next.js project with about 1,800 source files scanned |
 | Python, Go, Java, Kotlin, routes, `extends` | Analyzer tests; Python standard library scanned |
 | Renames keep layout, name and group | Analyzer tests |
@@ -93,9 +94,9 @@ Frame rate while dragging has not been measured.
 
 ## Known issues
 
-- Rust, C#, C++, Ruby, PHP and other languages are not read. The map counts them.
+- Only TypeScript and JavaScript have a real parser. The other languages are read as text, to the level in [LANGUAGES.md](LANGUAGES.md).
 - Dart is read as text. Table names are found when written in the call or in a constant of the same file, and nested `GoRoute` paths are listed without their parent.
-- Go, Java, Kotlin and Swift files that use each other within one package without an import are not connected. Go blank imports are skipped.
+- Go, Java, Kotlin, Swift and C# files that use each other within one package without an import are not connected. Go blank imports are skipped.
 - A confirmed requirement is not questioned when only the inside of a function changes.
 - Tables and routes whose names are built at run time are not linked. SQL views, functions and triggers are not read.
 - Route prefixes added in another file, such as a mounted Express router, are not included.

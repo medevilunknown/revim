@@ -14,8 +14,9 @@ function positionScope(nodes: RevimNode[], relationships: RevimRelationship[]): 
 /** File roles come from naming conventions, so they are always recorded as inferred. */
 export function fileRole(sourcePath: string): { kind: RevimKind; role: string } {
   const rules: Array<[RegExp, RevimKind, string]> = [
-    [/(?:^|\/)(?:tests?|__tests__|e2e|spec|integration_test)\/|\.(?:test|spec)\.[^/]+$|_test\.[^./]+$|(?:^|\/)test_[^/]+\.py$|\wTests?\.(?:swift|java|kt)$/i, "software:test", "test"],
+    [/(?:^|\/)(?:tests?|__tests__|e2e|spec|integration_test)\/|\.(?:test|spec)\.[^/]+$|_(?:test|spec)\.[^./]+$|\.t$|(?:^|\/)test_[^/]+\.py$|\w(?:Tests?|Spec)\.(?:swift|java|kt|cs|fs|vb|php|scala|groovy|hs)$/i, "software:test", "test"],
     [/(?:^|\/)[^/]+\.config\.[^/]+$|(?:^|\/)config\//i, "software:config", "configuration"],
+    [/(?:^|\/)(?:(?:Dockerfile|Containerfile|Makefile|GNUmakefile|Jenkinsfile|CMakeLists\.txt|BUILD|WORKSPACE|meson\.build|pom\.xml|justfile|Rakefile|Gemfile)(?:\.\w+)?|(?:docker-)?compose[\w.-]*\.ya?ml)$|\.(?:tf|tofu|hcl|bicep|nix|mk|cmake|bzl|gradle|[cfv]\w*proj)$|(?:^|\/)\.(?:github|gitlab)/i, "software:config", "build and deployment settings"],
     [/(?:^|\/)(?:auth|authentication|authorization|session)(?:[./-])/i, "software:auth", "identity and access code"],
     [/(?:^|\/)(?:api|routes?|controllers?)\/|(?:^|\/)route\.[^/]+$/i, "software:api", "API surface"],
     [/(?:^|\/)(?:db|database|models?|repositories|storage|store|migrations?)(?:\/|\.[^/]+$)|\.sql$/i, "data", "data access code"],
@@ -32,7 +33,7 @@ export function fileRole(sourcePath: string): { kind: RevimKind; role: string } 
 const titleCase = (name: string) => { const words = name.replace(/[-_]/g, " "); return words.charAt(0).toUpperCase() + words.slice(1); };
 
 /** File names that say nothing without their folder. */
-const GENERIC = /^(?:index|main|mod|lib|page|layout|route|loading|error|handler|actions?|types?|utils?|helpers?|constants?|code|config|models?|schema|styles|app|server|client|__init__|__main__|_layout|\[.*\]|\+\w+)(?:[._](?:test|spec|d))?\.\w+$|^(?:build|settings)\.gradle(?:\.kts)?$/i;
+const GENERIC = /^(?:index|main|mod|lib|page|layout|route|loading|error|handler|actions?|types?|utils?|helpers?|constants?|code|config|models?|schema|styles|app|server|client|__init__|__main__|_layout|\[.*\]|\+\w+)(?:[._](?:test|spec|d))?\.\w+$|^(?:build|settings)\.gradle(?:\.kts)?$|^(?:Dockerfile|Containerfile|Makefile|Jenkinsfile|CMakeLists\.txt|BUILD(?:\.bazel)?|meson\.build|pom\.xml|SKILL\.md|(?:variables|outputs|providers|versions|backend)\.tf|default\.nix)$/i;
 /** The address for a page or endpoint, otherwise the file name, with its folder where the name alone is not enough. Depends on the path only, so it never changes because of another file. */
 export function displayName(file: string, address?: string): string {
   if (address) return address;
@@ -57,6 +58,7 @@ function featureGroup(sourcePath: string): { id: string; title: string; basis: s
   const rules: Array<[RegExp, string, string]> = [
     [/(?:^|\/)(?:test|tests|__tests__)(?:\/)|\.(?:test|spec)\./, "verification", "Verification"],
     [/(?:analy[sz]|parser|indexer)/i, "analysis", "Source analysis"],
+    [/(?:^|\/)(?:(?:Dockerfile|Containerfile|Makefile|GNUmakefile|Jenkinsfile|CMakeLists\.txt|BUILD|WORKSPACE|meson\.build|pom\.xml|justfile|Rakefile|Gemfile)(?:\.\w+)?|(?:docker-)?compose[\w.-]*\.ya?ml)$|\.(?:tf|tofu|hcl|bicep|nix|mk|cmake|bzl|gradle|[cfv]\w*proj)$|(?:^|\/)\.(?:github|gitlab)/i, "software:config", "Build and deployment settings"],
     [/(?:^|\/)(?:auth|authentication)(?:\/|\.)/i, "identity", "Identity and access"],
     [/(?:^|\/)(?:api|routes|controllers|server)(?:\/|\.)/i, "api", "Application API"],
     [/(?:^|\/)(?:db|database|models|storage)(?:\/|\.)/i, "data", "Data and storage"],

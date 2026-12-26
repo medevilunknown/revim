@@ -2,6 +2,14 @@
 
 Each entry says what was chosen, why, and what would change it. Newest first.
 
+## 28. Languages are descriptions, read by one engine (2026-12-26)
+
+More than 100 languages and formats are data: file names, comments, and patterns for definitions and imports. One engine reads them. A project can add its own in `revim-languages/`, without a change to Revim. Those files are untrusted, so they may only use simple patterns that turn into expressions whose cost is bounded, and they cannot replace a language that Revim already reads.
+
+A language counts as read only to the level that a sample proves, and the [language page](LANGUAGES.md) is written from the code. Files that hold only data are not drawn, because they would hide the code.
+
+**Alternative:** Tree-sitter, language servers or SCIP for each language. They are more exact, but each adds a download or a tool that must be installed, and most need the project to build. **Revisit** for languages where reading as text proves wrong often: the reader of one language can be replaced without touching the others.
+
 ## 27. Revim updates itself from GitHub releases
 
 Updating from a terminal left most people on an old version. The Marketplace would do this for us but needs a publisher account that the project does not have. Until then, each change to the extension that reaches `main` and passes its tests becomes a release, and installed copies fetch it. The request carries nothing about the person or project. The new version waits for the next start of VS Code, because replacing a running extension leaves open maps blank. Updates follow VS Code's own switch for extension updates as well as Revim's. **Revisit** when Revim is on the Marketplace: remove this and let VS Code do it.
