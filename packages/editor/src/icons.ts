@@ -80,6 +80,8 @@ define("control", {
   library: ["Parts library", "neutral", "M4 4.5H8.5V19.5H4ZM8.5 4.5H13V19.5H8.5ZM14.6 6.2L18.4 5.2L21 18.2L17.2 19.2ZM4 8H8.5M8.5 16H13"],
   split: ["Side by side", "neutral", "M4.5 4H19.5Q21 4 21 5.5V18.5Q21 20 19.5 20H4.5Q3 20 3 18.5V5.5Q3 4 4.5 4ZM12 4V20"],
   filter: ["Changes only", "neutral", "M4 5.5H20L14 12.5V18.5L10 20.5V12.5Z"],
+  microphone: ["Record", "neutral", "M9 6.5A3 3 0 0 1 15 6.5V11.5A3 3 0 0 1 9 11.5ZM6 11.5A6 6 0 0 0 18 11.5M12 17.5V20.5M9 20.5H15"],
+  voice: ["Talk with it", "neutral", "M4 10V14M8 7V17M12 4V20M16 7V17M20 10V14"],
   send: ["Point an agent here", "neutral", "M5 3.5L19 11L12.6 12.8L9.8 19Z"],
   add: ["Add", "neutral", "M12 5V19M5 12H19"],
   group: ["Group", "neutral", "M5.5 8H14.5Q16 8 16 9.5V18.5Q16 20 14.5 20H5.5Q4 20 4 18.5V9.5Q4 8 5.5 8ZM8 8V5.5Q8 4 9.5 4H18.5Q20 4 20 5.5V14.5Q20 16 18.5 16H16"],

@@ -1,0 +1,58 @@
+# Completion ledger
+
+Status on 2026-12-26. One row for each part of the completion plan. "Automated" means tests in this repository. "In VS Code" means a real VS Code window was driven by the host test or by hand.
+
+| State | Meaning |
+|---|---|
+| Verified | It works, and a test or a real window showed it |
+| Stand-in | It works against a substitute for the real service or program. The real one has not been tried |
+| Partial | Part of it works. The last column says what is missing |
+| Not built | Nothing usable exists |
+
+## Seeing and understanding
+
+| ID | Requirement | State | Where | Evidence | Missing or limited |
+|---|---|---|---|---|---|
+| L01 | Say what changed as statements about the product | Verified | `packages/core/src/changes.ts` | Automated, in VS Code | Configuration, container and infrastructure files are not compared |
+| L02 | Changes only, side by side, affected parts, expandable areas | Verified | `packages/editor/src/work.ts`, `editor.ts` | In VS Code, on a change of 48 files | Not measured on hundreds of changed files |
+| L03 | Tie a request to the change it caused | Verified | `packages/cli/src/store.ts` | Automated | Only when the agent reports its task. Nothing is attributed by guessing |
+| L04 | Show evidence as out of date when code changes | Verified | `packages/core/src/vision.ts`, `findings.ts` | Automated | Based on code digests, not on behaviour |
+| L05 | Engineering Map beside the application map | Verified | `packages/core/src/tools.ts` | Automated, in VS Code | Tools are found by name. None is started or tested |
+
+## Working with an agent
+
+| ID | Requirement | State | Where | Evidence | Missing or limited |
+|---|---|---|---|---|---|
+| L10 | Stable references, multiple selection, copy and share | Verified | `packages/core/src/references.ts` | Automated, in VS Code | |
+| L11 | Focused context with a preview, choices and a size | Verified | `packages/core/src/context.ts` | Automated, in VS Code | Size is in characters. No saving in tokens is claimed |
+| L12 | Show which agent is connected | Verified | `packages/cli/src/mcp.ts`, `apps/vscode-extension/src/connections.ts` | Automated, in VS Code with a test client | The agent's own model is not visible to Revim |
+| L13 | Choose model and effort, add files, pick a mode | Stand-in | `packages/editor/src/composer.ts`, `apps/vscode-extension/src/ai.ts` | Automated, controls seen in VS Code | No paid question has been sent to a real model |
+| L14 | Hand work to Claude Code from the question box | Stand-in | `apps/vscode-extension/src/agent.ts` | Automated | A real session has not been started. Claude Code only |
+| L15 | Record a question, talk with the AI | Stand-in | `apps/vscode-extension/src/voice.ts` | Automated | No real microphone, transcriber or spoken answer has been tried. Not on Windows |
+
+## Tools, harnesses and safety
+
+| ID | Requirement | State | Where | Evidence | Missing or limited |
+|---|---|---|---|---|---|
+| L20 | Parts library that works without AI | Verified | `registry/`, `packages/core/src/tools.ts` | Automated, in VS Code | 45 tools |
+| L21 | Add a tool description without changing the core | Verified | `registry/README.md` | Automated | Descriptions only, no executable adapters |
+| L22 | Keep, use, replace or remove advice | Verified | `packages/core/src/tools.ts` | Automated | Simple rules over the map. No preview of adopting a tool |
+| L23 | Compose, check and run a harness | Stand-in | `packages/core/src/harness.ts`, `packages/cli/src/runner.ts` | Automated, checks run for real | No real agent has been run. Five presets of the nine requested. Straight chains only |
+| L24 | Isolated execution | Partial | `packages/cli/src/runner.ts` | Automated | A separate Git copy protects your files. It is not a sandbox, and containers are not supported |
+| L25 | Unattended runs | Partial | `packages/cli/src/cli.ts` | Automated | One approved run. No scheduler |
+| L26 | Import scanner, test and crash reports | Verified | `packages/core/src/findings.ts` | Automated | SARIF, JUnit XML and stack traces. A crash is placed, its cause is not claimed |
+
+## Not built
+
+| ID | Requirement | Why it is not here |
+|---|---|---|
+| L30 | Comparing harnesses by measurement | Needs paid runs with real agents, which nobody has approved |
+| L31 | Watching for new tool versions and advisories | Needs scheduled network access. The registry only carries the date each entry was checked |
+| L32 | Community submissions beyond a pull request | Needs maintainers who review them |
+| L33 | Projection of a design system on the map | Not started |
+| L34 | Advice on cost and resources | Not started. Prices need a dated source for each provider |
+| L35 | Changes in Docker, workflow and infrastructure files | Next on the [roadmap](ROADMAP.md) |
+| L36 | Trying Revim on a private product | Needs access and permission from its owner |
+| L37 | Study with five people | Needs people |
+
+`npm audit` reports open advisories in `cheerio`, which only the packaging tool `vsce` uses. The extension and the command line do not contain it.

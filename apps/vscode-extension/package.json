@@ -259,6 +259,18 @@
           "default": "",
           "scope": "application",
           "description": "Address of an OpenAI-compatible service. Must use https unless it runs on this computer."
+        },
+        "revim.ai.effort": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "How hard the model should think, where the model supports it: low, medium, high, xhigh or max. Empty leaves it to the model."
+        },
+        "revim.voice.whisperModel": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Full path of a whisper.cpp model file. With ffmpeg and whisper-cli installed, Revim can then write down what you say. The sound stays on this computer and is deleted straight away."
         }
       }
     }

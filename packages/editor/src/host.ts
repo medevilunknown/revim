@@ -24,6 +24,12 @@ export interface RunSummary { id: string; flowId: string; objective: string; sta
 /** A coding agent whose Revim server is running in this project now. */
 export interface AgentPresence { name: string; connectedAt: string; lastUsedAt?: string }
 
+/** What the connected AI offers. An empty model or effort leaves the choice to the service. */
+export interface AiChoice { name: string; model: string; models: Array<{ id: string; label: string }>; effort: string; efforts: string[] }
+/** `ask` only answers, `map` may suggest map edits, `agent` hands the request to a coding agent. */
+export type AskMode = "ask" | "map" | "agent";
+export interface Attachment { kind: "files" | "changes" | "problems"; label: string }
+
 export type HostMessage =
   | { type: "document"; document: RevimDocument | null; error: string | null; revision?: string;
       /** The reader approved this change here, so the canvas can undo it. */
@@ -39,7 +45,11 @@ export type HostMessage =
   | { type: "records"; tasks: TaskRecord[]; findings: FindingRun[]; runs: RunSummary[] }
   | { type: "tools"; statuses: ToolStatus[]; advice: ToolAdvice[]; presets: Array<{ id: string; title: string; summary: string }>; error?: undefined } | { type: "tools"; error: string }
   /** `waiting` is an agent that was set up but has not started; `model` answers questions asked in Revim. */
-  | { type: "connections"; agents: AgentPresence[]; waiting?: string; model?: string }
+  | { type: "connections"; agents: AgentPresence[]; waiting?: string; ai?: AiChoice;
+      /** Recording works here, or can be set up. Absent when the host has no voice. */
+      voice?: "ready" | "setup"; canStartAgent?: boolean }
+  | { type: "voice"; state: "recording" | "writing" | "idle" | "error"; text?: string; message?: string }
+  | { type: "attached"; items: Attachment[] }
   | { type: "assistant"; state: "busy" | "idle" | "error"; message: string };
 
 export type EditorMessage =
@@ -54,7 +64,11 @@ export type EditorMessage =
   | { type: "analyze" }
   | { type: "openAsText" }
   /** Free-form question or change request; `nodeId` is the part it is about. */
-  | { type: "ask"; question: string; nodeId?: string }
+  | { type: "ask"; question: string; nodeId?: string; mode?: AskMode; attached?: Attachment[] }
+  | { type: "attachFiles" }
+  | { type: "setModel"; model: string }
+  | { type: "setEffort"; effort: string }
+  | { type: "record"; on: boolean; handsFree?: boolean }
   | { type: "stopAsking" }
   | { type: "chooseAi" }
   | { type: "connectAgent" }

@@ -2,7 +2,9 @@
 import * as vscode from "vscode";
 import type { AgentPresence, HostMessage } from "@revim/editor";
 import { agentName, waitingFor } from "./agent";
-import { modelLabel } from "./ai";
+import { modelLabel, type Assistant } from "./ai";
+import { onPath } from "../../../packages/cli/src/resources";
+import { voiceReady } from "./voice";
 
 const CHECK_EVERY = 15_000;
 const isAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; } };
@@ -36,19 +38,19 @@ export class Connections implements vscode.Disposable {
   readonly onDidChange = this.changed.event;
   private readonly parts: vscode.Disposable[] = [this.changed];
 
-  constructor(private readonly context: vscode.ExtensionContext) {
+  constructor(private readonly context: vscode.ExtensionContext, private readonly assistant: Assistant) {
     const watcher = vscode.workspace.createFileSystemWatcher("**/.revim/agent-*.json"), check = () => void this.check();
     const timer = setInterval(check, CHECK_EVERY); // A program that is stopped by force leaves its note behind.
     this.parts.push(watcher, watcher.onDidChange(check), watcher.onDidCreate(check), watcher.onDidDelete(check), { dispose: () => clearInterval(timer) },
-      vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration("revim.ai")) check(); }), vscode.workspace.onDidChangeWorkspaceFolders(check));
+      vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration("revim.ai") || event.affectsConfiguration("revim.voice")) check(); }), vscode.workspace.onDidChangeWorkspaceFolders(check));
     check();
   }
   get current(): ConnectionState { return this.state; }
   async check(): Promise<void> {
     const folders = vscode.workspace.isTrusted ? (vscode.workspace.workspaceFolders ?? []).filter(folder => folder.uri.scheme === "file") : [];
     const agents = (await Promise.all(folders.map(folder => agentsIn(folder.uri)))).flat();
-    const waiting = waitingFor(this.context), model = modelLabel();
-    const next: ConnectionState = { type: "connections", agents, ...(waiting && !agents.some(agent => agent.name === waiting) ? { waiting } : {}), ...(model ? { model } : {}) };
+    const waiting = waitingFor(this.context), ai = this.assistant.choice(), canStartAgent = vscode.workspace.isTrusted && onPath()("claude");
+    const next: ConnectionState = { type: "connections", agents, ...(waiting && !agents.some(agent => agent.name === waiting) ? { waiting } : {}), ...(ai ? { ai } : {}), ...(canStartAgent ? { canStartAgent } : {}), voice: voiceReady() ? "ready" : "setup" };
     if (JSON.stringify(next) === JSON.stringify(this.state)) return;
     const known = new Set(this.state.agents.map(agent => agent.name));
     this.state = next;
@@ -78,7 +80,7 @@ export class ConnectionsView implements vscode.TreeDataProvider<Row> {
   }
   getChildren(parent?: Row): Row[] {
     if (parent) return [];
-    const { agents, waiting, model } = this.connections.current;
+    const { agents, waiting } = this.connections.current, model = modelLabel();
     const clock = (value: string) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     return [
       ...agents.map(agent => ({ label: agent.name, description: agent.lastUsedAt ? `Connected, last used ${clock(agent.lastUsedAt)}` : "Connected", tooltip: "This agent can read and change the map. Select to start it with another model.", icon: "pass-filled", color: "testing.iconPassed", command: "revim.startAgent" })),

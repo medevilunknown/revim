@@ -176,7 +176,7 @@ export class MapStore {
     return value && Array.isArray(value.references) && value.references.every(item => typeof item === "string") ? value : undefined;
   }
   share(references: unknown, objective: unknown): void {
-    if (!Array.isArray(references) || !references.length || references.length > 50 || references.some(item => typeof item !== "string" || item.length > 600)) throw new Error("Select 1 to 50 parts");
+    if (!Array.isArray(references) || !references.length && !(typeof objective === "string" && objective.trim()) || references.length > 50 || references.some(item => typeof item !== "string" || item.length > 600)) throw new Error("Select 1 to 50 parts");
     this.keep("selection", { references, ...(typeof objective === "string" && objective.trim() ? { objective: objective.trim().slice(0, 4000) } : {}), at: new Date().toISOString() } satisfies SharedSelection);
   }
   /** Tells an open Revim editor which agent uses this map. Written only where a map exists, and removed when this process ends. */

@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import type { EditorMessage, HostMessage, RunSummary, TaskRecord } from "@revim/editor";
 import { stableCommand } from "./agent";
 
-type Action = "records" | "baseline" | "tools" | "tools-map" | "harness" | "select" | "import";
+type Action = "records" | "baseline" | "tools" | "tools-map" | "harness" | "select" | "import" | "changes";
 const isList = (value: unknown): value is Array<Record<string, unknown>> => Array.isArray(value) && value.every(item => typeof item === "object" && item !== null);
 
 /** Only trusted folders on this computer have these abilities. */
@@ -41,6 +41,17 @@ export class Project {
       runs: (isList(runs) ? runs : []).filter(item => text(item, "id", "flowId", "startedAt", "objective", "state") && isList(item.steps) && item.steps.every(step => text(step, "nodeId", "title", "state"))) as unknown as RunSummary[]
     };
   }
+
+  /** Facts that go along with a question, in words. */
+  async notes(kinds: string[]): Promise<string[]> {
+    return (await Promise.all([...new Set(kinds)].map(async kind => {
+      if (kind === "changes") return (await this.call<{ text: string }>("changes")).text;
+      const { findings } = await this.records() as Extract<HostMessage, { type: "records" }>;
+      return `Known problems from imported reports:\n${findings.flatMap(run => run.findings.map(item => `- ${run.tool}: ${item.path ?? "no file"}${item.line ? `:${item.line}` : ""}: ${item.name}. ${item.text}`)).slice(-60).join("\n") || "none recorded"}`;
+    })));
+  }
+  /** Leaves a request where a connected agent reads it. */
+  async share(references: string[], objective: string): Promise<void> { await this.call("select", { references, objective }); }
 
   /** Answers a message that concerns the project. Returns undefined when there is nothing to show. */
   async handle(message: EditorMessage): Promise<HostMessage | undefined> {

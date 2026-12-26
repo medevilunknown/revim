@@ -1,14 +1,15 @@
 import * as vscode from "vscode";
 import * as path from "path";
 import { parseRevim, serializeRevim, validateRevim } from "@revim/format";
-import { ENGINEERING, applyEdits, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
+import { ENGINEERING, applyEdits, formatReference, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
 import { CONFIG_GLOB, LANGUAGE_NAMES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
 import type { Snapshot } from "@revim/editor";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { describeInventory, inventory } from "../../../packages/cli/src/resources";
-import { registerAgentSupport } from "./agent";
-import { Assistant } from "./ai";
+import { registerAgentSupport, startWork } from "./agent";
+import { Assistant, isReadable, settings } from "./ai";
+import { Voice } from "./voice";
 import { Project, isProjectMessage, projectFolder } from "./project";
 import { FolderAnalyzer, isInside } from "./sources";
 import { Connections, ConnectionsView } from "./connections";
@@ -78,14 +79,26 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
     };
 
     let asking: AbortController | undefined;
-    const ask = async (question: string, nodeId: string | undefined) => {
+    const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri ?? vscode.Uri.joinPath(document.uri, "..");
+    const voice = new Voice(message => void webviewPanel.webview.postMessage(message));
+    /** Files from the picker or a message, as paths inside this project. */
+    const inProject = async (files: string[]) => (await Promise.all(files.slice(0, 10).map(async file => !isIgnoredPath(file) && isReadable(file) && sourceUriFor(document, file) && await isInside(root, sourceUriFor(document, file)!) ? [file] : []))).flat();
+    const ask = async (question: string, nodeId: string | undefined, mode: unknown, attached: Array<{ kind: string; label: string }>) => {
       asking?.abort();
       const current = asking = new AbortController();
       const report = (state: "busy" | "idle" | "error", message = "") => { if (asking === current) void webviewPanel.webview.postMessage({ type: "assistant", state, message }); };
       report("busy", "Thinking…");
       try {
-        const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri ?? vscode.Uri.joinPath(document.uri, "..");
-        const reply = await this.assistant.ask(parseRevim(document.getText()), root, question, nodeId, current.signal);
+        const files = await inProject(attached.filter(item => item.kind === "files").map(item => item.label)), kinds = attached.filter(item => item.kind !== "files").map(item => item.kind);
+        if (mode === "agent") {
+          if (!project || !folder) throw new Error("Open and trust a folder on this computer first");
+          const node = parseRevim(document.getText()).nodes.find(item => item.id === nodeId), ai = this.assistant.choice(), own = settings()?.provider === "claude-code";
+          await project.share(node ? [formatReference({ type: "part", id: node.id })] : [], [question, files.length && `Look at: ${files.join(", ")}`, ...await project.notes(kinds)].filter(Boolean).join("\n\n").slice(0, 4000));
+          await startWork(this.context, folder, own ? ai?.model ?? "" : "", own ? ai?.effort ?? "" : "");
+          report("idle", "Claude Code is working on it in the terminal.");
+          return;
+        }
+        const reply = await this.assistant.ask(parseRevim(document.getText()), root, question, nodeId, current.signal, { answerOnly: mode === "ask", files, notes: project ? await project.notes(kinds) : [] });
         if (current.signal.aborted) return;
         if (reply?.explanation) void webviewPanel.webview.postMessage({ type: "explanation", explanation: reply.explanation });
         report("idle");
@@ -115,6 +128,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
     webviewPanel.onDidDispose(() => {
       changeSubscription.dispose();
       asking?.abort();
+      voice.dispose();
       liveSync.dispose();
       recordWatcher?.dispose();
       connectionChanges.dispose();
@@ -156,11 +170,21 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         return;
       }
       if (message?.type === "ask" && typeof message.question === "string" && message.question.trim()) {
-        await ask(message.question.trim().slice(0, 4000), typeof message.nodeId === "string" ? message.nodeId : undefined);
+        await ask(message.question.trim().slice(0, 4000), typeof message.nodeId === "string" ? message.nodeId : undefined, message.mode,
+          (Array.isArray(message.attached) ? message.attached as unknown[] : []).slice(0, 10).filter((item): item is { kind: string; label: string } => typeof item === "object" && item !== null && ["files", "changes", "problems"].includes((item as { kind: string }).kind) && typeof (item as { label: unknown }).label === "string"));
         return;
       }
       if (message?.type === "stopAsking") { asking?.abort(); asking = undefined; void webviewPanel.webview.postMessage({ type: "assistant", state: "idle", message: "" }); return; }
       if (message?.type === "connectAgent") { await vscode.commands.executeCommand("revim.connectAgent"); return; }
+      if (message?.type === "record") { if (message.on === true) { if (vscode.workspace.isTrusted) void voice.start(message.handsFree === true); } else voice.stop(); return; }
+      if ((message?.type === "setModel" || message?.type === "setEffort") && typeof (message.model ?? message.effort) === "string") { await this.assistant.set(message.type === "setModel" ? "model" : "effort", message.model ?? message.effort); return; }
+      if (message?.type === "attachFiles") {
+        const picked = await vscode.window.showOpenDialog({ canSelectMany: true, defaultUri: root, title: "Files to send with your question", openLabel: "Add" }) ?? [];
+        const paths = picked.map(item => path.posix.relative(root.path, item.path)), usable = await inProject(paths);
+        if (usable.length < paths.length) void vscode.window.showInformationMessage("Only source code, .md and .txt files inside this project can be added.");
+        void webviewPanel.webview.postMessage({ type: "attached", items: usable.map(label => ({ kind: "files", label })) });
+        return;
+      }
       if (message?.type === "startAgent") { await vscode.commands.executeCommand("revim.startAgent"); return; }
       if (message?.type === "chooseAi") { await vscode.commands.executeCommand("revim.chooseAi"); return; }
       if (message?.type === "saveHistory" && Array.isArray(message.snapshots)) {
@@ -473,7 +497,7 @@ async function showFirstMaps(context: vscode.ExtensionContext): Promise<void> {
 
 export function activate(context: vscode.ExtensionContext): void {
   const assistant = new Assistant(context);
-  const connections = new Connections(context);
+  const connections = new Connections(context, assistant);
   const provider = new RevimEditorProvider(context, assistant, connections);
   registerAgentSupport(context, () => void connections.check());
   const outline = new ArchitectureOutline();

@@ -18,6 +18,9 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | `.revim` file to editor | JSON | Validated. Text is shown literally |
 | Webview to extension | Messages | Each type is checked. Paths must stay inside the workspace |
 | Agent to MCP server | Tool calls over stdin and stdout | One folder. No port. No command execution. No source writes |
+| Harness to local programs | Approved commands | Started without a shell after a person approves the exact commands. Separate Git copy. Few environment variables. Time limits |
+| Project folder `.revim` to editor | Records of runs, tasks and connected agents | Fields and sizes are checked. The folder ignores itself in Git |
+| Microphone to transcriber | Sound | Both programs run on this computer. The recording is deleted after use |
 | Extension to AI service | Question and part of the map | Only after consent per project and destination. Secrets removed by pattern |
 | AI service to extension | Answer | Validated explanation and edits. Edits wait for the person |
 
@@ -34,8 +37,12 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Resource exhaustion | A repository with huge files | File count and size limits, bounded document reader | A slow regular expression not yet found |
 | Dependency compromise | A bad release of a bundled library | Lockfile, few libraries, `npm audit` | A compromise nobody has reported yet |
 | Lying evidence | A test link that does not test the claim | A link shows "Test linked. Result unknown", never "Confirmed" | A person who confirms without checking |
+| Harness runs something else | A project changes the commands after approval | Approval covers a digest of the exact commands and request | It is not a sandbox: an approved program has your access |
+| Hostile tool description | A shared manifest hides an instruction or a script link | Fixed fields only, https links only, never executed, commands shown before a run | A description can still mislead a reader |
+| Request text reaching a shell | `$(…)` in a question sent to an agent | The typed command is fixed. The agent fetches the request through Revim | A person who pastes a request into a shell |
+| False presence | A project contains a note that claims an agent is connected | The process must be running, and only its name and times are shown | A note naming another running process |
 | Inventory misuse | Listing tools reveals habits | Runs only when asked, names only, stays local unless an agent asks for it | An agent passes the list to its provider |
 
 ## Not covered yet
 
-Plug-ins, sandboxed execution, remote hosts and shared servers do not exist in Revim. Each needs its own section here **before** it is built. The sandbox design is in [AGENT-HARNESS.md](AGENT-HARNESS.md).
+Executable plug-ins, sandboxed execution, remote hosts and shared servers do not exist in Revim. Each needs its own section here **before** it is built. The sandbox design is in [AGENT-HARNESS.md](AGENT-HARNESS.md).

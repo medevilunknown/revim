@@ -128,3 +128,16 @@ async function startAgent(): Promise<void> {
   terminal.show();
   terminal.sendText([agent.command, ...(model ? ["--model", quote(model)] : [])].join(" "));
 }
+
+/**
+ * Starts Claude Code in a terminal to work on what was just shared. The typed command holds no text from the request,
+ * so nothing in it can be read by the shell; the agent fetches the request through Revim. It asks for permission as usual.
+ */
+export async function startWork(context: vscode.ExtensionContext, folder: vscode.Uri, model: string, effort: string): Promise<void> {
+  const node = runtime(), place = vscode.Uri.joinPath(context.globalStorageUri, "agent", "claude-mcp.json").fsPath;
+  const server = await stableServer(context);
+  await fs.writeFile(place, JSON.stringify({ mcpServers: { revim: { command: node.command, args: [server, "mcp"], env: node.env } } }), { mode: 0o600 });
+  const terminal = vscode.window.createTerminal({ name: "Claude Code", cwd: folder });
+  terminal.show();
+  terminal.sendText(["claude", quote("Call the Revim tool revim_selection and do what the person asks there."), "--mcp-config", quote(place), ...(isModelName(model) ? ["--model", quote(model)] : []), ...(/^[a-z]+$/.test(effort) ? ["--effort", effort] : [])].join(" "));
+}

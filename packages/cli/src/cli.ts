@@ -84,6 +84,7 @@ function bridge(root: string, action: string): void {
       case "tools": { const { statuses, advice } = store.tools(); return { statuses, advice, presets: HARNESS_PRESETS.map(({ id, title, summary }) => ({ id, title, summary })) }; }
       case "tools-map": return { file: store.refreshTools().file };
       case "harness": return store.addHarness(String(input.preset));
+      case "changes": { const { from, changeset, after } = store.changes(); const names = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.title])); return { text: `Since ${from.commit.slice(0, 7)} ${from.subject}:\n${describeChangeset(changeset, { nameOf: id => names.get(id) ?? id, limit: 40 })}` }; }
       case "select": store.share(input.references, input.objective); return {};
       case "import": return store.importReport(fs.readFileSync(String(input.file), "utf8")).map(run => ({ tool: run.tool, findings: run.findings.length, placed: run.findings.filter(item => item.path).length, passed: run.passed }));
       default: throw new Error(`Unknown request ${action}`);

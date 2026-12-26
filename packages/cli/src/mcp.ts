@@ -62,6 +62,7 @@ export function createServer(store: MapStore, version: string): McpServer {
     object({}), readOnly, input => {
       const shared = store.selection();
       if (!shared) return { selected: [], note: "Nothing is shared. In Revim, select parts and choose Point my agent here" };
+      if (!shared.references.length) return { selected: [], sharedAt: shared.at, objective: shared.objective, note: "The request is about the whole project" };
       const { text, files } = store.context(shared.references, shared.objective ?? INTENTS.explain.objective, { map: input.map });
       return { selected: shared.references, sharedAt: shared.at, objective: shared.objective, files, context: text };
     });
