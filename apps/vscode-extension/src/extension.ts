@@ -7,8 +7,8 @@ import type { Snapshot } from "@revim/editor";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { describeInventory, inventory } from "../../../packages/cli/src/resources";
-import { registerAgentSupport, startWork } from "./agent";
-import { Assistant, isReadable, settings } from "./ai";
+import { isAgentMode, registerAgentSupport, startWork } from "./agent";
+import { Assistant, isReadable } from "./ai";
 import { Voice } from "./voice";
 import { Project, isProjectMessage, projectFolder } from "./project";
 import { FolderAnalyzer, isInside } from "./sources";
@@ -90,11 +90,11 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
       report("busy", "Thinking…");
       try {
         const files = await inProject(attached.filter(item => item.kind === "files").map(item => item.label)), kinds = attached.filter(item => item.kind !== "files").map(item => item.kind);
-        if (mode === "agent") {
+        if (isAgentMode(mode)) {
           if (!project || !folder) throw new Error("Open and trust a folder on this computer first");
-          const node = parseRevim(document.getText()).nodes.find(item => item.id === nodeId), ai = this.assistant.choice(), own = settings()?.provider === "claude-code";
+          const node = parseRevim(document.getText()).nodes.find(item => item.id === nodeId), ai = this.assistant.choice();
           await project.share(node ? [formatReference({ type: "part", id: node.id })] : [], [question, files.length && `Look at: ${files.join(", ")}`, ...await project.notes(kinds)].filter(Boolean).join("\n\n").slice(0, 4000));
-          await startWork(this.context, folder, own ? ai?.model ?? "" : "", own ? ai?.effort ?? "" : "");
+          await startWork(this.context, folder, ai?.agent ? ai.model : "", ai?.agent ? ai.effort : "", mode);
           report("idle", "Claude Code is working on it in the terminal.");
           return;
         }
@@ -178,6 +178,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
       if (message?.type === "connectAgent") { await vscode.commands.executeCommand("revim.connectAgent"); return; }
       if (message?.type === "record") { if (message.on === true) { if (vscode.workspace.isTrusted) void voice.start(message.handsFree === true); } else voice.stop(); return; }
       if ((message?.type === "setModel" || message?.type === "setEffort") && typeof (message.model ?? message.effort) === "string") { await this.assistant.set(message.type === "setModel" ? "model" : "effort", message.model ?? message.effort); return; }
+      if (message?.type === "setMode") { if (message.mode === "ask" || message.mode === "map" || isAgentMode(message.mode)) await this.connections.setMode(message.mode); return; }
       if (message?.type === "attachFiles") {
         const picked = await vscode.window.showOpenDialog({ canSelectMany: true, defaultUri: root, title: "Files to send with your question", openLabel: "Add" }) ?? [];
         const paths = picked.map(item => path.posix.relative(root.path, item.path)), usable = await inProject(paths);
@@ -499,7 +500,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const assistant = new Assistant(context);
   const connections = new Connections(context, assistant);
   const provider = new RevimEditorProvider(context, assistant, connections);
-  registerAgentSupport(context, () => void connections.check());
+  registerAgentSupport(context, () => void connections.check(), () => assistant.claudeModels());
   const outline = new ArchitectureOutline();
   const watcher = vscode.workspace.createFileSystemWatcher("**/*.revim");
   context.subscriptions.push(

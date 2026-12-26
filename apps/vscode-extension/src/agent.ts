@@ -3,7 +3,9 @@ import * as vscode from "vscode";
 import * as fs from "node:fs/promises";
 import { existsSync } from "node:fs";
 import * as path from "node:path";
+import type { AgentMode } from "@revim/editor";
 import { onPath } from "../../../packages/cli/src/resources";
+import type { KnownModel } from "./claude";
 
 /** VS Code can run plain Node scripts itself, which helps people who have no Node.js installation. */
 function runtime(): { command: string; env: Record<string, string> } {
@@ -47,7 +49,7 @@ export async function stableCommand(context: vscode.ExtensionContext, args: stri
 }
 
 /** `arrived` is called after a setup was prepared, so that the side bar can say what it waits for. */
-export function registerAgentSupport(context: vscode.ExtensionContext, arrived: () => void): void {
+export function registerAgentSupport(context: vscode.ExtensionContext, arrived: () => void, claudeModels: () => Promise<KnownModel[]>): void {
   const version = String(context.extension.packageJSON.version);
   // Older editors lack this call; agents can still be connected with the command below.
   if (typeof vscode.lm?.registerMcpServerDefinitionProvider === "function") {
@@ -61,7 +63,7 @@ export function registerAgentSupport(context: vscode.ExtensionContext, arrived: 
   }
   // Someone connected an agent earlier: keep its copy in step with this version.
   if (context.globalState.get("revim.agentVersion")) void updateServer(context).then(() => context.globalState.update("revim.agentVersion", version), () => undefined);
-  context.subscriptions.push(vscode.commands.registerCommand("revim.connectAgent", async () => { await connect(context, version); arrived(); }), vscode.commands.registerCommand("revim.startAgent", startAgent));
+  context.subscriptions.push(vscode.commands.registerCommand("revim.connectAgent", async () => { await connect(context, version); arrived(); }), vscode.commands.registerCommand("revim.startAgent", () => startAgent(claudeModels)));
 }
 
 export function setupFor(agent: string, server: string, node = runtime()): { terminal?: string; config?: string; file?: string } {
@@ -106,38 +108,43 @@ async function connect(context: vscode.ExtensionContext, version: string): Promi
 }
 
 const STARTS = [
-  { command: "claude", label: "Claude Code", models: ["opus", "sonnet", "haiku", "fable"], within: "/model" },
-  { command: "codex", label: "Codex", models: [], within: "/model" },
-  { command: "gemini", label: "Gemini CLI", models: [], within: "/model" }
+  { command: "claude", label: "Claude Code", within: "/model" },
+  { command: "codex", label: "Codex", within: "/model" },
+  { command: "gemini", label: "Gemini CLI", within: "/model" }
 ];
 /** Model names go into a shell command, so only plain ones are accepted. */
 export const isModelName = (value: string): boolean => /^[A-Za-z0-9][\w.:/@-]{0,119}(?:\[1m\])?$/.test(value);
 
 /** Opens the chosen agent in a terminal with the chosen model. An agent's model belongs to the agent, so open sessions are left alone. */
-async function startAgent(): Promise<void> {
+async function startAgent(claudeModels: () => Promise<KnownModel[]>): Promise<void> {
   const has = onPath(), found = STARTS.filter(item => has(item.command));
   if (!found.length) { void vscode.window.showInformationMessage("Revim did not find Claude Code, Codex or Gemini CLI on this computer. In other agents, change the model in their own settings."); return; }
   const agent = found.length === 1 ? found[0] : (await vscode.window.showQuickPick(found.map(item => ({ label: item.label, item })), { title: "Start which agent?" }))?.item;
   if (!agent) return;
   const own = "Its usual model", typed = "Type a model name";
-  const choice = await vscode.window.showQuickPick([{ label: own }, ...agent.models.map(label => ({ label, description: "newest of its kind" })), { label: typed }], { title: `Start ${agent.label} with`, placeHolder: `This starts a new session. In one that is open, type ${agent.within}.` });
+  const models = agent.command === "claude" ? await claudeModels() : [{ id: "", label: own, detail: undefined }];
+  const choice = await vscode.window.showQuickPick([...models.map(({ id, label, detail }) => ({ id, label, description: detail })), { id: undefined, label: typed }], { title: `Start ${agent.label} with`, placeHolder: `This starts a new session. In one that is open, type ${agent.within}.` });
   if (!choice) return;
-  const model = choice.label === own ? "" : choice.label === typed ? await vscode.window.showInputBox({ title: `Model for ${agent.label}`, validateInput: value => isModelName(value) ? undefined : "Enter a model name without spaces" }) : choice.label;
+  const model = choice.id ?? await vscode.window.showInputBox({ title: `Model for ${agent.label}`, validateInput: value => isModelName(value) ? undefined : "Enter a model name without spaces" });
   if (model === undefined || model && !isModelName(model)) return;
   const terminal = vscode.window.createTerminal({ name: agent.label, cwd: vscode.workspace.workspaceFolders?.[0]?.uri });
   terminal.show();
   terminal.sendText([agent.command, ...(model ? ["--model", quote(model)] : [])].join(" "));
 }
 
+/** The permission modes of Claude Code that Revim offers. The one that skips every check is left to its own settings. */
+const AGENT_MODES: readonly string[] = ["manual", "acceptEdits", "plan", "auto"] satisfies AgentMode[];
+export const isAgentMode = (value: unknown): value is AgentMode => typeof value === "string" && AGENT_MODES.includes(value);
+
 /**
  * Starts Claude Code in a terminal to work on what was just shared. The typed command holds no text from the request,
- * so nothing in it can be read by the shell; the agent fetches the request through Revim. It asks for permission as usual.
+ * so nothing in it can be read by the shell; the agent fetches the request through Revim. The mode decides what it does without asking.
  */
-export async function startWork(context: vscode.ExtensionContext, folder: vscode.Uri, model: string, effort: string): Promise<void> {
+export async function startWork(context: vscode.ExtensionContext, folder: vscode.Uri, model: string, effort: string, mode: AgentMode): Promise<void> {
   const node = runtime(), place = vscode.Uri.joinPath(context.globalStorageUri, "agent", "claude-mcp.json").fsPath;
   const server = await stableServer(context);
   await fs.writeFile(place, JSON.stringify({ mcpServers: { revim: { command: node.command, args: [server, "mcp"], env: node.env } } }), { mode: 0o600 });
   const terminal = vscode.window.createTerminal({ name: "Claude Code", cwd: folder });
   terminal.show();
-  terminal.sendText(["claude", quote("Call the Revim tool revim_selection and do what the person asks there."), "--mcp-config", quote(place), ...(isModelName(model) ? ["--model", quote(model)] : []), ...(/^[a-z]+$/.test(effort) ? ["--effort", effort] : [])].join(" "));
+  terminal.sendText(["claude", quote("Call the Revim tool revim_selection and do what the person asks there."), "--mcp-config", quote(place), "--permission-mode", isAgentMode(mode) ? mode : "manual", ...(isModelName(model) ? ["--model", quote(model)] : []), ...(/^[a-z]+$/.test(effort) ? ["--effort", effort] : [])].join(" "));
 }

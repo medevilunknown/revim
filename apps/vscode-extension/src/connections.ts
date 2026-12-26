@@ -1,11 +1,12 @@
 // Which coding agent uses the map right now, and which model answers questions asked in Revim.
 import * as vscode from "vscode";
-import type { AgentPresence, HostMessage } from "@revim/editor";
+import type { AgentPresence, AskMode, HostMessage } from "@revim/editor";
 import { agentName, waitingFor } from "./agent";
-import { modelLabel, type Assistant } from "./ai";
+import type { Assistant } from "./ai";
 import { onPath } from "../../../packages/cli/src/resources";
 import { voiceReady } from "./voice";
 
+const MODE = "revim.askMode";
 const CHECK_EVERY = 15_000;
 const isAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; } };
 
@@ -34,6 +35,7 @@ async function agentsIn(folder: vscode.Uri): Promise<AgentPresence[]> {
 export type ConnectionState = Extract<HostMessage, { type: "connections" }>;
 export class Connections implements vscode.Disposable {
   private state: ConnectionState = { type: "connections", agents: [] };
+  private asked = false;
   private readonly changed = new vscode.EventEmitter<ConnectionState>();
   readonly onDidChange = this.changed.event;
   private readonly parts: vscode.Disposable[] = [this.changed];
@@ -45,12 +47,16 @@ export class Connections implements vscode.Disposable {
       vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration("revim.ai") || event.affectsConfiguration("revim.voice")) check(); }), vscode.workspace.onDidChangeWorkspaceFolders(check));
     check();
   }
+  /** Kept per project, so that a mode that may change code is never carried into another one. */
+  async setMode(mode: AskMode): Promise<void> { await this.context.workspaceState.update(MODE, mode); await this.check(); }
   get current(): ConnectionState { return this.state; }
   async check(): Promise<void> {
     const folders = vscode.workspace.isTrusted ? (vscode.workspace.workspaceFolders ?? []).filter(folder => folder.uri.scheme === "file") : [];
     const agents = (await Promise.all(folders.map(folder => agentsIn(folder.uri)))).flat();
+    if (!this.asked && vscode.workspace.isTrusted && this.assistant.usesClaudeCode()) { this.asked = true; void this.assistant.claudeModels().then(() => this.check()); }
+    const mode = this.context.workspaceState.get<AskMode>(MODE);
     const waiting = waitingFor(this.context), ai = this.assistant.choice(), canStartAgent = vscode.workspace.isTrusted && onPath()("claude");
-    const next: ConnectionState = { type: "connections", agents, ...(waiting && !agents.some(agent => agent.name === waiting) ? { waiting } : {}), ...(ai ? { ai } : {}), ...(canStartAgent ? { canStartAgent } : {}), voice: voiceReady() ? "ready" : "setup" };
+    const next: ConnectionState = { type: "connections", agents, ...(waiting && !agents.some(agent => agent.name === waiting) ? { waiting } : {}), ...(ai ? { ai } : {}), ...(canStartAgent ? { canStartAgent } : {}), ...(mode ? { mode } : {}), voice: voiceReady() ? "ready" : "setup" };
     if (JSON.stringify(next) === JSON.stringify(this.state)) return;
     const known = new Set(this.state.agents.map(agent => agent.name));
     this.state = next;
@@ -80,13 +86,13 @@ export class ConnectionsView implements vscode.TreeDataProvider<Row> {
   }
   getChildren(parent?: Row): Row[] {
     if (parent) return [];
-    const { agents, waiting } = this.connections.current, model = modelLabel();
+    const { agents, waiting, ai } = this.connections.current;
     const clock = (value: string) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     return [
       ...agents.map(agent => ({ label: agent.name, description: agent.lastUsedAt ? `Connected, last used ${clock(agent.lastUsedAt)}` : "Connected", tooltip: "This agent can read and change the map. Select to start it with another model.", icon: "pass-filled", color: "testing.iconPassed", command: "revim.startAgent" })),
       ...(waiting ? [{ label: waiting, description: "Waiting for a new session", tooltip: `Run the command in the terminal, then start a new ${waiting} session in this folder. Sessions that are already open do not see Revim. Select to start one.`, icon: "watch", command: "revim.startAgent" }] : []),
       ...(!agents.length && !waiting ? [{ label: "Coding agent", description: "Not connected", tooltip: "Let the agent you already use read and change the map", icon: "circle-outline", command: "revim.connectAgent" }] : []),
-      { label: "Model for questions", description: model ?? "Not chosen", tooltip: "Answers what you type in the Ask box in Revim. Select to change it.", icon: "comment-discussion", command: "revim.chooseAi" }
+      { label: "Model for questions", description: ai?.name ?? "Not chosen", tooltip: "Answers what you type in the Ask box in Revim. Select to change it.", icon: "comment-discussion", command: "revim.chooseAi" }
     ];
   }
 }
