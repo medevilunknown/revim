@@ -44,6 +44,12 @@ Then one command builds Revim, installs it into VS Code, maps your project and o
 npm run setup /path/to/your/project
 ```
 
+To install or update in one go on macOS or Linux, paste this. It keeps the code in `~/revim`:
+
+```sh
+([ -d ~/revim ] || git clone https://github.com/medevilunknown/revim.git ~/revim) && cd ~/revim && git pull && npm run setup
+```
+
 Setup adds one file to your project, `architecture.revim`, and keeps one that is already there. You do not need to reload VS Code. If you update Revim while it is running, the new version starts the next time you open VS Code. To map another project later, open its folder and run **Revim: Analyze Workspace** from the Command Palette.
 
 **Just looking?** Run `npm run setup examples/social-app` to open the app in these pictures.
@@ -108,7 +114,7 @@ The agent changes the map, never your code through Revim. Every change is checke
 
 ## Use your own AI
 
-Select a part, type a question under **Ask Revim**, and choose a model the first time:
+Select a part and type a question under **Ask Revim**. If Claude Code is installed, its models are offered right away. **Another AI…** in the model menu switches to any of these:
 
 | Choice | Needs |
 |---|---|
@@ -123,8 +129,9 @@ Once an AI is connected, the question box has these controls:
 | Control | What it does |
 |---|---|
 | **+** | Adds project files, recent changes or known problems to the question |
-| Ask, Edit map, Agent | Answers only, may suggest map edits that you approve, or starts Claude Code in the terminal on what you selected |
-| Model and effort | Switches model. Effort appears only for models that are known to support it |
+| Ask, Edit map | Answers only, or may suggest map edits that you approve |
+| Manual, Accept edits, Plan, Auto | Starts Claude Code in the terminal on what you selected, in that permission mode. Revim remembers the mode for each project |
+| Model and effort | Lists the models your AI reports, with its own names and descriptions. Effort appears only for models that are known to support it |
 | Microphone and talk | Writes down what you say, or holds a spoken conversation. Needs ffmpeg and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on macOS or Linux; without them the button explains how to dictate with your system |
 
 Revim asks before it sends anything, and can show you exactly what it would send. If the answer suggests changes to the map, you see the list and decide. Your provider may charge you.

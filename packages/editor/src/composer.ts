@@ -1,31 +1,35 @@
 // The question box and its controls. A control appears only when the connected model or this computer supports it.
 import { el, icon, iconButton } from "./dom.js";
+import { createPicker, type PickerItem } from "./picker.js";
 import type { AskMode, Attachment, EditorHost, HostMessage } from "./host.js";
 
 type Connections = Omit<Extract<HostMessage, { type: "connections" }>, "type">;
 type Voice = Extract<HostMessage, { type: "voice" }>;
+// The last four are the modes of Claude Code, under the names it uses.
 const MODES: Record<AskMode, { label: string; hint: string; button: string }> = {
   ask: { label: "Ask", hint: "Answers only. Nothing changes.", button: "Ask" },
   map: { label: "Edit map", hint: "May suggest changes to the map. You approve them. Code is not touched.", button: "Ask" },
-  agent: { label: "Agent", hint: "Starts your coding agent in the terminal. It can change code, and asks as it usually does.", button: "Start" }
+  manual: { label: "Manual", hint: "Asks you before it edits files and before most commands.", button: "Start" },
+  acceptEdits: { label: "Accept edits", hint: "Changes project files without asking. Still asks before most commands.", button: "Start" },
+  plan: { label: "Plan", hint: "Reads the code and shows you a plan before it changes anything.", button: "Start" },
+  auto: { label: "Auto", hint: "Goes ahead with what it judges to be low risk, blocks the rest and rarely asks.", button: "Start" }
 };
+const OTHER = "\u0000other";
+const isAgent = (mode: AskMode) => mode !== "ask" && mode !== "map";
 const EFFORT: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Very high", max: "Highest" };
 
 export function createComposer(host: EditorHost) {
-  let subject: string | undefined, busy = false, listening = false, talking = false, lastMode = "";
+  let subject: string | undefined, busy = false, listening = false, talking = false, mode: AskMode = "map", modeChosen = false;
   let state: Connections = { agents: [] };
   let attached: Attachment[] = [];
   const question = el("textarea", { rows: 2, maxlength: 4000, "aria-label": "Ask your AI" });
   const answer = el("p", { class: "quiet", role: "status" });
   const chips = el("div", { class: "attached" });
-  const mode = el("select", { "aria-label": "What it may do" }, ...(Object.keys(MODES) as AskMode[]).map(id => el("option", { value: id, title: MODES[id].hint }, MODES[id].label)));
-  mode.value = "map";
   const hint = el("small", { class: "mode-hint" });
-  const model = el("select", { "aria-label": "Model" }), effort = el("select", { "aria-label": "Effort", title: "Effort: how hard the model thinks. The first entry leaves it to the model" });
   const post = (type: "chooseAi" | "connectAgent" | "startAgent") => host.post({ type });
-  model.addEventListener("change", () => { if (model.value === "\u0000other") { post("chooseAi"); drawControls(); } else host.post({ type: "setModel", model: model.value }); });
-  effort.addEventListener("change", () => host.post({ type: "setEffort", effort: effort.value }));
-  mode.addEventListener("change", drawControls);
+  const modes = createPicker("Mode", id => { mode = id as AskMode; modeChosen = true; host.post({ type: "setMode", mode }); drawControls(); });
+  const model = createPicker("Model", id => { if (id === OTHER) post("chooseAi"); else host.post({ type: "setModel", model: id }); });
+  const effort = createPicker("Effort", id => host.post({ type: "setEffort", effort: id }));
 
   // One native menu for what can go along with a question.
   const add = el("select", { class: "add", "aria-label": "Add to the question" }, el("option", { value: "" }, "+"), el("option", { value: "files" }, "Files from the project"), el("option", { value: "changes" }, "What changed since the last commit"), el("option", { value: "problems" }, "Known problems"));
@@ -42,36 +46,39 @@ export function createComposer(host: EditorHost) {
   const microphone = iconButton("microphone", "Record your question", () => { if (listening) host.post({ type: "record", on: false }); else { stopTalking(); host.post({ type: "record", on: true }); } });
   const call = iconButton("voice", "Talk with it", () => { talking = !talking; if (talking) host.post({ type: "record", on: true, handsFree: true }); else { stopTalking(); if (listening) host.post({ type: "record", on: false }); } drawControls(); });
   const send = el("button", { type: "submit", class: "send" }, "Ask");
-  const form = el("form", { class: "ask-form composer" }, chips, question, el("div", { class: "controls" }, add, mode, model, effort, el("i"), microphone, call, send), hint, answer);
+  const form = el("form", { class: "ask-form composer" }, chips, question, el("div", { class: "controls" }, add, modes.element, model.element, effort.element, el("i"), microphone, call, send), hint, answer);
   form.addEventListener("submit", event => {
     event.preventDefault();
     if (busy) { host.post({ type: "stopAsking" }); return; }
     if (!question.value.trim()) { question.focus(); return; }
-    host.post({ type: "ask", question: question.value.trim(), mode: mode.value as AskMode, attached, ...(subject ? { nodeId: subject } : {}) });
+    host.post({ type: "ask", question: question.value.trim(), mode, attached, ...(subject ? { nodeId: subject } : {}) });
   });
   question.addEventListener("keydown", event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!busy) form.requestSubmit(); } });
 
   function drawControls(): void {
-    const { ai, voice, canStartAgent } = state, chosen = MODES[mode.value as AskMode] ?? MODES.map;
-    mode.querySelector<HTMLOptionElement>('[value="agent"]')!.hidden = !canStartAgent;
-    if (mode.value === "agent" && !canStartAgent) mode.value = "map";
+    const { ai, voice, canStartAgent } = state, current = ai?.models.find(item => item.id === ai.model);
+    const noAuto = Boolean(ai?.agent && current?.auto === false);
+    if (isAgent(mode) && !canStartAgent) mode = "map";
+    if (mode === "auto" && noAuto) mode = "manual";
+    const agentMode = isAgent(mode);
+    modes.set((Object.keys(MODES) as AskMode[]).filter(id => canStartAgent || !isAgent(id)).map((id): PickerItem => ({ id, label: MODES[id].label, detail: id === "auto" && noAuto ? `${current!.label} does not support this mode.` : MODES[id].hint,
+      ...(id === "ask" ? { group: "Answers here" } : id === "manual" ? { group: "Claude Code works in the terminal" } : {}), ...(id === "auto" && noAuto ? { disabled: true } : {}) })), mode);
     form.classList.toggle("connected", Boolean(ai || canStartAgent));
-    model.hidden = !ai;
+    // The model of another AI has no say in what the coding agent does.
+    model.element.hidden = !ai || agentMode && !ai.agent;
     if (ai) {
-      const known = ai.models.some(item => item.id === ai.model);
-      model.replaceChildren(...(known ? [] : [el("option", { value: ai.model }, ai.model || "Auto")]), ...ai.models.map(item => el("option", { value: item.id }, item.label)), el("option", { value: "\u0000other" }, "Another AI…"));
-      model.value = ai.model;
-      effort.replaceChildren(el("option", { value: "" }, "Effort"), ...ai.efforts.map(id => el("option", { value: id }, EFFORT[id] ?? id)));
-      effort.value = ai.effort;
+      const usual = ai.models.filter(item => !item.more), more = ai.models.filter(item => item.more), row = ({ id, label, detail }: PickerItem): PickerItem => ({ id, label, detail });
+      model.set([...(current ? [] : [{ id: ai.model, label: ai.model || "Default" }]), ...usual.map(row), ...more.map((item, at) => ({ ...row(item), ...(at ? {} : { group: "More models" }) })), { id: OTHER, label: "Another AI…", group: "Other services" }],
+        ai.model, current?.label.replace(/ \(.*\)$/, ""));
+      effort.set([{ id: "", label: "Automatic", detail: "The model's own setting" }, ...ai.efforts.map(id => ({ id, label: EFFORT[id] ?? id }))], ai.effort, ai.effort ? undefined : "Effort");
     }
-    effort.hidden = !ai?.efforts.length;
+    effort.element.hidden = model.element.hidden || !ai?.efforts.length;
     microphone.hidden = call.hidden = !voice;
     // Without a recorder both buttons say how to dictate and how to set one up.
     microphone.classList.toggle("on", listening); microphone.setAttribute("aria-pressed", String(listening));
     call.classList.toggle("on", talking); call.setAttribute("aria-pressed", String(talking)); call.title = talking ? "Stop talking with it" : "Talk with it: it listens, answers aloud and listens again";
-    send.textContent = busy ? "Stop" : chosen.button;
-    if (lastMode !== mode.value) hint.textContent = chosen.hint;
-    lastMode = mode.value;
+    send.textContent = busy ? "Stop" : MODES[mode].button;
+    if (hint.textContent !== MODES[mode].hint) hint.textContent = MODES[mode].hint;
   }
 
   // Answers are read out by the voices of this computer.
@@ -104,6 +111,7 @@ export function createComposer(host: EditorHost) {
   const act = (label: string, type: "chooseAi" | "connectAgent" | "startAgent") => el("button", { type: "button", class: "text-button", onclick: () => post(type) }, label);
   function setConnections(next: Connections): void {
     state = next;
+    if (!modeChosen && next.mode && next.mode in MODES) { mode = next.mode; modeChosen = true; }
     const { agents, waiting, ai } = next, used = (value: string) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     note.replaceChildren(
       ai ? el("p", {}, `Answers come from ${ai.name}.`) : el("p", {}, "No AI answers here yet. ", act("Choose an AI", "chooseAi")),

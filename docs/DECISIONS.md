@@ -2,6 +2,10 @@
 
 Each entry says what was chosen, why, and what would change it. Newest first.
 
+## 24. Models and modes come from the agent
+
+A list of model names kept in Revim would soon be wrong. Revim starts Claude Code once per window, asks which models it offers and closes it. No question is sent and the account details in the reply are not read. If that fails, the short names that mean the newest model of a kind are offered. The permission modes carry the names Claude Code uses. The mode that skips every check is left out. A mode is remembered per project, so that one that may change code does not carry over to another. **Revisit** when other agents can list their models in the same way.
+
 ## 23. Voice uses programs already on the computer
 
 VS Code gives extension panels no microphone. Revim records with ffmpeg and transcribes with whisper.cpp, so sound never leaves the computer. **Revisit** when VS Code offers extensions a speech interface.

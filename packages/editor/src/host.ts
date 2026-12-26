@@ -24,10 +24,16 @@ export interface RunSummary { id: string; flowId: string; objective: string; sta
 /** A coding agent whose Revim server is running in this project now. */
 export interface AgentPresence { name: string; connectedAt: string; lastUsedAt?: string }
 
+/** One model, in the words of the service that offers it. `more` marks older or rarer ones; `auto` is false when it cannot work in Auto mode. */
+export interface AiModel { id: string; label: string; detail?: string; more?: boolean; auto?: boolean }
 /** What the connected AI offers. An empty model or effort leaves the choice to the service. */
-export interface AiChoice { name: string; model: string; models: Array<{ id: string; label: string }>; effort: string; efforts: string[] }
-/** `ask` only answers, `map` may suggest map edits, `agent` hands the request to a coding agent. */
-export type AskMode = "ask" | "map" | "agent";
+export interface AiChoice { name: string; model: string; models: AiModel[]; effort: string; efforts: string[];
+  /** These models belong to the coding agent, so they also apply to the work it is given. */
+  agent?: boolean }
+/** How much the coding agent does without asking. */
+export type AgentMode = "manual" | "acceptEdits" | "plan" | "auto";
+/** `ask` only answers and `map` may suggest map edits. The others hand the request to the coding agent. */
+export type AskMode = "ask" | "map" | AgentMode;
 export interface Attachment { kind: "files" | "changes" | "problems"; label: string }
 
 export type HostMessage =
@@ -47,7 +53,9 @@ export type HostMessage =
   /** `waiting` is an agent that was set up but has not started; `model` answers questions asked in Revim. */
   | { type: "connections"; agents: AgentPresence[]; waiting?: string; ai?: AiChoice;
       /** Recording works here, or can be set up. Absent when the host has no voice. */
-      voice?: "ready" | "setup"; canStartAgent?: boolean }
+      voice?: "ready" | "setup"; canStartAgent?: boolean;
+      /** The mode used last in this project. */
+      mode?: AskMode }
   | { type: "voice"; state: "recording" | "writing" | "idle" | "error"; text?: string; message?: string }
   | { type: "attached"; items: Attachment[] }
   | { type: "assistant"; state: "busy" | "idle" | "error"; message: string };
@@ -68,6 +76,7 @@ export type EditorMessage =
   | { type: "attachFiles" }
   | { type: "setModel"; model: string }
   | { type: "setEffort"; effort: string }
+  | { type: "setMode"; mode: AskMode }
   | { type: "record"; on: boolean; handsFree?: boolean }
   | { type: "stopAsking" }
   | { type: "chooseAi" }
