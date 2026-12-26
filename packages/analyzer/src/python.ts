@@ -1,12 +1,14 @@
 import * as path from "node:path";
-import { lineCounter, mask, purposeSentence, type ImportReference, type ImportTarget, type LanguageAdapter, type RouteReference, type SymbolReference } from "./facts.js";
+import { lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type ImportTarget, type LanguageAdapter, type Masking, type RouteReference, type SymbolReference } from "./facts.js";
 
 const STANDARD = new Set("abc argparse array ast asyncio base64 bisect builtins calendar cmath cmd codecs collections concurrent configparser contextlib contextvars copy copyreg csv ctypes curses dataclasses datetime decimal difflib dis email enum errno faulthandler filecmp fileinput fnmatch fractions ftplib functools gc getopt getpass gettext glob graphlib grp gzip hashlib heapq hmac html http imaplib importlib inspect io ipaddress itertools json keyword linecache locale logging lzma mailbox marshal math mimetypes mmap multiprocessing netrc numbers operator os pathlib pdb pickle pkgutil platform plistlib poplib posixpath pprint profile pstats pty pwd py_compile queue random re readline reprlib resource runpy sched secrets select selectors shelve shlex shutil signal site smtplib socket socketserver sqlite3 ssl stat statistics string struct subprocess symtable sys sysconfig syslog tarfile tempfile textwrap threading time timeit tkinter token tokenize tomllib trace traceback tracemalloc tty turtle types typing unicodedata unittest urllib uuid venv warnings wave weakref webbrowser winreg wsgiref xml xmlrpc zipapp zipfile zipimport zlib zoneinfo __future__".split(" "));
+
+const STYLE: Masking = { line: ["#"], quotes: ['"', "'"], triple: ['"""', "'''"] };
 
 export const python: LanguageAdapter = {
   id: "python", name: "Python", extensions: [".py", ".pyi"],
   inspect(_file, content) {
-    const code = mask(content, { line: ["#"], quotes: ['"', "'"], triple: ['"""', "'''"] });
+    const code = mask(content, STYLE);
     const lineAt = lineCounter(content);
     const imports: ImportReference[] = [];
     const names = (list: string) => list.replace(/[()\\]/g, " ").split(",").map(item => item.trim().split(/\s+as\s+/)[0].trim()).filter(Boolean);
@@ -22,7 +24,7 @@ export const python: LanguageAdapter = {
       .map(match => ({ method: match[1] === "route" ? /methods\s*=\s*\[([^\]]*)\]/.exec(match[3])?.[1].replace(/["'\s]/g, "").replace(/,/g, "/") || "GET" : match[1].toUpperCase(), path: match[2], line: lineAt(match.index) }));
     const docstring = /^(?:\s*#[^\n]*\n|\s*\n)*\s*[rRuU]?("""|''')([\s\S]*?)\1/.exec(content);
     const text = docstring && purposeSentence(docstring[2]);
-    return { imports, symbols, reexports: [], routes, ...(text ? { documentation: { text, line: lineAt(docstring!.index + docstring![0].indexOf(docstring![1])) } } : {}) };
+    return withFingerprints({ imports, symbols, reexports: [], routes, ...(text ? { documentation: { text, line: lineAt(docstring!.index + docstring![0].indexOf(docstring![1])) } } : {}) }, content, STYLE);
   },
   prepare({ paths }) {
     const module = (base: string): string | undefined => [`${base}.py`, `${base}/__init__.py`, `${base}.pyi`, `${base}/__init__.pyi`].find(item => paths.has(item));

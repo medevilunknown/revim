@@ -1,0 +1,61 @@
+// Runs the bundled command line on a real Git repository.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const cli = path.join(__dirname, "..", "out", "revim.cjs");
+const run = (cwd, ...args) => { const result = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8" }); return { ...result, all: result.stdout + result.stderr }; };
+
+function project(t) {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "revim-git-")));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true }); fs.writeFileSync(path.join(folder, file), text); };
+  const git = (...args) => { const result = spawnSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", ...args], { cwd: folder, encoding: "utf8" }); assert.equal(result.status, 0, result.stderr); };
+  write("src/pay.ts", "export function pay(total: number) { return total; }\n");
+  write("src/shop é.ts", 'import { pay } from "./pay";\nexport const buy = () => pay(1);\n');
+  git("init", "-q"); git("add", "-A"); git("commit", "-qm", "First");
+  return { folder, write, git };
+}
+
+test("changes compares files on disk with a commit and leaves the repository alone", t => {
+  const { folder, write, git } = project(t);
+  assert.match(run(folder, "changes").stdout, /Nothing changed that Revim can see/);
+  write("src/pay.ts", "export function pay(total: number) { return total * 2; }\n");
+  const found = run(folder, "changes");
+  assert.match(found.stdout, /Since [\da-f]{9} \(First\)/);
+  assert.match(found.stdout, /src\/pay\.ts: Code changed inside pay/);
+  assert.match(found.stdout, /shop é\.ts/);
+  assert.deepEqual(fs.readdirSync(folder).sort(), [".git", "src"]);
+  git("commit", "-qam", "Second");
+  const json = JSON.parse(run(folder, "changes", "--since", "HEAD~1", "--until", "HEAD", "--json").stdout);
+  assert.equal(json.to.subject, "Second");
+  assert.equal(json.changeset.counts.logic, 1);
+});
+test("a revision cannot smuggle in an option, and a project's Git settings cannot start a program", t => {
+  const { folder, git } = project(t);
+  assert.match(run(folder, "changes", "--since", "--output=stolen").all, /Not a revision name/);
+  assert.match(run(folder, "changes", "--since", "nowhere").all, /does not know the revision/);
+  const marker = path.join(folder, "ran");
+  git("config", "core.fsmonitor", `touch ${marker}; false`);
+  assert.equal(run(folder, "changes").status, 0);
+  assert.equal(fs.existsSync(marker), false);
+});
+test("a folder without Git says so", t => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "revim-nogit-")));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(folder, "a.ts"), "export const a = 1;\n");
+  assert.match(run(folder, "changes").all, /not in a Git repository/);
+});
+test("a report is placed on the map, reaches the agent context, and stays out of Git", t => {
+  const { folder, write } = project(t);
+  assert.equal(run(folder).status, 0);
+  write("crash.log", `TypeError: no total\n    at pay (${folder}/src/pay.ts:1:50)\n    at Module._compile (node:internal/modules:1:1)\n`);
+  assert.match(run(folder, "import", "crash.log").stdout, /Stack trace: 1 results, 1 placed on the map/);
+  assert.equal(fs.readFileSync(path.join(folder, ".revim", ".gitignore"), "utf8"), "*\n");
+  const context = run(folder, "context", "pay", "--intent", "fix");
+  assert.match(context.stdout, /Known problems\n- src\/pay\.ts:1: Stack trace: TypeError/);
+  assert.match(context.stderr, /characters/);
+  assert.match(run(folder, "context", "src/none.ts").all, /not on the map/);
+});

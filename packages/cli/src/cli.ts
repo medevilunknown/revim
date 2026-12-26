@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { LANGUAGE_NAMES, MAX_SOURCE_FILES } from "@revim/analyzer";
 import { parseRevim } from "@revim/format";
-import { REQUIREMENT_STATES, visionReport } from "@revim/core";
+import { INTENTS, REQUIREMENT_STATES, describeChangeset, visionReport, type Intent } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { serve } from "./mcp.js";
 import { MapStore } from "./store.js";
@@ -37,12 +37,30 @@ const HELP = `Revim: see what your AI builds.
   revim export <file.revim> [out]          Write a self-contained, read-only HTML view
   revim edit <edits.json|-> [folder]       Apply a list of map edits. - reads standard input
   revim gaps [folder]                      List requirements and what nobody has confirmed
+  revim changes [--since <commit>] [--until <commit>] [--json] [folder]
+                                           Say what changed in the code since a commit (default: the last one)
+  revim context <part> [--do <text>] [--intent <name>] [folder]
+                                           Print focused context for an agent. Names no secrets, holds no source code
+  revim import <report> [folder]           Add a SARIF, JUnit XML or stack trace report to the map
   revim resources [--json]                 List this computer's hardware and developer tools
   revim mcp [folder]                       Serve the map to a coding agent over MCP (stdin and stdout)
 
 --force regenerates an existing document and preserves layout, names, groups and notes.
 Reads ${LANGUAGE_NAMES}. Nothing is executed and nothing uses the network.
 An export includes file paths, symbol names and descriptions, but no source code.`;
+
+/** Splits `--name value` and `--flag` from the rest. An unknown option is an error, so that a typo is not ignored. */
+function readOptions<V extends string, F extends string>(args: string[], values: V[], flags: F[]): { options: Partial<Record<V, string> & Record<F, true>>; positional: string[] } {
+  const options: Record<string, string | true> = {}, positional: string[] = [];
+  for (let at = 0; at < args.length; at += 1) {
+    if (!args[at].startsWith("--")) { positional.push(args[at]); continue; }
+    const name = args[at].slice(2);
+    if ((flags as string[]).includes(name)) options[name] = true;
+    else if ((values as string[]).includes(name) && args[at + 1] !== undefined) options[name] = args[at += 1];
+    else throw new Error(`Unknown or incomplete option --${name}.`);
+  }
+  return { options: options as Partial<Record<V, string> & Record<F, true>>, positional };
+}
 
 function main(args: string[]): void {
   if (args.includes("--help") || args.includes("-h")) { console.log(HELP); return; }
@@ -55,6 +73,34 @@ function main(args: string[]): void {
   if (command === "resources") {
     const found = inventory(process.cwd());
     console.log(rest.includes("--json") ? JSON.stringify(found, null, 2) : describeInventory(found));
+    return;
+  }
+  if (command === "changes") {
+    const { options, positional } = readOptions(rest, ["since", "until"], ["json"]);
+    if (positional.length > 1) throw new Error("Provide at most one project folder.");
+    const { from, to, changeset, after } = new MapStore(positional[0] ?? process.cwd()).changes({ since: options.since, until: options.until });
+    if (options.json) { console.log(JSON.stringify({ from, to, changeset }, null, 2)); return; }
+    const titles = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.presentation?.title ?? node.title]));
+    console.log(`Since ${from.commit.slice(0, 9)} (${from.subject})${to ? ` up to ${to.commit.slice(0, 9)} (${to.subject})` : ""}\n\n${describeChangeset(changeset, { nameOf: id => titles.get(id) ?? id })}`);
+    return;
+  }
+  if (command === "context") {
+    const { options, positional } = readOptions(rest, ["do", "intent"], []);
+    if (!positional[0]) throw new Error("Name a part: a reference copied from Revim, a file path or a name.");
+    if (options.intent && !Object.hasOwn(INTENTS, options.intent)) throw new Error(`Choose an intent from ${Object.keys(INTENTS).join(", ")}.`);
+    const { text, characters, redactions } = new MapStore(positional[1] ?? process.cwd()).context([positional[0]], options.do ?? INTENTS[(options.intent ?? "explain") as Intent].objective);
+    console.log(text);
+    console.error(`${characters.toLocaleString()} characters${redactions ? `. ${redactions} values that looked like credentials were removed` : ""}.`);
+    return;
+  }
+  if (command === "import") {
+    if (!rest[0]) throw new Error("Name a report in SARIF, JUnit XML or stack trace form.");
+    if (fs.statSync(rest[0]).size > 50 * 1024 * 1024) throw new Error("The report is larger than 50 MB.");
+    for (const run of new MapStore(rest[1] ?? process.cwd()).importReport(fs.readFileSync(rest[0], "utf8"))) {
+      const placed = run.findings.filter(item => item.path).length;
+      console.log(`${run.tool}: ${run.findings.length} results, ${placed} placed on the map${run.passed === undefined ? "" : `, ${run.passed} tests passed`}${run.omitted ? `, ${run.omitted} left out` : ""}.`);
+    }
+    console.log("Kept in .revim on this computer. Git ignores that folder.");
     return;
   }
   if (command === "gaps") {

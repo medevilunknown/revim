@@ -48,7 +48,7 @@ export const REQUIREMENT_STATES: Record<RequirementState, { label: string; detai
   broken: { label: "Link lost", detail: "A linked part is no longer on the map. It may have been removed or renamed." },
   missing: { label: "No code linked", detail: "Nothing on the map is linked to this. It may be missing, or it may exist and not be linked yet." },
   planned: { label: "Planned", detail: "Linked only to parts that are not in the source code yet." },
-  recheck: { label: "Check again", detail: "The linked code changed shape after a criterion was confirmed." },
+  recheck: { label: "Check again", detail: "The linked code or test changed after a criterion was confirmed." },
   unverified: { label: "Not verified", detail: "Code is linked, but nobody has confirmed every acceptance criterion." },
   verified: { label: "Confirmed", detail: "A person confirmed every acceptance criterion. This covers only what the criteria say." },
   suggested: { label: "Suggested", detail: "Proposed by an AI. It does not count until a person approves it." }
@@ -71,34 +71,56 @@ export function isInCode(index: GraphIndex, node: RevimNode): boolean {
   return index.children(node.id).some(child => isInCode(index, child));
 }
 
-function hash(text: string): string {
+/** Short digest for noticing change. It is not meant to resist someone who wants two texts to match. */
+export function hash(text: string): string {
   let value = 0x811c9dc5;
   for (let position = 0; position < text.length; position += 1) value = Math.imul(value ^ text.charCodeAt(position), 0x01000193) >>> 0;
   return value.toString(36);
 }
-/** Exports, contents and connections of the linked parts. Edits inside a function body do not alter it. */
-export function requirementBasis(index: GraphIndex, nodeIds: string[]): string {
+const BASIS_WITH_CODE = "2:";
+/**
+ * What a confirmation rests on: exports, contents and connections of the linked parts, the code inside them, and the
+ * linked tests. Maps written before code was fingerprinted get the older form, which stays valid until the next check.
+ */
+export function requirementBasis(index: GraphIndex, nodeIds: string[], testPaths: string[] = [], version?: 1 | 2): string {
   const parts = new Set<string>();
+  const code = new Set<string>();
+  let complete = true;
   const visit = (id: string) => {
     const node = index.nodes.get(id);
     if (!node || parts.has(`node ${id}`)) return;
     parts.add(`node ${id}`);
     for (const source of node.sources ?? []) if (source.symbol) parts.add(`symbol ${id} ${source.symbol}`);
+    if (node.tags?.includes("source-file")) {
+      const print = node.sources?.find(source => !source.symbol)?.fingerprint;
+      if (print) code.add(`code ${id} ${print}`); else complete = false;
+    }
+    for (const tag of node.tags ?? []) if (/^(?:route|column|policy):|^row-security$/.test(tag)) code.add(`fact ${id} ${tag}`);
     for (const edge of index.outgoing(id)) if (!edge.id.startsWith("group-dependency:")) parts.add(`edge ${edge.id}`);
     index.children(id).forEach(child => visit(child.id));
   };
   nodeIds.forEach(visit);
-  return hash([...parts].sort().join("\n"));
+  const shape = [...parts].sort().join("\n");
+  if ((version ?? (complete ? 2 : 1)) === 1) return hash(shape);
+  for (const path of testPaths) code.add(`test ${path} ${index.nodes.get(`file:${path}`)?.sources?.[0]?.fingerprint ?? "gone"}`);
+  return `${BASIS_WITH_CODE}${hash(shape)}${hash([...code].sort().join("\n"))}`;
+}
+
+/** Test files linked to a criterion. */
+export function criterionTests(document: Pick<RevimDocument, "evidence">, criterion: RevimCriterion): string[] {
+  const refs = new Set(criterion.evidenceRefs ?? []);
+  return refs.size ? [...new Set((document.evidence ?? []).flatMap(item => refs.has(item.id) && item.kind === "test" && item.source ? [item.source.path] : []))].sort() : [];
 }
 
 export function requirementStatus(index: GraphIndex, requirement: RevimRequirement): RequirementStatus {
   const evidence = new Map((index.document.evidence ?? []).map(item => [item.id, item]));
   const linked = (requirement.nodeIds ?? []).map(id => index.nodes.get(id));
   const lostNodeIds = (requirement.nodeIds ?? []).filter(id => !index.nodes.has(id));
-  const basis = requirement.criteria.some(item => item.result === "passed") ? requirementBasis(index, requirement.nodeIds ?? []) : "";
-  const criteria = requirement.criteria.map(({ id, text, result, basis: checked, evidenceRefs }) => {
+  const current = (criterion: RevimCriterion) => requirementBasis(index, requirement.nodeIds ?? [], criterionTests(index.document, criterion), criterion.basis?.startsWith(BASIS_WITH_CODE) ? 2 : 1);
+  const criteria = requirement.criteria.map(criterion => {
+    const { id, text, result, evidenceRefs } = criterion;
     const tested = (evidenceRefs ?? []).some(ref => { const item = evidence.get(ref); return item?.kind === "test" && (!item.source || index.nodes.has(`file:${item.source.path}`)); });
-    const state: CriterionState = result === "failed" ? "failed" : result === "passed" ? checked === basis ? "passed" : "recheck" : tested ? "test-linked" : "unchecked";
+    const state: CriterionState = result === "failed" ? "failed" : result === "passed" ? criterion.basis === current(criterion) ? "passed" : "recheck" : tested ? "test-linked" : "unchecked";
     return { id, text, state };
   });
   const known = linked.filter((node): node is RevimNode => Boolean(node));

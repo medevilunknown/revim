@@ -15,6 +15,10 @@ export interface SourceReference {
   path: string;
   line?: number;
   symbol?: string;
+  /** Digest of the code itself, without comments or spacing. It tells that code changed, never what it does. */
+  fingerprint?: string;
+  /** On a whole file: digests of functions and methods that other files cannot use directly, by name. */
+  internals?: Record<string, string>;
 }
 
 export interface RevimPosition {
@@ -151,3 +155,8 @@ export * from "./patch.js";
 export * from "./vision.js";
 export * from "./edit.js";
 export * from "./assistant.js";
+export * from "./renames.js";
+export * from "./changes.js";
+export * from "./references.js";
+export * from "./context.js";
+export * from "./findings.js";

@@ -2,8 +2,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { IGNORED_DIRECTORIES, MAX_CONFIG_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, isCompatibleDocument, isConfigFile, languageOf, mergeGeneratedDocument, type AnalysisCache, type AnalysisProblem, type SourceInput } from "@revim/analyzer";
-import { applyEdits, applyPatch, createPatch, isEmptyPatch, type DocumentPatch, type RevimDocument } from "@revim/core";
+import { applyEdits, applyPatch, compareMaps, compileContext, createPatch, currentFindings, isEmptyPatch, readReport, resolveReference, type Changeset, type CompiledContext, type ContextOptions, type DocumentPatch, type FindingRun, type Reference, type RevimDocument } from "@revim/core";
 import { parseRevim, serializeRevim } from "@revim/format";
+import { headCommit, resolveRevision, sourcesAt, type Revision } from "./git.js";
 
 export const DEFAULT_MAP = "architecture.revim";
 const MAX_MAP_BYTES = 100 * 1024 * 1024;
@@ -30,6 +31,22 @@ export function collectSources(root: string): Collected {
 
 const revisionOf = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 interface Loaded { file: string; text: string; revision: string; document: RevimDocument }
+
+/** What someone selected in the editor, written there for a connected agent to pick up. */
+export interface SharedSelection { references: string[]; objective?: string; at: string }
+export interface Task {
+  id: string;
+  title: string;
+  /** What the person asked for, when the agent passed it on. */
+  request?: string;
+  author: string;
+  startedAt: string;
+  finishedAt?: string;
+  revision?: string;
+  changeset?: Changeset;
+  /** Other tasks that were open at the same time, whose changes cannot be told apart from this one's. */
+  overlaps?: string[];
+}
 
 /** The only way agents reach the disk: `.revim` files inside one folder, validated on the way in and out. */
 export class MapStore {
@@ -97,6 +114,106 @@ export class MapStore {
     return { undone: last.changes, revision };
   }
 
+  /** The map as the source files are now, without saving it. */
+  private scan(previous: RevimDocument | undefined) {
+    const collected = collectSources(this.root);
+    if (!collected.sources.length) throw new Error("No supported source files were found.");
+    const problems: AnalysisProblem[] = [];
+    const generated = analyzeSources(path.basename(this.root), collected.sources, collected.configFiles, { cache: this.cache, problems });
+    return { document: mergeGeneratedDocument(generated, previous as Parameters<typeof mergeGeneratedDocument>[1]), collected, problems, imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length };
+  }
+
+  /** The map as it would have been drawn at a commit, with today's names and groups so that the two line up. */
+  at(name: string, current?: RevimDocument): { document: RevimDocument; revision: Revision; truncated: boolean } {
+    const revision = resolveRevision(this.root, name);
+    const { sources, configFiles, truncated } = sourcesAt(this.root, revision.commit);
+    const generated = analyzeSources(path.basename(this.root), sources, configFiles);
+    // Parts that people added by hand are not in any commit, so they appear unchanged on both sides.
+    const document = mergeGeneratedDocument(generated, current as Parameters<typeof mergeGeneratedDocument>[1]);
+    return { document, revision, truncated };
+  }
+
+  /** What changed in the source between two commits, or between a commit and the files as they are now. */
+  changes(options: { since?: string; until?: string; map?: string } = {}): { from: Revision; to?: Revision; changeset: Changeset; before: RevimDocument; after: RevimDocument } {
+    const known = this.exists(options.map) ? this.read(options.map).document : undefined;
+    const after = options.until ? this.at(options.until, known) : { document: this.scan(known).document, revision: undefined, truncated: false };
+    const before = this.at(options.since ?? "HEAD", after.document);
+    const changeset = compareMaps(before.document, after.document);
+    if (before.truncated || after.truncated) changeset.limits.push(`Only the first ${MAX_SOURCE_FILES} files of a version were read.`);
+    return { from: before.revision, ...(after.revision ? { to: after.revision } : {}), changeset, before: before.document, after: after.document };
+  }
+
+  // ---- Local records. They stay in .revim, which ignores itself in Git. ----------------------
+  private folder(): string {
+    const folder = path.join(this.root, ".revim");
+    fs.mkdirSync(folder, { recursive: true });
+    if (fs.realpathSync(folder) !== folder) throw new Error(".revim must be a normal folder inside the project");
+    // "wx" never writes through a link that a project may contain.
+    try { fs.writeFileSync(path.join(folder, ".gitignore"), "*\n", { flag: "wx" }); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+    return folder;
+  }
+  private keep(name: string, value: unknown): void {
+    const folder = this.folder(), temporary = path.join(folder, `${name}.${process.pid}.tmp`);
+    fs.writeFileSync(temporary, JSON.stringify(value, null, 1), { flag: "wx", mode: 0o600 });
+    fs.renameSync(temporary, path.join(folder, `${name}.json`));
+  }
+  private recall<T>(name: string): T | undefined {
+    const file = path.join(this.root, ".revim", `${name}.json`);
+    try {
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || stat.size > 50 * 1024 * 1024 || fs.realpathSync(path.dirname(file)) !== path.dirname(file)) return undefined;
+      return JSON.parse(fs.readFileSync(file, "utf8")) as T;
+    } catch { return undefined; }
+  }
+
+  /** What the person last pointed at in the editor, if they chose to share it. */
+  selection(): SharedSelection | undefined {
+    const value = this.recall<SharedSelection>("selection");
+    return value && Array.isArray(value.references) && value.references.every(item => typeof item === "string") ? value : undefined;
+  }
+  findings(): FindingRun[] { const runs = this.recall<FindingRun[]>("findings"); return Array.isArray(runs) ? runs : []; }
+  /** Adds the results in a report. Earlier runs of the same tool are kept, but only the latest one counts. */
+  importReport(text: string, map?: string): FindingRun[] {
+    const added = readReport(text, this.read(map).document, { root: this.root, revision: headCommit(this.root) });
+    this.keep("findings", [...this.findings(), ...added].slice(-20));
+    return added;
+  }
+
+  context(wanted: string[], objective: string, options: ContextOptions & { map?: string } = {}): CompiledContext {
+    const { document } = this.read(options.map);
+    const references: Reference[] = wanted.map(text => {
+      const { reference, candidates } = resolveReference(document, text);
+      if (reference) return reference;
+      throw new Error(candidates.length ? `"${text}" could be ${candidates.join(", ")}. Name one of them` : `"${text}" is not on the map. Look for it with revim_find, or update the map first if it is new`);
+    });
+    return compileContext(document, references, objective, { issues: currentFindings(document, this.findings()).map(item => ({ nodeId: item.nodeId, path: item.path, line: item.line, text: `${item.run.tool}: ${item.name}. ${item.text}${item.stale ? " (the file changed since)" : ""}` })), ...options });
+  }
+
+  // ---- Tasks. An agent says when it starts and finishes, which ties a request to what changed meanwhile. ----
+  tasks(): Task[] { const tasks = this.recall<Task[]>("tasks"); return Array.isArray(tasks) ? tasks : []; }
+  startTask(title: string, author: string, request?: string): Task {
+    const { document } = this.scan(this.exists() ? this.read().document : undefined);
+    const now = new Date().toISOString();
+    const task: Task = { id: `task-${Date.now().toString(36)}`, title: title.slice(0, 200), ...(request ? { request: request.slice(0, 2000) } : {}), author: author.slice(0, 80), startedAt: now, ...(headCommit(this.root) ? { revision: headCommit(this.root) } : {}) };
+    this.keep(`before-${task.id}`, { nodes: document.nodes, relationships: document.relationships });
+    this.keep("tasks", [...this.tasks(), task].slice(-50));
+    return task;
+  }
+  finishTask(id: string | undefined, map?: string): Task {
+    const tasks = this.tasks();
+    const task = id ? tasks.find(item => item.id === id) : tasks.filter(item => !item.finishedAt).at(-1);
+    if (!task || task.finishedAt) throw new Error(id ? `There is no open task ${id}` : "No task was started");
+    const before = this.recall<Pick<RevimDocument, "nodes" | "relationships">>(`before-${task.id}`);
+    if (!before) throw new Error("The record of how the project was before this task is gone");
+    this.refresh({ map });
+    task.changeset = compareMaps(before, this.read(map).document);
+    task.finishedAt = new Date().toISOString();
+    task.overlaps = tasks.filter(item => item !== task && item.startedAt < task.finishedAt! && (item.finishedAt ?? "~") > task.startedAt).map(item => item.id);
+    this.keep("tasks", tasks);
+    fs.rmSync(path.join(this.root, ".revim", `before-${task.id}.json`), { force: true });
+    return task;
+  }
+
   /** Reads the source again. Names, groups, notes, positions and planned parts are kept. */
   refresh(options: { force?: boolean; map?: string } = {}) {
     const file = this.locate(options.map);
@@ -110,25 +227,14 @@ export class MapStore {
       if (!isCompatibleDocument(parsed)) throw new Error(`Existing ${path.basename(file)} is not a compatible Revim 1.0 document and was left unchanged.`);
       previous = parsed as RevimDocument;
     }
-    const collected = collectSources(this.root);
-    if (!collected.sources.length) throw new Error("No supported source files were found.");
-    const problems: AnalysisProblem[] = [];
-    const generated = analyzeSources(path.basename(this.root), collected.sources, collected.configFiles, { cache: this.cache, problems });
-    const document = mergeGeneratedDocument(generated, previous as Parameters<typeof mergeGeneratedDocument>[1]);
+    const { document, collected, problems, imports } = this.scan(previous);
     const changed = !previous || !isEmptyPatch(createPatch(previous, document));
     const revision = changed ? this.write(file, text === undefined ? null : revisionOf(text), document) : revisionOf(text!);
-    return { file, changed, revision, files: collected.sources.length, imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length, truncated: collected.truncated, skipped: collected.skipped, problems };
+    return { file, changed, revision, files: collected.sources.length, imports, truncated: collected.truncated, skipped: collected.skipped, problems };
   }
 
   /** Leaves an explanation where an open Revim editor picks it up. The folder ignores itself in Git. */
   present(explanation: unknown): void {
-    const folder = path.join(this.root, ".revim");
-    fs.mkdirSync(folder, { recursive: true });
-    if (fs.realpathSync(folder) !== folder) throw new Error(".revim must be a normal folder inside the project");
-    // "wx" never writes through a link that a project may contain.
-    try { fs.writeFileSync(path.join(folder, ".gitignore"), "*\n", { flag: "wx" }); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
-    const temporary = path.join(folder, `explanation.${process.pid}.tmp`);
-    fs.writeFileSync(temporary, JSON.stringify(explanation, null, 2), { flag: "wx" });
-    fs.renameSync(temporary, path.join(folder, "explanation.json"));
+    this.keep("explanation", explanation);
   }
 }

@@ -1,10 +1,12 @@
 import * as path from "node:path";
-import { lineCounter, mask, purposeSentence, type ImportReference, type LanguageAdapter, type RouteReference, type SymbolReference } from "./facts.js";
+import { lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference, type SymbolReference } from "./facts.js";
+
+const STYLE: Masking = { line: ["//"], block: ["/*", "*/"], quotes: ['"', "`", "'"] };
 
 export const go: LanguageAdapter = {
   id: "go", name: "Go", extensions: [".go"], configFiles: /^go\.mod$/,
   inspect(_file, content) {
-    const code = mask(content, { line: ["//"], block: ["/*", "*/"], quotes: ['"', "`", "'"] });
+    const code = mask(content, STYLE);
     const lineAt = lineCounter(content);
     const imports: ImportReference[] = [];
     for (const block of code.matchAll(/^import\s*(\([^)]*\)|[^\n]*)/gm)) {
@@ -27,11 +29,11 @@ export const go: LanguageAdapter = {
       .map(match => ({ method: match[2] ?? (/^Handle/.test(match[1]) ? "ANY" : match[1].toUpperCase()), path: match[3], line: lineAt(match.index) }));
     const comment = /((?:^\/\/[^\n]*\n)+|^\/\*[\s\S]*?\*\/\n)package\s/m.exec(content);
     const text = comment && purposeSentence(comment[1].trim());
-    return {
+    return withFingerprints({
       imports, symbols, reexports: [], routes, package: /^package[ \t]+(\w+)/m.exec(code)?.[1],
       uses: new Set([...code.matchAll(/\b([a-z_]\w*)\.([A-Z]\w*)/gi)].map(match => `${match[1]}.${match[2]}`)),
       ...(text ? { documentation: { text, line: lineAt(comment!.index) } } : {})
-    };
+    }, content, STYLE);
   },
   prepare({ paths, facts, configFiles }) {
     const modules = configFiles.filter(file => path.posix.basename(file.path) === "go.mod").flatMap(file => {

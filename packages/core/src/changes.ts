@@ -1,0 +1,254 @@
+// Turns the difference between two maps into a few statements about the product, instead of a list of files.
+import { GraphIndex } from "./graph.js";
+import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
+import { fileFingerprint, findRenames } from "./renames.js";
+import { criterionTests, hash, requirementStatus, type RequirementState } from "./vision.js";
+
+type Graph = Pick<RevimDocument, "nodes" | "relationships">;
+/** Ordered by how much a reader usually needs to know about it. */
+export const CHANGE_KINDS = {
+  access: { label: "Access", detail: "Who may do or see something", weight: 8 },
+  api: { label: "API", detail: "A route was added or removed", weight: 7 },
+  data: { label: "Data", detail: "Tables or columns", weight: 7 },
+  removed: { label: "Removed", detail: "No longer in the source", weight: 6 },
+  dependency: { label: "Package", detail: "Something from outside the project", weight: 5 },
+  interface: { label: "Exports", detail: "What other code can use", weight: 5 },
+  added: { label: "Added", detail: "New in the source", weight: 4 },
+  config: { label: "Configuration", detail: "Settings files", weight: 4 },
+  connection: { label: "Connections", detail: "What it relies on", weight: 3 },
+  logic: { label: "Logic", detail: "Code inside changed; its exports did not", weight: 3 },
+  renamed: { label: "Renamed", detail: "Same part under a new name", weight: 2 },
+  moved: { label: "Moved", detail: "Same part in a new place", weight: 1 },
+  tests: { label: "Tests", detail: "Test files", weight: 1 },
+  plan: { label: "Plan", detail: "Parts of the map that people or agents wrote", weight: 1 }
+} as const;
+export type ChangeKind = keyof typeof CHANGE_KINDS;
+export interface ChangeFact { kind: ChangeKind; text: string; certainty: RevimCertainty }
+export interface PartChange {
+  nodeId: string;
+  title: string;
+  path?: string;
+  /** Where the part was before it was renamed or moved. */
+  previousId?: string;
+  state: "added" | "removed" | "changed";
+  facts: ChangeFact[];
+}
+/** A group on the map with changes in it. Groups nest the way the map does. */
+export interface ChangeArea { nodeId: string | null; title: string; kinds: ChangeKind[]; files: number; parts: PartChange[]; areas: ChangeArea[] }
+export interface RequirementEffect { id: string; title: string; state: RequirementState; effect: "check-again" | "link-lost" | "code-changed" | "relies-on-changed" }
+export interface Changeset {
+  /** The same difference always gets the same id. */
+  id: string;
+  headline: string;
+  counts: Partial<Record<ChangeKind, number>>;
+  files: number;
+  areas: ChangeArea[];
+  /** Unchanged parts that reach something changed. Reachability, not proof of breakage. */
+  affected: string[];
+  /** Tests that reach something changed. Revim has not run them. */
+  tests: string[];
+  requirements: RequirementEffect[];
+  limits: string[];
+}
+
+const nameOf = (node: RevimNode) => node.presentation?.title || node.title;
+const isFile = (node: RevimNode) => node.tags?.includes("source-file") ?? false;
+const isGenerated = (node: RevimNode) => node.tags?.includes("auto-generated") ?? false;
+const some = (items: string[], limit = 4) => `${items.slice(0, limit).join(", ")}${items.length > limit ? ` and ${items.length - limit} more` : ""}`;
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+const facets = (node: RevimNode | undefined, prefix: string) => (node?.tags ?? []).filter(tag => tag.startsWith(prefix)).map(tag => tag.slice(prefix.length));
+const minus = (left: string[], right: string[]) => { const other = new Set(right); return left.filter(item => !other.has(item)); };
+/** The analyzer lists at most this many exports, so a full list may hide others. */
+const EXPORT_LIMIT = 40;
+
+/** Structural facts that older maps lack. A map without them must not make every file look changed. */
+const hasFingerprints = (graph: Graph) => graph.nodes.some(node => fileFingerprint(node) !== undefined);
+const FACET = /^(?:route|column|policy):|^row-security$/;
+/** Both graphs, reduced to the detail that both of them carry. */
+export function comparable<T extends Graph>(before: T, after: T): [T, T] {
+  if (hasFingerprints(before) === hasFingerprints(after)) return [before, after];
+  const plain = (graph: T): T => ({ ...graph, nodes: graph.nodes.map(node => ({
+    ...node, ...(node.tags ? { tags: node.tags.filter(tag => !FACET.test(tag)) } : {}),
+    ...(node.sources ? { sources: node.sources.map(({ fingerprint: _omitted, internals: _internals, ...source }) => source) } : {})
+  })) });
+  return [plain(before), plain(after)];
+}
+
+function describe(old: RevimNode | undefined, now: RevimNode | undefined, links: { gained: string[]; lost: string[] }): ChangeFact[] {
+  const node = (now ?? old)!;
+  const facts: ChangeFact[] = [];
+  const add = (kind: ChangeKind, text: string, certainty: RevimCertainty = "confirmed") => facts.push({ kind, text, certainty });
+  const list = (kind: ChangeKind, prefix: string, gained: (items: string) => string, lost: (items: string) => string) => {
+    const plus = minus(facets(now, prefix), facets(old, prefix)), less = minus(facets(old, prefix), facets(now, prefix));
+    if (plus.length) add(kind, gained(some(plus)));
+    if (less.length) add(kind, lost(some(less)));
+  };
+  if (!isGenerated(node)) {
+    if (!old) add("plan", now!.verified === "proposed" ? "Planned, not in the code yet" : "Added to the map by hand or by an agent");
+    else if (!now) add("plan", "Taken off the map");
+    else if (old.verified === "proposed" && now.verified !== "proposed") add("plan", "No longer marked as planned");
+    else add("plan", "Description or place on the map changed");
+    return facts;
+  }
+  if (node.kind === "external") { if (!old || !now) add("dependency", old ? "No longer used by any file Revim read" : "Newly used"); return facts; }
+  if (node.tags?.includes("table")) {
+    if (!old || !now) add("data", now ? "New table" : "Table is no longer created by the SQL files");
+    list("data", "column:", items => `Adds the column${items.includes(",") || items.includes(" and ") ? "s" : ""} ${items}`, items => `Drops ${items}`);
+    list("access", "policy:", items => `Adds the access rule ${items}`, items => `Removes the access rule ${items}`);
+    const secured = [old, now].map(item => item?.tags?.includes("row-security") ?? false);
+    if (secured[0] !== secured[1]) add("access", secured[1] ? "Switches row-level security on" : "Row-level security is no longer switched on");
+    return facts;
+  }
+  const test = node.kind === "software:test";
+  list("api", "route:", items => `Adds ${items}`, items => `Removes ${items}`);
+  const symbols = (item: RevimNode | undefined) => new Map((item?.sources ?? []).flatMap(source => source.symbol ? [[source.symbol, source.fingerprint] as const] : []));
+  const had = symbols(old), has = symbols(now);
+  if (!old) add(test ? "tests" : "added", test ? "New test file" : has.size ? `New file with ${some([...has.keys()])}` : "New file");
+  else if (!now) add(test ? "tests" : "removed", test ? "Test file removed" : had.size ? `File removed, with ${some([...had.keys()])}` : "File removed");
+  else {
+    const certainty = had.size >= EXPORT_LIMIT || has.size >= EXPORT_LIMIT ? "inferred" : "confirmed";
+    const gained = minus([...has.keys()], [...had.keys()]), lost = minus([...had.keys()], [...has.keys()]);
+    if (gained.length) add("interface", `Now offers ${some(gained)}`, certainty);
+    if (lost.length) add("interface", `No longer offers ${some(lost)}`, certainty);
+    const internals = (item: RevimNode) => item.sources?.find(source => !source.symbol)?.internals ?? {};
+    const privately = [internals(old), internals(now)];
+    const moreInside = minus(Object.keys(privately[1]), [...Object.keys(privately[0]), ...lost]), lessInside = minus(Object.keys(privately[0]), [...Object.keys(privately[1]), ...gained]);
+    const methods = Object.keys(privately[1]).filter(name => Object.hasOwn(privately[0], name) && privately[0][name] !== privately[1][name]);
+    const kind = test ? "tests" : "logic";
+    // A class changed because a method did, so the method says more.
+    const inside = [...[...has].filter(([name, print]) => print && had.get(name) && had.get(name) !== print).map(([name]) => name).filter(name => ![...methods, ...moreInside, ...lessInside].some(method => method.startsWith(`${name}.`))), ...methods];
+    if (inside.length) add(kind, `Code changed inside ${some(inside)}`);
+    if (moreInside.length) add(kind, `Adds ${some(moreInside)}`);
+    if (lessInside.length) add(kind, `Removes ${some(lessInside)}`);
+    if (!inside.length && !moreInside.length && !lessInside.length && fileFingerprint(old) !== fileFingerprint(now) && fileFingerprint(old) && !gained.length && !lost.length && !links.gained.length && !links.lost.length && !facts.length) add(kind, test ? "Test code changed" : "Code changed outside its exports");
+  }
+  if (old && now) {
+    if (links.gained.length) add("connection", `Now relies on ${some(links.gained)}`);
+    if (links.lost.length) add("connection", `No longer relies on ${some(links.lost)}`);
+  }
+  if (node.kind === "software:auth" && facts.length) facts.unshift({ kind: "access", text: "Identity and access code, judging by its path", certainty: "inferred" });
+  if (node.kind === "software:config" && facts.length) facts.unshift({ kind: "config", text: "Configuration, judging by its name", certainty: "inferred" });
+  return facts;
+}
+
+const weigh = (kinds: Iterable<ChangeKind>) => Math.max(0, ...[...kinds].map(kind => CHANGE_KINDS[kind].weight));
+const kindsOf = (parts: PartChange[]) => [...new Set(parts.flatMap(part => part.facts.map(fact => fact.kind)))].sort((a, b) => CHANGE_KINDS[b].weight - CHANGE_KINDS[a].weight || a.localeCompare(b));
+
+/**
+ * Compares two versions of a map. `after` may carry requirements and evidence, which are then used to say which
+ * confirmations no longer hold. Everything stated comes from the two maps; nothing here says why a change was made.
+ */
+export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>): Changeset {
+  const [old, now] = comparable<Graph>(before, after);
+  const oldIndex = new GraphIndex(old as RevimDocument), index = new GraphIndex(now as RevimDocument);
+  const renames = findRenames(old, now);
+  const origin = new Map([...renames].map(([from, to]) => [to, from]));
+  const label = (id: string) => { const node = index.nodes.get(id) ?? oldIndex.nodes.get(id); return node ? nameOf(node) : id; };
+  const relies = (graph: GraphIndex, id: string, follow: boolean) => new Map(graph.outgoing(id).filter((edge: RevimRelationship) => edge.kind !== "contains" && !/^(?:group-dependency|table-definition|source-ref):/.test(edge.id))
+    .map(edge => { const target = follow ? renames.get(edge.target) ?? edge.target : edge.target; return [`${edge.kind} ${target}`, target]; }));
+  const parts: PartChange[] = [];
+  const visit = (previous: RevimNode | undefined, node: RevimNode | undefined) => {
+    const item = (node ?? previous)!;
+    // Folder groups are Revim's own guess at an outline. Their contents are what changed.
+    if (item.tags?.includes("feature-group") || item.id.startsWith("group:")) return;
+    const had = previous ? relies(oldIndex, previous.id, true) : new Map<string, string>(), has = node ? relies(index, node.id, false) : new Map<string, string>();
+    const links = { gained: [...new Set([...has].filter(([key]) => !had.has(key)).map(([, id]) => label(id)))], lost: [...new Set([...had].filter(([key]) => !has.has(key)).map(([, id]) => label(id)))] };
+    const facts: ChangeFact[] = [];
+    if (previous && node) {
+      const same = (["kind", "title", "summary", "verified", "parentId"] as const).every(key => previous[key] === node[key]);
+      const moved = previous.id !== node.id;
+      if (moved) {
+        const [from, to] = [previous.id, node.id].map(id => id.replace(/^file:/, ""));
+        const renamed = from.slice(from.lastIndexOf("/") + 1) !== to.slice(to.lastIndexOf("/") + 1);
+        facts.push({ kind: renamed ? "renamed" : "moved", text: `${renamed ? "Was" : "Moved from"} ${from}`, certainty: fileFingerprint(previous) !== undefined && fileFingerprint(previous) === fileFingerprint(node) ? "confirmed" : "inferred" });
+      }
+      if (isGenerated(node) || !same) facts.push(...describe(previous, node, links));
+    } else facts.push(...describe(previous, node, links));
+    if (facts.length) parts.push({ nodeId: item.id, title: nameOf(item), ...(item.sources?.[0] ? { path: item.sources[0].path } : {}), ...(previous && node && previous.id !== node.id ? { previousId: previous.id } : {}), state: !previous ? "added" : !node ? "removed" : "changed", facts });
+  };
+  for (const node of now.nodes) visit(oldIndex.nodes.get(origin.get(node.id) ?? node.id), node);
+  for (const node of old.nodes) if (!index.nodes.has(node.id) && !renames.has(node.id)) visit(node, undefined);
+
+  const area = (nodeId: string | null, own: Array<{ part: PartChange; trail: string[] }>, depth: number): ChangeArea => {
+    const direct = own.filter(item => item.trail.length === depth).map(item => item.part);
+    const below = new Map<string, typeof own>();
+    for (const item of own) if (item.trail.length > depth) below.set(item.trail[depth], [...(below.get(item.trail[depth]) ?? []), item]);
+    const all = own.map(item => item.part);
+    return {
+      nodeId, title: nodeId === null ? "Project" : label(nodeId), kinds: kindsOf(all), files: new Set(all.flatMap(part => part.path ? [part.path] : [])).size,
+      parts: direct.sort((a, b) => weigh(kindsOf([b])) - weigh(kindsOf([a])) || a.nodeId.localeCompare(b.nodeId)),
+      areas: [...below].map(([id, items]) => area(id, items, depth + 1)).sort((a, b) => weigh(b.kinds) - weigh(a.kinds) || b.files - a.files || a.title.localeCompare(b.title))
+    };
+  };
+  const trailOf = (part: PartChange) => (part.state === "removed" ? oldIndex : index).lineage(part.nodeId).slice(1).reverse();
+  let root = area(null, parts.map(part => ({ part, trail: trailOf(part) })), 0);
+  // One group holding everything says little, so start where the changes differ.
+  while (root.areas.length === 1 && !root.parts.length && root.areas[0].areas.length) root = root.areas[0];
+  const areas = [...root.areas, ...(root.parts.length ? [{ ...root, areas: [], kinds: kindsOf(root.parts), files: new Set(root.parts.flatMap(part => part.path ? [part.path] : [])).size }] : [])];
+
+  const changed = new Set(parts.filter(part => part.state !== "removed").map(part => part.nodeId));
+  const removedUsers = parts.filter(part => part.state === "removed").flatMap(part => oldIndex.incoming(part.nodeId).map(edge => renames.get(edge.source) ?? edge.source)).filter(id => index.nodes.has(id));
+  const reached = new Set<string>();
+  const queue = [...changed, ...removedUsers];
+  for (const id of removedUsers) reached.add(id);
+  for (let at = 0; at < queue.length; at += 1) for (const edge of index.incoming(queue[at])) {
+    if (edge.kind === "contains" || edge.certainty === "proposed" || edge.id.startsWith("group-dependency:") || reached.has(edge.source)) continue;
+    reached.add(edge.source); queue.push(edge.source);
+  }
+  const isTest = (id: string) => index.nodes.get(id)?.kind === "software:test";
+  const tests = [...new Set([...reached, ...changed])].filter(isTest).sort();
+  const affected = [...reached].filter(id => !changed.has(id) && !isTest(id) && !id.startsWith("group:")).sort();
+
+  const full = { ...after, relationships: after.relationships } as RevimDocument;
+  const fullIndex = new GraphIndex(full);
+  const inside = (id: string, ids: Set<string>) => { const found = (at: string): boolean => ids.has(at) || index.children(at).some(child => found(child.id)); return found(id); };
+  const reachedSet = new Set(affected);
+  const requirements: RequirementEffect[] = (after.requirements ?? []).flatMap(requirement => {
+    const { state, criteria, lostNodeIds } = requirementStatus(fullIndex, requirement);
+    const ids = requirement.nodeIds ?? [];
+    const testChanged = requirement.criteria.some(criterion => criterionTests(full, criterion).some(path => changed.has(`file:${path}`)));
+    const effect: RequirementEffect["effect"] | undefined = lostNodeIds.some(id => oldIndex.nodes.has(id)) ? "link-lost"
+      : ids.some(id => inside(id, changed)) || testChanged ? criteria.some(item => item.state === "recheck") ? "check-again" : "code-changed"
+      : ids.some(id => inside(id, reachedSet)) ? "relies-on-changed" : undefined;
+    return effect ? [{ id: requirement.id, title: requirement.title, state, effect }] : [];
+  });
+
+  const counts: Changeset["counts"] = {};
+  for (const part of parts) for (const kind of new Set(part.facts.map(fact => fact.kind))) counts[kind] = (counts[kind] ?? 0) + 1;
+  const limits = [
+    ...(hasFingerprints(before) !== hasFingerprints(after) ? ["One of the two maps was written by an older Revim, so changes inside functions cannot be compared."] : []),
+    ...(tests.length ? ["Tests were found by following imports. Revim has not run them."] : [])
+  ];
+  const files = new Set(parts.flatMap(part => part.path ? [part.path] : [])).size;
+  return { id: `changes-${hash(JSON.stringify(parts))}`, headline: headline(areas, files, parts.length), counts, files, areas, affected, tests, requirements, limits };
+}
+
+function headline(areas: ChangeArea[], files: number, parts: number): string {
+  if (!parts) return "Nothing changed that Revim can see.";
+  const where = areas.slice(0, 3).map(area => `${area.title} (${area.kinds.slice(0, 3).map(kind => CHANGE_KINDS[kind].label.toLowerCase()).join(", ")})`);
+  return `${plural(files || parts, files ? "file" : "part")} changed in ${plural(areas.length, "area")}: ${where.join("; ")}${areas.length > 3 ? `; and ${areas.length - 3} more` : ""}.`;
+}
+
+const EFFECTS: Record<RequirementEffect["effect"], string> = {
+  "check-again": "was confirmed; the code or its test changed since, so check it again", "link-lost": "lost the part it was linked to",
+  "code-changed": "its code changed", "relies-on-changed": "relies on something that changed"
+};
+export const requirementEffectText = (effect: RequirementEffect): string => EFFECTS[effect.effect];
+
+/** Plain text for a terminal, a pull request or an agent. `limit` caps the parts listed in each area. */
+export function describeChangeset(changeset: Changeset, options: { limit?: number; nameOf?: (id: string) => string } = {}): string {
+  const { limit = 8, nameOf: name = id => id.replace(/^file:/, "") } = options;
+  const lines = [changeset.headline];
+  const write = (area: ChangeArea, indent: string) => {
+    lines.push("", `${indent}${area.title}: ${area.kinds.map(kind => CHANGE_KINDS[kind].label.toLowerCase()).join(", ")}`);
+    for (const part of area.parts.slice(0, limit)) lines.push(`${indent}  ${part.path ?? part.title}: ${part.facts.map(fact => `${fact.text}${fact.certainty === "inferred" ? " (inferred)" : ""}`).join(". ")}.`);
+    if (area.parts.length > limit) lines.push(`${indent}  and ${area.parts.length - limit} more`);
+    for (const inner of area.areas) write(inner, `${indent}  `);
+  };
+  changeset.areas.forEach(area => write(area, ""));
+  if (changeset.requirements.length) lines.push("", "Requirements:", ...changeset.requirements.map(item => `  ${item.title}: ${requirementEffectText(item)}.`));
+  if (changeset.affected.length) lines.push("", `Could be affected: ${some(changeset.affected.map(name), limit)}. This follows recorded connections; it is not proof of breakage.`);
+  if (changeset.tests.length) lines.push("", `Tests that reach the change: ${some(changeset.tests.map(name), limit)}.`);
+  if (changeset.limits.length) lines.push("", ...changeset.limits);
+  return lines.join("\n");
+}

@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import type { RevimClaim, RevimEvidence, RevimRelationship } from "@revim/core";
-import { normalizeSourcePath, type GeneratedDocument, type ImportTarget, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
+import { digest, normalizeSourcePath, type GeneratedDocument, type ImportTarget, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
 import { addFeatureHierarchy, fileRole } from "./hierarchy.js";
 import { LANGUAGES, languageOf } from "./languages.js";
 import { fileRoute, nextRoots, workspacePackages } from "./typescript.js";
@@ -15,9 +15,11 @@ export interface AnalysisOptions {
 }
 
 /** Keeps large modules from flooding the document; the inspector links to the file for the rest. */
-const MAX_SYMBOLS = 12;
+const MAX_SYMBOLS = 40;
 const MAX_ROUTES = 12;
 const MAX_COLUMNS = 12;
+/** Structured facts kept as tags, so that two versions of a map can be compared without reading prose. */
+const MAX_FACETS = 200;
 /** Express ":id", Next.js "[id]" and an inserted value all stand for one path segment. */
 const segmentsOf = (url: string) => url.split("/").filter(Boolean);
 const isVariable = (segment: string) => /^:|^\[|\*/.test(segment);
@@ -36,6 +38,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     .sort((left, right) => left.path.localeCompare(right.path));
   const cache: AnalysisCache = options.cache ?? new Map();
   const facts = new Map<string, SourceFacts>();
+  const content = new Map(sources.map(source => [source.path, source.content]));
   for (const { path: file, content } of sources) {
     const earlier = cache.get(file);
     if (earlier?.content === content && !earlier.facts.problem) { facts.set(file, earlier.facts); continue; }
@@ -80,8 +83,8 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
       id, kind: routes.length && (kind === "component" || kind === "service") ? routes.every(route => route.method === "PAGE") ? "software:screen" : "software:api" : kind, title: path.posix.basename(file),
       summary: fact.documentation?.text ?? (defines || `${role.charAt(0).toUpperCase()}${role.slice(1)} without named exports.`),
       position: { x: 60, y: 60 },
-      sources: [{ path: file, line: 1 }, ...symbols.map(symbol => ({ path: file, line: symbol.line, symbol: symbol.name }))],
-      verified: "unknown", ...(claims.length ? { claims } : {}), tags: ["auto-generated", "source-file"]
+      sources: [{ path: file, line: 1, fingerprint: fact.fingerprint ?? digest(content.get(file)!), ...(fact.internals && Object.keys(fact.internals).length ? { internals: fact.internals } : {}) }, ...symbols.map(symbol => ({ path: file, line: symbol.line, symbol: symbol.name, ...(symbol.fingerprint ? { fingerprint: symbol.fingerprint } : {}) }))],
+      verified: "unknown", ...(claims.length ? { claims } : {}), tags: ["auto-generated", "source-file", ...new Set(routes.slice(0, MAX_FACETS).map(route => `route:${routeText(route)}`))]
     });
 
     const resolve = resolvers.get(languageOf(file)!.id)!;
@@ -162,13 +165,14 @@ function addTables(facts: Map<string, SourceFacts>, nodes: Map<string, RevimNode
     });
     nodes.set(`table:${name}`, {
       id: `table:${name}`, kind: "software:table", title: name, summary: columns.length ? `Stores ${andMore(columns, 5)}.` : "Database table.", position: { x: 60, y: 60 },
-      sources: statements.map(({ file, table }) => ({ path: file, line: table.line })), verified: "unknown", claims, tags: ["auto-generated", "table"]
+      sources: statements.map(({ file, table }) => ({ path: file, line: table.line })), verified: "unknown", claims,
+      tags: ["auto-generated", "table", ...columns.slice(0, MAX_FACETS).map(column => `column:${column}`), ...(secured ? ["row-security"] : []), ...new Set(policies.slice(0, MAX_FACETS).map(policy => `policy:${policy.name}`))]
     });
   }
   return created;
 }
 
 export { isCompatibleDocument, mergeGeneratedDocument } from "./merge.js";
-export { findRenames } from "./renames.js";
+export { findRenames } from "@revim/core";
 export * from "./languages.js";
 export type { GeneratedDocument, ImportReference, ImportTarget, LanguageAdapter, Project, SourceFacts, SourceInput } from "./facts.js";
