@@ -1,0 +1,174 @@
+import * as path from "node:path";
+import type { RevimClaim, RevimEvidence, RevimRelationship } from "@revim/core";
+import { normalizeSourcePath, type GeneratedDocument, type ImportTarget, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
+import { addFeatureHierarchy, fileRole } from "./hierarchy.js";
+import { LANGUAGES, languageOf } from "./languages.js";
+import { fileRoute, nextRoots, workspacePackages } from "./typescript.js";
+
+/** Facts by path. Pass the same cache again and only files whose text changed are read again. */
+export type AnalysisCache = Map<string, { content: string; facts: SourceFacts }>;
+export interface AnalysisProblem { path: string; line: number; message: string; usedEarlierVersion: boolean }
+export interface AnalysisOptions {
+  cache?: AnalysisCache;
+  /** Receives one entry for each file with a syntax error. */
+  problems?: AnalysisProblem[];
+}
+
+/** Keeps large modules from flooding the document; the inspector links to the file for the rest. */
+const MAX_SYMBOLS = 12;
+const MAX_ROUTES = 12;
+const MAX_COLUMNS = 12;
+/** Express ":id", Next.js "[id]" and an inserted value all stand for one path segment. */
+const segmentsOf = (url: string) => url.split("/").filter(Boolean);
+const isVariable = (segment: string) => /^:|^\[|\*/.test(segment);
+export function matchesRoute(request: { method: string; path: string }, route: RouteReference): boolean {
+  if (route.method === "PAGE" || route.method !== "ANY" && request.method !== "ANY" && route.method !== request.method) return false;
+  const wanted = segmentsOf(request.path), offered = segmentsOf(route.path);
+  const rest = offered.findIndex(segment => /^\[{1,2}\.\.\./.test(segment));
+  if (rest >= 0 ? wanted.length < rest : wanted.length !== offered.length) return false;
+  return offered.slice(0, rest >= 0 ? rest : undefined).every((segment, index) => segment === wanted[index] || isVariable(segment));
+}
+const andMore = (items: string[], limit: number) => `${items.slice(0, limit).join(", ")}${items.length > limit ? ` and ${items.length - limit} more` : ""}`;
+const routeText = ({ method, path: url }: RouteReference) => `${method} ${url}`;
+
+export function analyzeSources(projectName: string, inputs: SourceInput[], configFiles: SourceInput[] = [], options: AnalysisOptions = {}): GeneratedDocument {
+  const sources = inputs.map(input => ({ ...input, path: normalizeSourcePath(input.path) })).filter(source => languageOf(source.path))
+    .sort((left, right) => left.path.localeCompare(right.path));
+  const cache: AnalysisCache = options.cache ?? new Map();
+  const facts = new Map<string, SourceFacts>();
+  for (const { path: file, content } of sources) {
+    const earlier = cache.get(file);
+    if (earlier?.content === content && !earlier.facts.problem) { facts.set(file, earlier.facts); continue; }
+    const current = languageOf(file)!.inspect(file, content);
+    const usable = current.problem && earlier && !earlier.facts.problem ? earlier.facts : current;
+    // While someone is mid-edit the last complete reading is truer than half a file.
+    if (current.problem) options.problems?.push({ path: file, ...current.problem, usedEarlierVersion: usable !== current });
+    if (usable === current) cache.set(file, { content, facts: current });
+    facts.set(file, usable);
+  }
+  for (const file of cache.keys()) if (!facts.has(file)) cache.delete(file);
+
+  const project: Project = { paths: new Set(facts.keys()), facts, configFiles };
+  const resolvers = new Map(LANGUAGES.map(language => [language.id, language.prepare(project)]));
+  const webRoots = nextRoots(configFiles);
+  const nodeById = new Map<string, RevimNode>();
+  const evidenceByEdge = new Map<string, Set<string>>();
+  const evidence = new Map<string, RevimEvidence>();
+  const record = (id: string, summary: string, file: string, line: number) => { evidence.set(id, { id, kind: "source", summary, source: { path: file, line } }); return id; };
+
+  for (const [file, fact] of facts) {
+    const id = `file:${file}`;
+    const { kind, role } = fileRole(file);
+    const symbols = fact.symbols.slice(0, MAX_SYMBOLS);
+    const routes = [...(fact.routes ?? []), ...fileRoute(file, fact, webRoots)];
+    const verb = languageOf(file)!.id === "typescript" ? "Exports" : "Defines";
+    const defines = routes.length ? `Handles ${andMore(routes.map(routeText), 3)}.`
+      : symbols.length ? `${verb} ${andMore(fact.symbols.map(symbol => symbol.name), 4)}.`
+      : fact.reexports.length ? `Passes on the exports of ${andMore(fact.reexports.map(item => path.posix.basename(item).replace(/\.[cm]?[jt]sx?$/, "")), 4)}.` : "";
+    const claims: RevimClaim[] = [];
+    if (role !== "component") claims.push({ plane: "detected", certainty: "inferred", text: `Classified as ${role} from its path.`, evidenceRefs: [] });
+    if (routes.length) {
+      const refs = routes.slice(0, MAX_ROUTES).map(route => record(`route-site:${file}:${route.line}`, `${file}:${route.line} registers ${routeText(route)}`, file, route.line));
+      claims.push({ plane: "detected", certainty: "confirmed", text: `Registers ${andMore(routes.map(routeText), MAX_ROUTES)}. A prefix added by another file is not included.`, evidenceRefs: [...new Set(refs)] });
+    }
+    if (fact.problem) claims.push({ plane: "detected", certainty: "unknown", text: `Only partly read: syntax error at line ${fact.problem.line}.`, evidenceRefs: [] });
+    if (fact.documentation) {
+      const ref = record(`doc:${file}:${fact.documentation.line}`, `Comment in ${file}`, file, fact.documentation.line);
+      claims.push({ plane: "documented", certainty: "confirmed", text: fact.documentation.text, evidenceRefs: [ref] });
+    }
+    nodeById.set(id, {
+      id, kind: routes.length && (kind === "component" || kind === "service") ? routes.every(route => route.method === "PAGE") ? "software:screen" : "software:api" : kind, title: path.posix.basename(file),
+      summary: fact.documentation?.text ?? (defines || `${role.charAt(0).toUpperCase()}${role.slice(1)} without named exports.`),
+      position: { x: 60, y: 60 },
+      sources: [{ path: file, line: 1 }, ...symbols.map(symbol => ({ path: file, line: symbol.line, symbol: symbol.name }))],
+      verified: "unknown", ...(claims.length ? { claims } : {}), tags: ["auto-generated", "source-file"]
+    });
+
+    const resolve = resolvers.get(languageOf(file)!.id)!;
+    for (const reference of fact.imports) for (const target of resolve(file, reference) as ImportTarget[]) {
+      if ("file" in target && target.file === file) continue;
+      const targetId = "file" in target ? `file:${target.file}` : `external:${target.external}`;
+      if ("external" in target && !nodeById.has(targetId)) {
+        nodeById.set(targetId, { id: targetId, kind: "external", title: target.title, summary: target.summary, position: { x: 60, y: 60 }, verified: "unknown", tags: ["auto-generated", "external"] });
+      }
+      const edgeId = `import:${id}->${targetId}`;
+      const ref = `import-site:${file}:${reference.line}`;
+      const summary = evidence.get(ref)?.summary;
+      // One line can import several modules.
+      if (!summary) record(ref, `${file}:${reference.line} imports "${reference.specifier}"`, file, reference.line);
+      else if (!summary.includes(`"${reference.specifier}"`)) record(ref, `${summary}, "${reference.specifier}"`, file, reference.line);
+      evidenceByEdge.set(edgeId, (evidenceByEdge.get(edgeId) ?? new Set()).add(ref));
+    }
+  }
+
+  const tables = addTables(facts, nodeById, record);
+  const linked = new Map<string, RevimRelationship>();
+  const link = (prefix: string, source: string, target: string, kind: RevimRelationship["kind"], certainty: RevimRelationship["certainty"], ref: string, label: string) => {
+    const id = `${prefix}:${source}->${target}:${kind}`;
+    const edge = linked.get(id) ?? { id, source, target, kind, label, certainty, evidenceRefs: [] };
+    if (!edge.evidenceRefs!.includes(ref)) edge.evidenceRefs!.push(ref);
+    linked.set(id, edge);
+  };
+  for (const [file, fact] of facts) {
+    for (const table of fact.tables ?? []) if (tables.has(table.name)) {
+      link("table-definition", `file:${file}`, `table:${table.name}`, "data:defines", "confirmed", record(`table-site:${file}:${table.line}`, `${file}:${table.line} ${table.created ? "creates" : "alters"} ${table.name}`, file, table.line), table.created ? "creates" : "alters");
+    }
+    for (const table of fact.tables ?? []) for (const { table: target, line } of table.references) if (tables.has(target) && target !== table.name) {
+      link("table-reference", `table:${table.name}`, `table:${target}`, "data:references", "confirmed", record(`table-site:${file}:${line}:${target}`, `${file}:${line} declares a foreign key to ${target}`, file, line), "foreign key");
+    }
+    // A name in a query that matches a table in the schema files is strong, but the database in use may differ.
+    for (const { table, access, line } of fact.dataAccess ?? []) if (tables.has(table)) {
+      link("data-access", `file:${file}`, `table:${table}`, access, "inferred", record(`query-site:${file}:${line}:${table}`, `${file}:${line} ${access} ${table}`, file, line), access);
+    }
+  }
+  const served = [...facts].flatMap(([file, fact]) => [...(fact.routes ?? []), ...fileRoute(file, fact, webRoots)].map(route => ({ file, route })));
+  for (const [file, fact] of facts) for (const request of fact.requests ?? []) {
+    const matches = served.filter(item => item.file !== file && matchesRoute(request, item.route));
+    const fixed = matches.filter(item => !segmentsOf(item.route.path).some(isVariable));
+    const targets = new Set((fixed.length ? fixed : matches).map(item => item.file));
+    // Two files that could answer mean Revim does not know which one does.
+    if (targets.size !== 1) continue;
+    link("request", `file:${file}`, `file:${[...targets][0]}`, "calls", "inferred", record(`request-site:${file}:${request.line}`, `${file}:${request.line} requests ${request.method === "ANY" ? "" : `${request.method} `}${request.path}`, file, request.line), `${request.method === "ANY" ? "requests" : request.method} ${request.path}`);
+  }
+
+  const nodes = [...nodeById.values()].sort((left, right) => left.id.localeCompare(right.id));
+  const relationships: RevimRelationship[] = [...evidenceByEdge.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([id, refs]) => {
+    const separator = id.indexOf("->");
+    return { id, source: id.slice("import:".length, separator), target: id.slice(separator + 2), kind: "imports", label: "imports", certainty: "confirmed", evidenceRefs: [...refs].sort() };
+  });
+  relationships.push(...[...linked.values()].sort((a, b) => a.id.localeCompare(b.id)));
+  const named = (name: string) => configFiles.filter(file => path.posix.basename(file.path).toLowerCase() === name);
+  addFeatureHierarchy(nodes, relationships, workspacePackages(named("package.json")), named("readme.md"), evidence);
+  return {
+    schema: "https://revim.dev/schemas/revim.schema.json", formatVersion: "1.0", project: { name: projectName }, nodes, relationships,
+    evidence: [...evidence.values()].sort((a, b) => a.id.localeCompare(b.id)), views: [], annotations: []
+  };
+}
+
+/** One node for each table, combining every statement about it in path order, which is how migrations run. */
+function addTables(facts: Map<string, SourceFacts>, nodes: Map<string, RevimNode>, record: (id: string, summary: string, file: string, line: number) => string): Set<string> {
+  const created = new Set([...facts.values()].flatMap(fact => (fact.tables ?? []).filter(table => table.created).map(table => table.name)));
+  for (const name of created) {
+    const statements = [...facts].flatMap(([file, fact]) => (fact.tables ?? []).filter(table => table.name === name).map(table => ({ file, table })));
+    const columns = [...new Set(statements.flatMap(({ table }) => table.columns))];
+    const claims: RevimClaim[] = statements.filter(({ table }) => table.created).slice(0, 1).map(({ file, table }) => ({
+      plane: "detected", certainty: "confirmed", text: `Created with ${columns.length ? `columns ${andMore(columns, MAX_COLUMNS)}` : "no columns that Revim could read"}. This is what the files say, not what a running database contains.`,
+      evidenceRefs: [record(`table-site:${file}:${table.line}`, `${file}:${table.line} creates ${name}`, file, table.line)]
+    }));
+    const secured = statements.find(({ table }) => table.rowSecurity), policies = statements.flatMap(({ file, table }) => table.policies.map(policy => ({ file, ...policy })));
+    if (secured) claims.push({
+      plane: "detected", certainty: "confirmed", text: `Row-level security is switched on${policies.length ? ` with ${andMore(policies.map(policy => policy.name), 6)}` : ", and no policy was found, so only privileged roles can read it"}. Whether the rules are right was not checked.`,
+      evidenceRefs: [record(`table-site:${secured.file}:${secured.table.rowSecurity}`, `${secured.file}:${secured.table.rowSecurity} enables row-level security on ${name}`, secured.file, secured.table.rowSecurity!), ...policies.slice(0, 6).map(policy => record(`table-site:${policy.file}:${policy.line}`, `${policy.file}:${policy.line} creates the policy ${policy.name}`, policy.file, policy.line))]
+    });
+    nodes.set(`table:${name}`, {
+      id: `table:${name}`, kind: "software:table", title: name, summary: columns.length ? `Stores ${andMore(columns, 5)}.` : "Database table.", position: { x: 60, y: 60 },
+      sources: statements.map(({ file, table }) => ({ path: file, line: table.line })), verified: "unknown", claims, tags: ["auto-generated", "table"]
+    });
+  }
+  return created;
+}
+
+export { isCompatibleDocument, mergeGeneratedDocument } from "./merge.js";
+export { findRenames } from "./renames.js";
+export * from "./languages.js";
+export type { GeneratedDocument, ImportReference, ImportTarget, LanguageAdapter, Project, SourceFacts, SourceInput } from "./facts.js";

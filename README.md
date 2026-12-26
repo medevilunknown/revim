@@ -1,100 +1,199 @@
-# Revim
+<p align="center"><img src="assets/brand/readme-banner.png" alt="Revim: see what your AI builds" width="840"></p>
 
-**Code Visualisation Reimagined — see what your AI builds.**
+<p align="center">
+  <b>Your code as a map you can read, inside VS Code.</b><br>
+  See what your AI built, what is missing, and what nobody has checked.
+</p>
 
-Revim is an open-source, local-first visual understanding layer for VS Code. It
-separates software semantics from visual presentation and keeps source code
-authoritative.
+<p align="center">
+  <a href="https://github.com/medevilunknown/revim/actions/workflows/ci.yml"><img src="https://github.com/medevilunknown/revim/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-F97316" alt="Apache 2.0 license"></a>
+  <img src="https://img.shields.io/badge/status-early%20version-58B957" alt="Early version">
+</p>
 
-## Current milestone
+<p align="center">
+  <a href="#install">Install</a> &nbsp; <a href="#how-it-works">How it works</a> &nbsp; <a href="#connect-your-coding-agent">Connect your agent</a> &nbsp; <a href="#what-is-done-so-far">What is done</a> &nbsp; <a href="#learn-more">Documents</a>
+</p>
 
-**M3 — Initial repository analysis**
+![A tour in five steps: the map of a small social app, one part selected, the files inside it, what could break if a file changes, and a failing requirement](docs/images/tour.gif)
 
-The initial implementation includes:
+## Why Revim
 
-- a versioned, human-readable `.revim` JSON format;
-- format validation and deterministic serialization;
-- a VS Code custom text editor;
-- a local TypeScript/JavaScript analyzer that creates `architecture.revim`;
-- pan, zoom, node selection, dragging, search, inspector, line-numbered source preview and source navigation;
-- layout-preserving save and reopen behavior.
+AI can write a feature in minutes. Reading fifty changed files to find out what it really did takes much longer. Revim draws the project instead, so you can answer three questions:
 
-In a trusted VS Code workspace, run **Revim: Analyze Workspace** from the Command
-Palette. Revim scans TypeScript and JavaScript files, maps static imports, then
-creates or updates `architecture.revim` in the selected workspace folder.
-Analysis is local-only. Regeneration asks before replacing the diagram and
-preserves manual nodes, connections, annotations, saved views, and existing
-generated-node positions when possible.
+| Question | Where Revim answers it |
+|---|---|
+| **What is in here?** | A map of features. Open one to see its files, and select a file to see its code, connections and tests |
+| **What happens if I change this?** | One click lights up everything that relies on it |
+| **Is it what I asked for?** | You write the goal. Revim shows which parts have code, which have none, and which nobody has checked |
 
-## Install from Terminal
+It runs on your computer. There is no account and no telemetry, and nothing is sent anywhere unless you connect an AI and agree.
 
-Build and install the VS Code extension from this repository:
+## Install
 
-```sh
-git clone https://github.com/medevilunknown/revim.git "$HOME/Downloads/revim"
-cd "$HOME/Downloads/revim"
-npm ci
-npm run package:vsix
-code --install-extension "$PWD/revim-vscode.vsix" --force
-```
-
-On macOS, if `code` is not on your `PATH`, use VS Code's bundled CLI instead:
+You need [VS Code](https://code.visualstudio.com), Git and [Node.js](https://nodejs.org) 20.11 or newer. Get the code once:
 
 ```sh
-"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" \
-  --install-extension "$HOME/Downloads/revim/revim-vscode.vsix" --force
+git clone https://github.com/medevilunknown/revim.git
+cd revim
 ```
 
-## Create a diagram from Terminal
-
-From the root of any TypeScript or JavaScript repository, run:
+Then one command builds Revim, installs it into VS Code, maps your project and opens it:
 
 ```sh
-REVIM_DIR="$HOME/Downloads/revim"
-node "$REVIM_DIR/apps/vscode-extension/out/analyze-cli.cjs" "$PWD"
+npm run setup /path/to/your/project
 ```
 
-If `architecture.revim` already exists, regenerate it with:
+Setup adds one file to your project, `architecture.revim`, and keeps one that is already there. If VS Code was already open, run **Developer: Reload Window** once. To map another project later, open its folder and run **Revim: Analyze Workspace** from the Command Palette.
+
+**Just looking?** Run `npm run setup examples/social-app` to open the app in these pictures.
+
+## What you can do
+
+### See what could break
+
+Select any part and pick a question. Revim answers from the map itself, without an AI, and shows the evidence.
+
+![Asking what could break if posts.ts changes. app.ts and the tests light up, and the answer is marked Confirmed](docs/images/impact.png)
+
+### Compare the goal with the code
+
+Press `V` and write what the product should do and how you will know it works. Then link the code that does it. Here one requirement fails, because nothing refuses an empty post, and live video has no code at all.
+
+![The Vision panel, with one failing requirement opened to show its two checks and the files that fulfil it](docs/images/overview.png)
+
+Only a person can mark something as working in Revim. If the linked code later gains or loses a connection, Revim asks you to check again.
+
+### And also
+
+- **Stay current.** Save a file and the map updates. Your layout, names and notes stay.
+- **Look back.** Visual history compares the architecture now with how it was.
+- **Share.** Export a map as one read-only web page that works offline.
+
+## How it works
+
+```mermaid
+flowchart LR
+  code["Your source files"] -->|read, never run| map["architecture.revim"]
+  you["You<br>goal, names, layout"] --> map
+  agent["Your coding agent<br>optional"] <-->|reads and edits the map| map
+  map --> canvas["The map in VS Code"]
+  map --> page["Offline web page"]
+```
+
+The map is a text file in your project, so you can commit it and review it like code. The wires tell you how sure Revim is:
+
+| Wire | Meaning |
+|---|---|
+| Solid | Backed by a source, such as an import on a certain line |
+| Dashed | Worked out from names or structure. Check it before relying on it |
+| Dotted | Planned, not found in the code |
+
+**Languages:** TypeScript, JavaScript, Python, Go, Java, Kotlin and SQL. Revim also finds Express and Next.js routes, and shows which page calls which route and which code uses which table.
+
+## Connect your coding agent
+
+Run **Revim: Connect Your Coding Agent** and pick yours. For Claude Code, Codex and Gemini CLI, Revim fills in the command and you press Enter. For Cursor and others it copies the settings. Copilot in VS Code 1.101 or later finds Revim by itself.
+
+Then ask in your own words:
+
+- "Show me how checkout works on the map."
+- "Group the payment files and describe what they do."
+- "Plan refunds on the map before you build it."
+- "What is missing from my vision in Revim? Work on the first one."
+
+The agent changes the map, never your code through Revim. Every change is checked, applied completely or not at all, and marked with the agent's name. The agent can undo its last edit. [What agents can do](docs/EXTENDING.md#connect-an-agent)
+
+## Use your own AI
+
+Select a part, type a question under **Ask Revim**, and choose a model the first time:
+
+| Choice | Needs |
+|---|---|
+| Models in VS Code | GitHub Copilot or another model provider in VS Code |
+| Ollama | Ollama running on your computer. Nothing leaves it |
+| Claude | `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`, or paste a key |
+| Another service | Any address that speaks the OpenAI chat format, such as OpenAI, OpenRouter or LM Studio |
+
+Revim asks before it sends anything, and can show you exactly what it would send. If the answer suggests changes to the map, you see the list and decide. Your provider may charge you.
+
+## What is done so far
+
+Revim is an early version. This table separates what works from what is only planned.
+
+| Area | State |
+|---|---|
+| Live map in VS Code, with search, history, notes and layout | Works |
+| Reading seven languages, including routes and database tables | Works |
+| Built-in answers with evidence | Works |
+| Goals, requirements and checks | Works |
+| Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
+| Your own AI inside Revim | Built, and tested with stand-in models only |
+| Command line and offline export | Works |
+| Windows and Linux | Not tried by hand |
+| VS Code Marketplace | Not published. Install from source |
+| Cost, security and code quality checks | Planned |
+| Agents that build and test in a sandbox | Planned |
+
+Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measurements are in the [development record](docs/DEVELOPMENT.md).
+
+<details>
+<summary><b>Known limits</b></summary>
+
+- Rust, C#, Ruby, PHP and other languages are not read. Neither is runtime behaviour.
+- In Go, Java and Kotlin, files that use each other within one package without an import are not connected.
+- Routes are found for Express-style and Next.js code only, without prefixes added in another file.
+- Groups are guessed from folders and package descriptions until you name them.
+- A confirmed requirement asks for a new check when its code gains or loses an export or connection, not when only the inside of a function changes.
+- Costs, security problems and code quality are not analysed.
+- A renamed file keeps its place, name and group, but history still shows it as one part removed and one added.
+- "Implemented" means found in source. It does not mean tested or working.
+
+</details>
+
+<details>
+<summary><b>Use it from a terminal</b></summary>
 
 ```sh
-REVIM_DIR="$HOME/Downloads/revim"
-node "$REVIM_DIR/apps/vscode-extension/out/analyze-cli.cjs" --force "$PWD"
+CLI=path/to/revim/apps/vscode-extension/out/revim.cjs
+node $CLI scan my-project              # write architecture.revim
+node $CLI scan --force my-project      # update it, keeping your edits
+node $CLI validate architecture.revim
+node $CLI export architecture.revim    # one read-only HTML file, works offline
+node $CLI gaps my-project              # what is missing or unconfirmed
+node $CLI resources                    # hardware and tools on this computer
+node $CLI edit edits.json my-project   # apply a list of map edits
+node $CLI mcp my-project               # serve the map to an agent
 ```
 
-Regeneration preserves compatible manual content and saved node positions.
-Alternatively, open the workspace in VS Code and run **Revim: Analyze Workspace**
-from the Command Palette.
+An export contains file paths, symbol names and descriptions, but no source code. Check it before you share it.
 
-The first analyzer supports TypeScript and JavaScript import relationships. It
-resolves configured `paths` mappings from discovered `tsconfig.json` and
-`jsconfig.json` files. It does not yet infer business features, runtime behavior,
-framework routes, or relationships in other languages.
+</details>
 
-## Development
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
 
-Requirements: Node.js 20+ and npm.
+| Key | Action |
+|---|---|
+| Arrows, Enter, Escape | Move between parts, open or inspect, go back |
+| `/` | Find a part, file or symbol |
+| `F` `+` `-` `0` | Fit, zoom in, zoom out, 100% |
+| `I` `H` `V` | Inspector, history, vision |
+| `Z` `D` | Focus on the selected part, hide the panels |
+| `A` | Arrange the current view |
 
-```sh
-npm install
-npm run build
-npm test
-```
+</details>
 
-Open this repository in VS Code and press `F5` to launch the Extension Development Host.
+## Learn more
 
-You can also install a downloaded VSIX by choosing **Extensions: Install from VSIX...**
-from the VS Code Command Palette.
+| To | Read |
+|---|---|
+| Browse everything in one place | [Master artifact](docs/REVIM-MASTER-ARTIFACT.html). Download it and open it in a browser |
+| Understand the design | [Architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md) and [file format](specifications/revim-format-v1.md) |
+| Add a language, icon or agent | [Extending Revim](docs/EXTENDING.md) |
+| Check what is sent and stored | [Security and privacy](SECURITY.md) |
+| Help build it | [Contributing](CONTRIBUTING.md) and the [design book](docs/DESIGN-BOOK.md) |
 
-## Repository layout
+<p align="center"><img src="assets/mascot/working.svg" alt="The Revim cat working on a laptop in its box" width="150"></p>
 
-- `apps/vscode-extension/` — VS Code custom editor
-- `packages/core/` — shared graph and validation types
-- `packages/format/` — Revim format implementation
-- `examples/` — sample visual documents
-- `specifications/` — format and architecture specifications
-- `docs/` — development record and research
-
-## Privacy
-
-Revim does not require an account or API key. The extension performs no telemetry
-and sends no repository content to external services.
+[Apache-2.0](LICENSE). Revim includes [third-party software](apps/vscode-extension/THIRD-PARTY-NOTICES.txt). The mascot was generated with ChatGPT and redrawn as vector art.

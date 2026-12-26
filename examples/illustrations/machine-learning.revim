@@ -1,0 +1,182 @@
+{
+  "annotations": [],
+  "formatVersion": "1.0",
+  "nodes": [
+    {
+      "id": "data",
+      "kind": "ml:dataset",
+      "position": {"x":60,"y":176},
+      "presentation": {"icon":"data","tone":"amber"},
+      "summary": "Everything the model learns from.",
+      "tags": ["illustration"],
+      "title": "Data",
+      "verified": "proposed"
+    },
+    {
+      "id": "images",
+      "kind": "ml:dataset",
+      "parentId": "data",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"data","tone":"amber"},
+      "summary": "Version 3. Each image has one label.",
+      "tags": ["illustration"],
+      "title": "Labelled images",
+      "verified": "proposed"
+    },
+    {
+      "id": "split",
+      "kind": "ml:transform",
+      "parentId": "data",
+      "position": {"x":408,"y":60},
+      "presentation": {"icon":"logic","tone":"amber"},
+      "summary": "Keeps test images apart, so that the result is honest.",
+      "tags": ["illustration"],
+      "title": "Split",
+      "verified": "proposed"
+    },
+    {
+      "id": "prepare",
+      "kind": "ml:transform",
+      "position": {"x":1452,"y":176},
+      "presentation": {"icon":"logic","tone":"cyan"},
+      "summary": "Resize, normalise and vary the images.",
+      "tags": ["illustration"],
+      "title": "Prepare",
+      "verified": "proposed"
+    },
+    {
+      "id": "model",
+      "kind": "ml:model",
+      "position": {"x":1800,"y":176},
+      "presentation": {"icon":"system","tone":"violet"},
+      "summary": "The network and its layers.",
+      "tags": ["illustration"],
+      "title": "Model",
+      "verified": "proposed"
+    },
+    {
+      "id": "conv",
+      "kind": "ml:layer",
+      "parentId": "model",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"component","tone":"violet"},
+      "summary": "Input 3 × 224 × 224, output 512 × 7 × 7.",
+      "tags": ["illustration"],
+      "title": "Convolution layers",
+      "verified": "proposed"
+    },
+    {
+      "id": "pool",
+      "kind": "ml:layer",
+      "parentId": "model",
+      "position": {"x":408,"y":60},
+      "presentation": {"icon":"component","tone":"violet"},
+      "summary": "512 × 7 × 7 to 512.",
+      "tags": ["illustration"],
+      "title": "Average pool",
+      "verified": "proposed"
+    },
+    {
+      "id": "head",
+      "kind": "ml:layer",
+      "parentId": "model",
+      "position": {"x":756,"y":60},
+      "presentation": {"icon":"component","tone":"violet"},
+      "summary": "512 numbers to 10 classes.",
+      "tags": ["illustration"],
+      "title": "Classifier",
+      "verified": "proposed"
+    },
+    {
+      "id": "train",
+      "kind": "ml:training",
+      "position": {"x":408,"y":176},
+      "presentation": {"icon":"run","tone":"green"},
+      "summary": "Compares guesses with labels and adjusts the weights.",
+      "tags": ["illustration"],
+      "title": "Train",
+      "verified": "proposed"
+    },
+    {
+      "id": "loss",
+      "kind": "ml:loss",
+      "parentId": "train",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"logic","tone":"green"},
+      "summary": "Cross-entropy.",
+      "tags": ["illustration"],
+      "title": "Loss",
+      "verified": "proposed"
+    },
+    {
+      "id": "optimizer",
+      "kind": "ml:optimizer",
+      "parentId": "train",
+      "position": {"x":408,"y":60},
+      "presentation": {"icon":"logic","tone":"green"},
+      "summary": "Changes weights a little at each step.",
+      "tags": ["illustration"],
+      "title": "Optimizer",
+      "verified": "proposed"
+    },
+    {
+      "id": "checkpoint",
+      "kind": "ml:checkpoint",
+      "position": {"x":756,"y":176},
+      "presentation": {"icon":"file","tone":"amber"},
+      "summary": "A file that must be loaded safely.",
+      "tags": ["illustration"],
+      "title": "Saved weights",
+      "verified": "proposed"
+    },
+    {
+      "id": "evaluate",
+      "kind": "ml:evaluation",
+      "position": {"x":1104,"y":292},
+      "presentation": {"icon":"test","tone":"pink"},
+      "summary": "Measures only on images the model never saw.",
+      "tags": ["illustration"],
+      "title": "Evaluate",
+      "verified": "proposed"
+    },
+    {
+      "id": "serve",
+      "kind": "service",
+      "position": {"x":1104,"y":60},
+      "presentation": {"icon":"api","tone":"blue"},
+      "summary": "Uses the saved weights. Must prepare images in the same way.",
+      "tags": ["illustration"],
+      "title": "Answer requests",
+      "verified": "proposed"
+    }
+  ],
+  "project": {
+    "description": "Illustration, written by hand. Not an analysis of a real project. The stages of a small machine learning project. Real metrics and shapes would come from recorded runs and exported models.",
+    "name": "Training an image classifier"
+  },
+  "relationships": [
+    {"certainty":"proposed","id":"images->split:ml:flows","kind":"ml:flows","label":"all images","source":"images","target":"split"},
+    {"certainty":"proposed","id":"split->prepare:ml:flows","kind":"ml:flows","label":"training part","source":"split","target":"prepare"},
+    {"certainty":"proposed","id":"prepare->conv:ml:flows","kind":"ml:flows","label":"batches","source":"prepare","target":"conv"},
+    {"certainty":"proposed","id":"conv->pool:ml:flows","kind":"ml:flows","label":"features","source":"conv","target":"pool"},
+    {"certainty":"proposed","id":"pool->head:ml:flows","kind":"ml:flows","label":"512 numbers","source":"pool","target":"head"},
+    {"certainty":"proposed","id":"head->loss:ml:flows","kind":"ml:flows","label":"guesses","source":"head","target":"loss"},
+    {"certainty":"proposed","id":"split->loss:ml:flows","kind":"ml:flows","label":"labels","source":"split","target":"loss"},
+    {"certainty":"proposed","id":"loss->optimizer:ml:flows","kind":"ml:flows","label":"gradients","source":"loss","target":"optimizer"},
+    {
+      "certainty": "proposed",
+      "id": "optimizer->model:ml:updates",
+      "kind": "ml:updates",
+      "label": "adjusts weights",
+      "source": "optimizer",
+      "target": "model"
+    },
+    {"certainty":"proposed","id":"train->checkpoint:writes","kind":"writes","label":"saves","source":"train","target":"checkpoint"},
+    {"certainty":"proposed","id":"checkpoint->evaluate:reads","kind":"reads","label":"loads","source":"checkpoint","target":"evaluate"},
+    {"certainty":"proposed","id":"split->evaluate:ml:flows","kind":"ml:flows","label":"test part","source":"split","target":"evaluate"},
+    {"certainty":"proposed","id":"checkpoint->serve:reads","kind":"reads","label":"loads","source":"checkpoint","target":"serve"},
+    {"certainty":"proposed","id":"serve->prepare:uses","kind":"uses","label":"same steps","source":"serve","target":"prepare"}
+  ],
+  "schema": "https://revim.dev/schemas/revim.schema.json",
+  "views": []
+}

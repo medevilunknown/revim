@@ -1,5 +1,7 @@
 # Initial Research
 
+> Historical notes from the first milestone. Revim now has its own layout and grouping; see [DECISIONS.md](DECISIONS.md).
+
 ## VS Code Custom Editors
 
 VS Code's Custom Text Editor is the first implementation choice: it uses a

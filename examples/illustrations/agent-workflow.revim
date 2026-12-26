@@ -1,0 +1,198 @@
+{
+  "annotations": [],
+  "formatVersion": "1.0",
+  "nodes": [
+    {
+      "id": "person",
+      "kind": "external",
+      "position": {"x":60,"y":176},
+      "presentation": {"icon":"external","tone":"orange"},
+      "summary": "Owns the goal. The only one who approves and confirms.",
+      "tags": ["illustration"],
+      "title": "Person",
+      "verified": "proposed"
+    },
+    {
+      "id": "goal",
+      "kind": "feature",
+      "position": {"x":408,"y":60},
+      "presentation": {"icon":"vision","tone":"orange"},
+      "summary": "What the product should do and how it will be checked.",
+      "tags": ["illustration"],
+      "title": "Goal and requirements",
+      "verified": "proposed"
+    },
+    {
+      "id": "map",
+      "kind": "system",
+      "position": {"x":756,"y":60},
+      "presentation": {"icon":"system","tone":"teal"},
+      "summary": "What exists, what is missing, and how that is known.",
+      "tags": ["illustration"],
+      "title": "Map",
+      "verified": "proposed"
+    },
+    {
+      "id": "work",
+      "kind": "system",
+      "position": {"x":1104,"y":176},
+      "presentation": {"icon":"logic","tone":"violet"},
+      "summary": "A step ends when its record exists, not when a model says so.",
+      "tags": ["illustration"],
+      "title": "Workflow",
+      "verified": "proposed"
+    },
+    {
+      "id": "investigate",
+      "kind": "agent:step",
+      "parentId": "work",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"search","tone":"violet"},
+      "summary": "Finds the cause, with a source location.",
+      "tags": ["illustration"],
+      "title": "Investigate",
+      "verified": "proposed"
+    },
+    {
+      "id": "challenge",
+      "kind": "agent:step",
+      "parentId": "work",
+      "position": {"x":408,"y":60},
+      "presentation": {"icon":"unknown","tone":"violet"},
+      "summary": "Tries to prove the finding wrong.",
+      "tags": ["illustration"],
+      "title": "Challenge",
+      "verified": "proposed"
+    },
+    {
+      "id": "propose",
+      "kind": "agent:step",
+      "parentId": "work",
+      "position": {"x":756,"y":60},
+      "presentation": {"icon":"edit","tone":"violet"},
+      "summary": "Planned parts, cost, risk and the way back.",
+      "tags": ["illustration"],
+      "title": "Propose",
+      "verified": "proposed"
+    },
+    {
+      "id": "check",
+      "kind": "agent:step",
+      "parentId": "work",
+      "position": {"x":1140,"y":60},
+      "presentation": {"icon":"test","tone":"violet"},
+      "summary": "Compares each criterion with recorded results.",
+      "tags": ["illustration"],
+      "title": "Check",
+      "verified": "proposed"
+    },
+    {
+      "id": "agent",
+      "kind": "external",
+      "position": {"x":408,"y":292},
+      "presentation": {"icon":"external","tone":"blue"},
+      "summary": "Claude Code, Codex, Cursor or another. Changes the code.",
+      "tags": ["illustration"],
+      "title": "Your coding agent",
+      "verified": "proposed"
+    },
+    {
+      "id": "sandbox",
+      "kind": "system",
+      "position": {"x":756,"y":292},
+      "presentation": {"icon":"system","tone":"pink"},
+      "summary": "Runs project code without network, secrets or host folders.",
+      "tags": ["illustration"],
+      "title": "Sandbox",
+      "verified": "proposed"
+    },
+    {
+      "id": "policy",
+      "kind": "agent:policy",
+      "parentId": "sandbox",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"auth","tone":"pink"},
+      "summary": "Time, memory, processes, files and network.",
+      "tags": ["illustration"],
+      "title": "Limits",
+      "verified": "proposed"
+    },
+    {
+      "id": "runner",
+      "kind": "agent:runner",
+      "parentId": "sandbox",
+      "position": {"x":408,"y":60},
+      "presentation": {"icon":"run","tone":"pink"},
+      "summary": "Runs one command in a separate working copy.",
+      "tags": ["illustration"],
+      "title": "Runner",
+      "verified": "proposed"
+    },
+    {
+      "id": "log",
+      "kind": "agent:record",
+      "parentId": "sandbox",
+      "position": {"x":756,"y":60},
+      "presentation": {"icon":"file","tone":"pink"},
+      "summary": "Command, exit code, environment and revision.",
+      "tags": ["illustration"],
+      "title": "Log",
+      "verified": "proposed"
+    }
+  ],
+  "project": {
+    "description": "Illustration, written by hand. Not an analysis of a real project. The design in docs/AGENT-HARNESS.md. Revim's map and agent tools exist. The workflow and the sandbox do not.",
+    "name": "Proposed agent workflow"
+  },
+  "relationships": [
+    {"certainty":"proposed","id":"person->goal:agent:approves","kind":"agent:approves","label":"approves","source":"person","target":"goal"},
+    {"certainty":"proposed","id":"goal->map:uses","kind":"uses","label":"is compared with","source":"goal","target":"map"},
+    {
+      "certainty": "proposed",
+      "id": "map->investigate:agent:informs",
+      "kind": "agent:informs",
+      "label": "gap",
+      "source": "map",
+      "target": "investigate"
+    },
+    {
+      "certainty": "proposed",
+      "id": "investigate->challenge:agent:hands-over",
+      "kind": "agent:hands-over",
+      "label": "finding",
+      "source": "investigate",
+      "target": "challenge"
+    },
+    {
+      "certainty": "proposed",
+      "id": "challenge->propose:agent:hands-over",
+      "kind": "agent:hands-over",
+      "label": "survived",
+      "source": "challenge",
+      "target": "propose"
+    },
+    {"certainty":"proposed","id":"propose->person:agent:asks","kind":"agent:asks","label":"asks","source":"propose","target":"person"},
+    {
+      "certainty": "proposed",
+      "id": "person->agent:agent:authorises",
+      "kind": "agent:authorises",
+      "label": "allows one change",
+      "source": "person",
+      "target": "agent"
+    },
+    {"certainty":"proposed","id":"agent->runner:calls","kind":"calls","label":"run the tests","source":"agent","target":"runner"},
+    {
+      "certainty": "proposed",
+      "id": "policy->runner:control:limits",
+      "kind": "control:limits",
+      "label": "limits",
+      "source": "policy",
+      "target": "runner"
+    },
+    {"certainty":"proposed","id":"runner->log:writes","kind":"writes","label":"records","source":"runner","target":"log"},
+    {"certainty":"proposed","id":"log->check:reads","kind":"reads","label":"evidence","source":"log","target":"check"},
+    {"certainty":"proposed","id":"check->map:agent:updates","kind":"agent:updates","label":"updates","source":"check","target":"map"}
+  ],
+  "schema": "https://revim.dev/schemas/revim.schema.json",
+  "views": []
+}

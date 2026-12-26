@@ -1,52 +1,51 @@
 import * as vscode from "vscode";
 import * as path from "path";
-import * as fs from "node:fs/promises";
-import {
-  analyzeSources,
-  isCompatibleDocument,
-  mergeGeneratedDocument,
-  type GeneratedDocument,
-  type SourceInput
-} from "./analyzer";
+import { parseRevim, serializeRevim, validateRevim } from "@revim/format";
+import { applyEdits, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
+import { CONFIG_GLOB, LANGUAGE_NAMES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
+import type { Snapshot } from "@revim/editor";
+import { randomBytes } from "node:crypto";
+import { homedir } from "node:os";
+import { describeInventory, inventory } from "../../../packages/cli/src/resources";
+import { registerAgentSupport } from "./agent";
+import { Assistant } from "./ai";
+import { FolderAnalyzer, isInside } from "./sources";
+import { ArchitectureOutline } from "./tree";
 
-interface RevimNode {
-  id: string;
-  kind: string;
-  title: string;
-  summary?: string;
-  position: { x: number; y: number };
-  sources?: Array<{ path: string; line?: number; symbol?: string }>;
-  verified?: string;
-}
-
-interface RevimDocument {
-  schema: string;
-  formatVersion: string;
-  project: { name: string; description?: string };
-  nodes: RevimNode[];
-  relationships: Array<{
-    id: string;
-    source: string;
-    target: string;
-    kind: string;
-    sourcePort?: string;
-    targetPort?: string;
-    label?: string;
-  }>;
-  views?: unknown[];
-  annotations?: unknown[];
-}
-
-const MAX_SOURCE_FILES = 5000;
 const MAX_PREVIEW_FILE_BYTES = 2 * 1024 * 1024;
-const SOURCE_FILE_PATTERN = "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}";
-const CONFIG_FILE_PATTERN = "**/{tsconfig,jsconfig}.json";
-const SOURCE_EXCLUDE_PATTERN = "**/{node_modules,.git,dist,build,coverage,out,vendor}/**";
+const MAX_HISTORY_BYTES = 3 * 1024 * 1024;
 
 class RevimEditorProvider implements vscode.CustomTextEditorProvider {
   public static readonly viewType = "revim.visualDocument";
 
-  constructor(private readonly context: vscode.ExtensionContext) {}
+  private readonly panels = new Map<string, Set<vscode.WebviewPanel>>();
+  /** Nodes to show once a newly opened editor reports that it is ready. */
+  private readonly pendingReveals = new Map<string, string>();
+
+  private readonly pendingExplanations = new Map<string, RevimExplanation>();
+
+  constructor(private readonly context: vscode.ExtensionContext, private readonly assistant: Assistant) {}
+
+  /** Plays an explanation in the editor showing this map, opening it first when needed. */
+  async explain(uri: vscode.Uri, explanation: RevimExplanation): Promise<void> {
+    const open = [...(this.panels.get(uri.toString()) ?? [])][0];
+    if (open) { open.reveal(undefined, true); void open.webview.postMessage({ type: "explanation", explanation }); return; }
+    this.pendingExplanations.set(uri.toString(), explanation);
+    await vscode.commands.executeCommand("vscode.openWith", uri, RevimEditorProvider.viewType);
+  }
+  isOpen(uri: vscode.Uri): boolean { return Boolean(this.panels.get(uri.toString())?.size); }
+
+  async reveal(uri: vscode.Uri, nodeId?: string): Promise<void> {
+    const key = uri.toString();
+    const open = [...(this.panels.get(key) ?? [])][0];
+    if (open) {
+      open.reveal();
+      if (nodeId) void open.webview.postMessage({ type: "reveal", nodeId });
+      return;
+    }
+    if (nodeId) this.pendingReveals.set(key, nodeId);
+    await vscode.commands.executeCommand("vscode.openWith", uri, RevimEditorProvider.viewType);
+  }
 
   async resolveCustomTextEditor(
     document: vscode.TextDocument,
@@ -55,38 +54,120 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
     webviewPanel.webview.options = {
       enableScripts: true,
       localResourceRoots: [
-        vscode.Uri.joinPath(this.context.extensionUri, "media")
+        vscode.Uri.joinPath(this.context.extensionUri, "media"),
+        vscode.Uri.joinPath(this.context.extensionUri, "out")
       ]
     };
 
+    const key = document.uri.toString();
+    const historyKey = `revim.history:${key}`;
+    const panels = this.panels.get(key) ?? new Set();
+    this.panels.set(key, panels.add(webviewPanel));
+    let undoable = false;
     const updateWebview = () => {
       const parsed = this.parseDocument(document);
       webviewPanel.webview.postMessage({
         type: "document",
+        undoable,
         document: parsed.document,
-        error: parsed.error
+        error: parsed.error,
+        revision: gitRevision(document.uri)
       });
     };
 
+    let asking: AbortController | undefined;
+    const ask = async (question: string, nodeId: string | undefined) => {
+      asking?.abort();
+      const current = asking = new AbortController();
+      const report = (state: "busy" | "idle" | "error", message = "") => { if (asking === current) void webviewPanel.webview.postMessage({ type: "assistant", state, message }); };
+      report("busy", "Thinking…");
+      try {
+        const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri ?? vscode.Uri.joinPath(document.uri, "..");
+        const reply = await this.assistant.ask(parseRevim(document.getText()), root, question, nodeId, current.signal);
+        if (current.signal.aborted) return;
+        if (reply?.explanation) void webviewPanel.webview.postMessage({ type: "explanation", explanation: reply.explanation });
+        report("idle");
+        if (reply?.preview?.document) {
+          const { changes } = reply.preview;
+          const choice = await vscode.window.showInformationMessage(`Apply ${changes.length} suggested change${changes.length === 1 ? "" : "s"} to the map?`, { modal: true, detail: `${changes.slice(0, 20).join("\n")}${changes.length > 20 ? `\nand ${changes.length - 20} more` : ""}\n\nOnly the map changes, not your code. You can undo it.` }, "Apply");
+          if (choice !== "Apply") return;
+          // The map may have moved on while the reader was deciding, so the edits are checked again.
+          const result = applyEdits(parseRevim(document.getText()), reply.edits, { author: reply.author, reason: question.slice(0, 300) });
+          if (!result.document) throw new Error(`the map changed in the meantime (${result.errors[0]})`);
+          undoable = true;
+          try { await replaceDocument(document, serializeRevim(result.document)); } finally { undoable = false; }
+        }
+      } catch (error) { report("error", `No answer: ${errorMessage(error)}`); }
+      finally { if (asking === current) asking = undefined; }
+    };
     const changeSubscription = vscode.workspace.onDidChangeTextDocument(event => {
       if (event.document.uri.toString() === document.uri.toString()) updateWebview();
     });
-    webviewPanel.onDidDispose(() => changeSubscription.dispose());
+    const liveSync = watchArchitecture(document, webviewPanel);
+    webviewPanel.onDidDispose(() => {
+      changeSubscription.dispose();
+      asking?.abort();
+      liveSync.dispose();
+      panels.delete(webviewPanel);
+      if (!panels.size) this.panels.delete(key);
+    });
 
     webviewPanel.webview.onDidReceiveMessage(async message => {
+      if (message?.type === "importExplanation") {
+        const choices = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { "Revim explanation": ["json"] } });
+        if (!choices?.[0]) return;
+        try {
+          const stat = await vscode.workspace.fs.stat(choices[0]);
+          if (stat.size > 1024 * 1024) throw new Error("Explanation exceeds 1 MiB.");
+          const explanation: unknown = JSON.parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(choices[0])));
+          const validation = validateExplanation(explanation, parseRevim(document.getText()));
+          if (!validation.valid) throw new Error(validation.errors.join("; "));
+          void webviewPanel.webview.postMessage({ type: "explanation", explanation });
+        } catch (error) { void vscode.window.showWarningMessage(`Explanation rejected: ${errorMessage(error)}`); }
+        return;
+      }
       if (message?.type === "ready") {
+        void webviewPanel.webview.postMessage({ type: "history", snapshots: this.context.workspaceState.get<Snapshot[]>(historyKey, []) });
         updateWebview();
+        const nodeId = this.pendingReveals.get(key);
+        this.pendingReveals.delete(key);
+        if (nodeId) void webviewPanel.webview.postMessage({ type: "reveal", nodeId });
+        const explanation = this.pendingExplanations.get(key);
+        this.pendingExplanations.delete(key);
+        if (explanation) void webviewPanel.webview.postMessage({ type: "explanation", explanation });
+        return;
+      }
+      if (message?.type === "ask" && typeof message.question === "string" && message.question.trim()) {
+        await ask(message.question.trim().slice(0, 4000), typeof message.nodeId === "string" ? message.nodeId : undefined);
+        return;
+      }
+      if (message?.type === "stopAsking") { asking?.abort(); asking = undefined; void webviewPanel.webview.postMessage({ type: "assistant", state: "idle", message: "" }); return; }
+      if (message?.type === "connectAgent") { await vscode.commands.executeCommand("revim.connectAgent"); return; }
+      if (message?.type === "chooseAi") { await vscode.commands.executeCommand("revim.chooseAi"); return; }
+      if (message?.type === "saveHistory" && Array.isArray(message.snapshots)) {
+        // Kept in VS Code workspace storage: private to this machine and absent from the repository.
+        if (JSON.stringify(message.snapshots).length <= MAX_HISTORY_BYTES) await this.context.workspaceState.update(historyKey, message.snapshots);
+        return;
+      }
+      if (message?.type === "copyText" && typeof message.text === "string" && typeof message.label === "string") {
+        await vscode.env.clipboard.writeText(message.text);
+        void vscode.window.showInformationMessage(message.label);
+        return;
+      }
+      if (message?.type === "analyze") { await vscode.commands.executeCommand("revim.analyzeWorkspace"); return; }
+      if (message?.type === "openAsText") { await vscode.commands.executeCommand("vscode.openWith", document.uri, "default"); return; }
+      if (message?.type === "setLiveSync" && typeof message.enabled === "boolean") {
+        liveSync.setEnabled(message.enabled);
         return;
       }
       if (message?.type === "edit" && typeof message.document === "object") {
-        const nextText = `${JSON.stringify(message.document, null, 2)}\n`;
-        const edit = new vscode.WorkspaceEdit();
-        edit.replace(
-          document.uri,
-          new vscode.Range(0, 0, document.lineCount, 0),
-          nextText
-        );
-        await vscode.workspace.applyEdit(edit);
+        const validation = validateRevim(message.document);
+        if (!validation.valid) {
+          void vscode.window.showWarningMessage(`Revim rejected an invalid edit: ${validation.errors[0]}`);
+          return;
+        }
+        await replaceDocument(document, serializeRevim(message.document as RevimDocument));
+        return;
       }
       if (message?.type === "openSource") {
         const source = message.source as { path: string; line?: number };
@@ -97,7 +178,8 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         }
         try {
           const target = await vscode.workspace.openTextDocument(uri);
-          const line = Math.max(0, (source.line ?? 1) - 1);
+          if (source.line !== undefined && (!Number.isInteger(source.line) || source.line < 1)) return;
+          const line = Math.min(target.lineCount - 1, Math.max(0, (source.line ?? 1) - 1));
           await vscode.window.showTextDocument(target, {
             selection: new vscode.Range(line, 0, line, 0),
             preview: true
@@ -169,67 +251,146 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         }
       }
     });
-    webviewPanel.webview.html = this.getHtml(webviewPanel.webview);
+    webviewPanel.webview.html = this.getHtml(webviewPanel.webview, liveSync.eligible());
   }
 
   private parseDocument(document: vscode.TextDocument): { document: RevimDocument | null; error: string | null } {
     try {
-      const value = JSON.parse(document.getText());
-      if (!value || value.formatVersion !== "1.0" || !Array.isArray(value.nodes)) {
-        return { document: null, error: "This is not a valid Revim 1.0 document." };
-      }
-      return { document: value as RevimDocument, error: null };
+      const value = parseRevim(document.getText());
+      return { document: value, error: null };
     } catch (error) {
-      return { document: null, error: `Invalid JSON: ${(error as Error).message}` };
+      return { document: null, error: (error as Error).message };
     }
   }
 
-  private getHtml(webview: vscode.Webview): string {
-    const nonce = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
-    const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, "media", "editor.js")
-    );
-    const styleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, "media", "editor.css")
-    );
+  private getHtml(webview: vscode.Webview, live: boolean): string {
+    const nonce = randomBytes(16).toString("base64url");
+    const resource = (...parts: string[]) => webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, ...parts));
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'; img-src ${webview.cspSource} data:;">
+    content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'; img-src ${webview.cspSource};">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link href="${styleUri}" rel="stylesheet">
+  <link href="${resource("out", "editor.css")}" rel="stylesheet">
   <title>Revim</title>
 </head>
 <body>
-  <div id="toolbar">
-    <div class="brand">REVIM</div>
-    <input id="search" type="search" placeholder="Search nodes" aria-label="Search nodes">
-    <button id="undo" title="Undo" aria-label="Undo" disabled>Undo</button>
-    <button id="redo" title="Redo" aria-label="Redo" disabled>Redo</button>
-    <div id="zoom-controls" aria-label="Canvas zoom">
-      <button id="zoom-out" title="Zoom out" aria-label="Zoom out">-</button>
-      <span id="zoom-level">100%</span>
-      <button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
-      <button id="fit-canvas" title="Fit all nodes" aria-label="Fit all nodes">Fit</button>
-    </div>
-  </div>
-  <main>
-    <section id="canvas-shell" aria-label="Architecture canvas">
-      <svg id="edge-layer" aria-hidden="true"></svg>
-      <div id="canvas"></div>
-      <div id="minimap"><div id="minimap-content"></div></div>
-    </section>
-    <aside id="inspector" aria-label="Node inspector">
-      <div class="inspector-empty">Select a node to inspect it.</div>
-    </aside>
-  </main>
-  <div id="error" role="alert"></div>
-  <script nonce="${nonce}" src="${scriptUri}"></script>
+  <div id="revim" data-live="${live}" data-mascot="${resource("media", "mascot")}"></div>
+  <script nonce="${nonce}" src="${resource("out", "editor.js")}"></script>
 </body>
 </html>`;
   }
+}
+
+/** Version of each document whose unsaved text came only from Revim, so a change during a save is still saved. */
+const ownVersions = new WeakMap<vscode.TextDocument, number>();
+const hasUserEdits = (document: vscode.TextDocument) => document.isDirty && ownVersions.get(document) !== document.version;
+
+/**
+ * Applies a change through the editor buffer, which keeps VS Code's own undo, then saves it. A map with unsaved
+ * changes would not pick up what a coding agent writes to disk. Unsaved typing by the user is never saved for them.
+ */
+async function replaceDocument(document: vscode.TextDocument, text: string): Promise<boolean> {
+  if (text === document.getText()) return true;
+  const ours = !hasUserEdits(document);
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), text);
+  if (!(await vscode.workspace.applyEdit(edit))) return false;
+  if (ours) ownVersions.set(document, document.version);
+  if (ours && vscode.workspace.getConfiguration("revim", document.uri).get("saveAutomatically", true)) await document.save();
+  return true;
+}
+
+/** Current commit, read from the built-in Git extension when it is active. Never starts Git itself. */
+function gitRevision(uri: vscode.Uri): string | undefined {
+  try {
+    const extension = vscode.extensions.getExtension("vscode.git");
+    return extension?.isActive ? extension.exports.getAPI(1).getRepository(uri)?.state?.HEAD?.commit : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Watches only generated documents; updates the text buffer so native save/undo remain available. */
+function watchArchitecture(document: vscode.TextDocument, panel: vscode.WebviewPanel) {
+  let enabled = true;
+  let disposed = false;
+  let generation = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+  const status = (state: string, message: string) => {
+    if (!disposed) void panel.webview.postMessage({ type: "analysisStatus", status: state, message });
+  };
+  const eligible = () => {
+    if (!enabled || disposed || !folder || !vscode.workspace.isTrusted) return false;
+    try {
+      const value = parseRevim(document.getText());
+      return value.nodes.some(node => node.tags?.includes("auto-generated"));
+    } catch { return false; }
+  };
+  const refresh = async (ticket: number) => {
+    if (!eligible() || !folder) return;
+    const version = document.version;
+    try {
+      const analysis = await FolderAnalyzer.for(folder).run(parseRevim(document.getText()), () => ticket !== generation || disposed);
+      if (!analysis || ticket !== generation || !eligible()) return;
+      if (document.version !== version) { schedule(); return; }
+      if (analysis.truncated) throw new Error(`Live refresh paused: more than ${MAX_SOURCE_FILES.toLocaleString()} source files.`);
+      const validation = validateRevim(analysis.document);
+      if (!validation.valid) throw new Error(validation.errors[0]);
+      if (!(await replaceDocument(document, serializeRevim(analysis.document)))) throw new Error("Document changed during refresh; retry on the next source save.");
+      const { problems } = analysis;
+      if (problems.length) status("error", `${problems[0].path}:${problems[0].line} has a syntax error${problems.length > 1 ? `, and ${problems.length - 1} more` : ""}. ${problems.every(item => item.usedEarlierVersion) ? "Showing the last complete version." : "Showing what could be read."}`);
+      else status("current", `Up to date with ${analysis.files} files, ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+    } catch (error) {
+      if (ticket === generation) status("error", `Showing the last valid graph. ${errorMessage(error)}`);
+    }
+  };
+  const schedule = () => {
+    if (!eligible()) return;
+    generation += 1;
+    const ticket = generation;
+    if (timer) clearTimeout(timer);
+    status("pending", "Reading your changes…");
+    timer = setTimeout(() => { void refresh(ticket); }, 650);
+  };
+  const watchers = folder ? [SOURCE_GLOB, CONFIG_GLOB].map(pattern => {
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, pattern));
+    const changed = (uri: vscode.Uri) => {
+      if (!isIgnoredPath(path.posix.relative(folder.uri.path, uri.path))) schedule();
+    };
+    watcher.onDidChange(changed);
+    watcher.onDidCreate(changed);
+    watcher.onDidDelete(changed);
+    return watcher;
+  }) : [];
+  // VS Code keeps unsaved text when the file changes underneath it, so say so instead of silently ignoring an agent.
+  if (folder) {
+    const own = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.joinPath(document.uri, ".."), path.posix.basename(document.uri.path)));
+    own.onDidChange(async () => {
+      if (!hasUserEdits(document)) return;
+      const disk = new TextDecoder().decode(await vscode.workspace.fs.readFile(document.uri));
+      if (hasUserEdits(document) && disk !== document.getText()) status("error", "The map was changed on disk while you have unsaved changes. Save or revert yours to continue.");
+    });
+    watchers.push(own);
+  }
+  return {
+    eligible,
+    setEnabled(value: boolean) {
+      enabled = value;
+      generation += 1;
+      if (timer) clearTimeout(timer);
+      if (enabled) schedule(); else status("paused", "Live analysis paused");
+    },
+    dispose() {
+      disposed = true;
+      generation += 1;
+      if (timer) clearTimeout(timer);
+      watchers.forEach(watcher => watcher.dispose());
+    }
+  };
 }
 
 function sourceUriFor(document: vscode.TextDocument, sourcePath: unknown): vscode.Uri | undefined {
@@ -253,33 +414,74 @@ function sourceUriFor(document: vscode.TextDocument, sourcePath: unknown): vscod
   return vscode.Uri.joinPath(rootUri, ...relativePath.split("/"));
 }
 
-async function isInsideWorkspace(document: vscode.TextDocument, sourceUri: vscode.Uri): Promise<boolean> {
-  const workspaceFolder = vscode.workspace.getWorkspaceFolder(document.uri);
-  const rootUri = workspaceFolder
-    ? workspaceFolder.uri
-    : vscode.Uri.joinPath(document.uri, "..");
-  if (sourceUri.scheme !== rootUri.scheme) return false;
-  if (sourceUri.scheme !== "file") return true;
-  try {
-    const [rootPath, sourcePath] = await Promise.all([
-      fs.realpath(rootUri.fsPath),
-      fs.realpath(sourceUri.fsPath)
-    ]);
-    return sourcePath === rootPath || sourcePath.startsWith(`${rootPath}${path.sep}`);
-  } catch {
-    return false;
+function isInsideWorkspace(document: vscode.TextDocument, uri: vscode.Uri): Promise<boolean> {
+  return isInside(vscode.workspace.getWorkspaceFolder(document.uri)?.uri ?? vscode.Uri.joinPath(document.uri, ".."), uri);
+}
+
+/** Shows explanations that a connected agent leaves in `.revim`. They are checked like any other untrusted input. */
+function watchExplanations(provider: RevimEditorProvider): vscode.Disposable {
+  const watcher = vscode.workspace.createFileSystemWatcher("**/.revim/explanation.json");
+  const show = async (uri: vscode.Uri) => {
+    const root = vscode.Uri.joinPath(uri, "..", "..");
+    const map = vscode.Uri.joinPath(root, "architecture.revim");
+    try {
+      if (!vscode.workspace.isTrusted || !(await isInside(root, uri)) || (await vscode.workspace.fs.stat(uri)).size > 1024 * 1024) return;
+      const explanation: unknown = JSON.parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)));
+      const document = parseRevim(new TextDecoder().decode(await vscode.workspace.fs.readFile(map)));
+      const { valid, errors } = validateExplanation(explanation, document);
+      if (!valid) throw new Error(errors.join("; "));
+      const { title } = explanation as RevimExplanation;
+      if (provider.isOpen(map) || await vscode.window.showInformationMessage(`Your agent prepared an explanation: ${title}`, "Show") === "Show") await provider.explain(map, explanation as RevimExplanation);
+    } catch (error) { void vscode.window.showWarningMessage(`Explanation rejected: ${errorMessage(error)}`); }
+  };
+  return vscode.Disposable.from(watcher, watcher.onDidCreate(show), watcher.onDidChange(show));
+}
+
+/**
+ * VS Code learns about custom editors only after an extension has loaded once, so a map opened in the very first
+ * window appears as text. That is corrected a single time; later, text means the reader asked for it.
+ */
+async function showFirstMaps(context: vscode.ExtensionContext): Promise<void> {
+  if (context.globalState.get("revim.started")) return;
+  await context.globalState.update("revim.started", true);
+  for (const group of vscode.window.tabGroups.all) for (const tab of group.tabs) {
+    if (!(tab.input instanceof vscode.TabInputText) || tab.isDirty || !tab.input.uri.path.endsWith(".revim")) continue;
+    const { uri } = tab.input;
+    await vscode.window.tabGroups.close(tab, true);
+    await vscode.commands.executeCommand("vscode.openWith", uri, RevimEditorProvider.viewType, { viewColumn: group.viewColumn, preserveFocus: !tab.isActive });
   }
 }
 
 export function activate(context: vscode.ExtensionContext): void {
+  const assistant = new Assistant(context);
+  const provider = new RevimEditorProvider(context, assistant);
+  registerAgentSupport(context);
+  const outline = new ArchitectureOutline();
+  const watcher = vscode.workspace.createFileSystemWatcher("**/*.revim");
   context.subscriptions.push(
+    vscode.window.registerTreeDataProvider("revim.architecture", outline),
+    watcher, watcher.onDidChange(() => outline.refresh()), watcher.onDidCreate(() => outline.refresh()), watcher.onDidDelete(() => outline.refresh()),
+    watchExplanations(provider),
+    vscode.commands.registerCommand("revim.chooseAi", async () => { if (await assistant.choose()) void vscode.window.showInformationMessage("Revim is connected. Select a part of the map and ask about it."); }),
+    vscode.commands.registerCommand("revim.forgetAi", () => assistant.forget()),
+    vscode.commands.registerCommand("revim.refreshOutline", () => outline.refresh()),
+    vscode.commands.registerCommand("revim.reveal", (uri: vscode.Uri, nodeId?: string) => provider.reveal(uri, nodeId)),
     vscode.window.registerCustomEditorProvider(
       RevimEditorProvider.viewType,
-      new RevimEditorProvider(context),
+      provider,
       { webviewOptions: { retainContextWhenHidden: true } }
     ),
-    vscode.commands.registerCommand("revim.analyzeWorkspace", analyzeWorkspace)
+    vscode.commands.registerCommand("revim.analyzeWorkspace", analyzeWorkspace),
+    vscode.commands.registerCommand("revim.showResources", showResources)
   );
+  void showFirstMaps(context);
+}
+
+/** Shows what is already on this computer. The page is not saved and is sent nowhere. */
+async function showResources(): Promise<void> {
+  const folder = vscode.workspace.workspaceFolders?.find(item => item.uri.scheme === "file")?.uri.fsPath ?? homedir();
+  const page = await vscode.workspace.openTextDocument({ language: "markdown", content: describeInventory(inventory(folder)) });
+  await vscode.window.showTextDocument(page, { preview: true });
 }
 
 async function analyzeWorkspace(): Promise<void> {
@@ -319,83 +521,29 @@ async function analyzeWorkspace(): Promise<void> {
   }
 
   try {
-    const sources = await vscode.window.withProgress(
-      {
-        location: vscode.ProgressLocation.Notification,
-        title: `Analyzing ${folder.name} with Revim`,
-        cancellable: false
-      },
-      async progress => {
-        const files = await vscode.workspace.findFiles(
-          new vscode.RelativePattern(folder, SOURCE_FILE_PATTERN),
-          SOURCE_EXCLUDE_PATTERN,
-          MAX_SOURCE_FILES + 1
-        );
-        if (files.length > MAX_SOURCE_FILES) {
-          files.length = MAX_SOURCE_FILES;
-        }
-        const results: SourceInput[] = [];
-        const configFiles: SourceInput[] = [];
-        let reported = 0;
-        for (let index = 0; index < files.length; index += 1) {
-          const file = files[index];
-          const content = await vscode.workspace.fs.readFile(file);
-          const relativePath = path.relative(folder.uri.fsPath, file.fsPath).split(path.sep).join("/");
-          results.push({ path: relativePath, content: new TextDecoder().decode(content) });
-          const completed = index + 1;
-          if (completed % 50 === 0 || completed === files.length) {
-            progress.report({
-              message: `${completed} / ${files.length} source files`,
-              increment: (completed - reported) / files.length * 100
-            });
-            reported = completed;
-          }
-        }
-        const configUris = await vscode.workspace.findFiles(
-          new vscode.RelativePattern(folder, CONFIG_FILE_PATTERN),
-          SOURCE_EXCLUDE_PATTERN,
-          100
-        );
-        for (const configUri of configUris) {
-          const content = await vscode.workspace.fs.readFile(configUri);
-          const relativePath = path.relative(folder.uri.fsPath, configUri.fsPath).split(path.sep).join("/");
-          configFiles.push({ path: relativePath, content: new TextDecoder().decode(content) });
-        }
-        return { sources: results, configFiles };
-      }
-    );
-
-    if (sources.sources.length === 0) {
-      void vscode.window.showInformationMessage(
-        "Revim did not find TypeScript or JavaScript files in this workspace folder."
-      );
-      return;
-    }
-
-    const generated = analyzeSources(folder.name, sources.sources, sources.configFiles);
-    let previous: Partial<GeneratedDocument> | undefined;
+    let previous: unknown;
     if (outputExists) {
-      const bytes = await vscode.workspace.fs.readFile(outputUri);
-      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-      if (!isCompatibleDocument(parsed)) {
-        void vscode.window.showErrorMessage(
-          "architecture.revim is not a compatible Revim 1.0 document; it was left unchanged."
-        );
+      previous = JSON.parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(outputUri)));
+      if (!isCompatibleDocument(previous)) {
+        void vscode.window.showErrorMessage("architecture.revim is not a compatible Revim 1.0 document; it was left unchanged.");
         return;
       }
-      previous = parsed;
     }
-    const document = mergeGeneratedDocument(generated, previous);
-    const serialized = `${JSON.stringify(document, null, 2)}\n`;
-    await vscode.workspace.fs.writeFile(outputUri, new TextEncoder().encode(serialized));
-    const opened = await vscode.workspace.openTextDocument(outputUri);
-    await vscode.window.showTextDocument(opened);
-    const limitNotice = sources.sources.length === MAX_SOURCE_FILES
-      ? ` Analysis was limited to the first ${MAX_SOURCE_FILES} files.`
-      : "";
-    void vscode.window.showInformationMessage(
-      `Revim analyzed ${sources.sources.length} TypeScript/JavaScript files and found ${generated.relationships.length} import relationships.${limitNotice}`
-    );
+    const analysis = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Analyzing ${folder.name} with Revim`, cancellable: true },
+      (progress, token) => FolderAnalyzer.for(folder).run(previous, () => token.isCancellationRequested, (done, total) => progress.report({ message: `${done} / ${total} files` })));
+    if (!analysis) return;
+    if (!analysis.files) {
+      void vscode.window.showInformationMessage(`Revim found no source files it can read here. It reads ${LANGUAGE_NAMES}.`);
+      return;
+    }
+    await vscode.workspace.fs.writeFile(outputUri, new TextEncoder().encode(serializeRevim(analysis.document)));
+    await vscode.commands.executeCommand("vscode.openWith", outputUri, RevimEditorProvider.viewType);
+    const notes = [
+      analysis.truncated && `Only the first ${MAX_SOURCE_FILES.toLocaleString()} files were read.`,
+      analysis.skipped && `${analysis.skipped} files were skipped because they are larger than 2 MB or outside the folder.`,
+      analysis.problems.length && `${analysis.problems.length} files with syntax errors were partly read.`
+    ].filter(Boolean).join(" ");
+    void vscode.window.showInformationMessage(`Revim read ${analysis.files} files and found ${analysis.imports} imports. ${notes}`.trim());
   } catch (error) {
     void vscode.window.showErrorMessage(`Revim analysis failed: ${errorMessage(error)}`);
   }

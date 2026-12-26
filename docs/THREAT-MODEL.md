@@ -1,0 +1,41 @@
+# Threat model
+
+Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protections for users. This page is for people who change Revim. Reviewed 2026-12-26 by the authors of the code, not independently.
+
+## What is worth protecting
+
+1. The source code and anything in the project folder.
+2. API keys that a person stores for their own AI.
+3. The truth of the map: approvals, confirmations and evidence.
+4. The person's own work: layout, names, notes, requirements.
+5. The computer Revim runs on.
+
+## Boundaries
+
+| Boundary | Crosses it | Rule |
+|---|---|---|
+| Project files to analyzer | Source text | Parsed, never executed. Size and count limits. Workspace trust required |
+| `.revim` file to editor | JSON | Validated. Text is shown literally |
+| Webview to extension | Messages | Each type is checked. Paths must stay inside the workspace |
+| Agent to MCP server | Tool calls over stdin and stdout | One folder. No port. No command execution. No source writes |
+| Extension to AI service | Question and part of the map | Only after consent per project and destination. Secrets removed by pattern |
+| AI service to extension | Answer | Validated explanation and edits. Edits wait for the person |
+
+## Threats
+
+| Threat | Example | Protection | What remains |
+|---|---|---|---|
+| Prompt injection | A comment tells the model to mark everything as done | The built-in AI has no tools. Agents cannot approve or confirm through Revim | An agent may still be misled in its own session |
+| Forged confirmation | An agent edits `architecture.revim` as a file | Git shows the change | Revim cannot tell. Review changes to this file |
+| Script in a document | A title containing HTML | Text nodes only, strict content security policy, test with hostile text | A flaw in VS Code or the browser |
+| Reading outside the project | A source path with `../` or a link | Paths are resolved and checked, also behind links | A race between the check and the read |
+| Leaking keys | A key in source sent with a question | Source is a separate consent, `.env` is never read, pattern removal | Unusual key formats |
+| Redirected requests | A project setting points to a hostile server | Only user settings count. HTTPS. No redirects | A person who enters a hostile address |
+| Resource exhaustion | A repository with huge files | File count and size limits, bounded document reader | A slow regular expression not yet found |
+| Dependency compromise | A bad release of a bundled library | Lockfile, few libraries, `npm audit` | A compromise nobody has reported yet |
+| Lying evidence | A test link that does not test the claim | A link shows "Test linked. Result unknown", never "Confirmed" | A person who confirms without checking |
+| Inventory misuse | Listing tools reveals habits | Runs only when asked, names only, stays local unless an agent asks for it | An agent passes the list to its provider |
+
+## Not covered yet
+
+Plug-ins, sandboxed execution, remote hosts and shared servers do not exist in Revim. Each needs its own section here **before** it is built. The sandbox design is in [AGENT-HARNESS.md](AGENT-HARNESS.md).

@@ -1,0 +1,17 @@
+{
+  "name": "@revim/analyzer",
+  "version": "0.1.0",
+  "description": "Reads source files as text and turns imports, exports, routes and comments into a Revim document. Never runs project code.",
+  "private": true,
+  "type": "module",
+  "main": "./out/index.js",
+  "types": "./out/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@revim/core": "0.1.0",
+    "typescript": "^5.7.2"
+  }
+}

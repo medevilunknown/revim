@@ -1,70 +1,118 @@
-# Persistent Development Record
+# Development record
 
-## Current milestone
+Last updated 2026-12-26.
 
-M3 — Initial repository analysis
+## Current milestone: from goal to code
 
-## Completed
+| Deliverable | Checked by |
+|---|---|
+| Vision, requirements and acceptance criteria | Core tests; the host test types a goal and a requirement with the keyboard |
+| Links from requirements to code | Host test links the selected part |
+| Missing, unverified and out-of-date markers | Core tests for all eight states; host test changes an import and sees "Check again" |
+| Only a person approves or confirms | Core and MCP tests try it as an agent and are refused |
+| SQL, browser requests and table access | Seven analyzer tests, partly on `examples/social-app` |
+| Computer inventory | CLI and MCP tests; run on one Mac |
+| Goal and gaps for agents | MCP tests; `revim gaps` |
+| Master specification and portal | `npm run docs:check`; opened in Chrome without network |
 
-- Monorepo foundation and Apache-2.0 license
-- Revim 1.0 core types
-- Format validator, parser and deterministic serializer
-- Public JSON Schema and format specification
-- VS Code custom text editor registration
-- Interactive webview canvas with pan, zoom, drag, search, inspector and minimap
-- Local line-numbered source preview for selected nodes
-- Visual undo/redo for node movement
-- Source-navigation message path
-- Social media sample document
-- Workspace-bound source navigation
-- Initial product charter
-- CI and VS Code launch configuration
-- GitHub Release VSIX packaging workflow
-- Command-driven TypeScript/JavaScript import graph generation
-- TypeScript path alias resolution and visual edge routing across the full graph
-- Standalone Node CLI for creating architecture documents from a terminal
+## First milestone: feature-first exploration
 
-## Pending
+All 15 deliverables are implemented. The table says how each was checked, because working code is not proof that people understand the result.
 
-- M2 node and connection editing
-- Broader TypeScript/JavaScript symbol and framework analysis
-- Support for additional languages and SQL schema relationships
-- Live file observation and reconciliation
-- Visual snapshots and history
-- MCP and agent integrations
+| Deliverable | Checked by |
+|---|---|
+| Feature-first overview | Analyzer tests; screenshots of this repository |
+| Original icon system | Uniqueness test; catalog viewed at 16 to 32 px |
+| Native `.revim` branding | Seen in the VS Code Explorer, tab and Activity Bar |
+| Node design | Screenshots: dark, light, high contrast, 1440 to 520 px |
+| Nested navigation | View tests; used in VS Code |
+| Typed connections | View tests; connection inspector viewed |
+| Collapsible descriptions, collapsible inspector | Used in the HTML export and VS Code |
+| Source navigation | Source preview viewed in VS Code; path tests |
+| Live synchronization | VS Code host test; add and remove timed by script |
+| Visual history | History tests; recorded live changes in VS Code |
+| Explanation protocol | Core tests: every built-in answer validates |
+| Host-independent core and editor | Same editor runs in VS Code and as a static page |
+| Extensible domain types | Format tests with `notebook:cell` |
+| Revim's own architecture document | `architecture.revim` validates |
 
-## Architecture decisions
+## Second milestone: agents, your own AI, and the recorded limitations
 
-- `.revim` is JSON for human and Git friendliness.
-- Custom Text Editor is preferable to a binary custom editor in M1.
-- Semantic nodes and relationships are separate from saved positions.
-- No external runtime service or AI API is required.
-- TypeScript compiler parser provides deterministic JavaScript/TypeScript import extraction.
-- The initial webview is dependency-free; React Flow and ELK remain evaluated
-  options rather than current dependencies.
+| Deliverable | Checked by |
+|---|---|
+| Agent access over MCP | Child-process tests with both protocol versions, traversal, links, stale edits, undo; Claude Code 2.1.337 reports "Connected"; Codex 0.166.0 and Gemini CLI accepted the configuration |
+| Agent edits appear live | Host test: an edit from another process shows on the open canvas |
+| Your own AI | Tests against local stand-in servers for the OpenAI format and Claude; the whole flow used in an installed copy with a stand-in model |
+| Python, Go, Java, Kotlin, routes, `extends` | Analyzer tests; Python standard library scanned |
+| Renames keep layout, name and group | Analyzer tests |
+| Undo survives live updates | Core tests; host test |
+| Parts outside a narrow window are announced | Seen in VS Code at 820 px |
+| First map on a new profile opens as a map | Reproduced and fixed in an installed copy |
+
+## Commands
+
+| Command | Use |
+|---|---|
+| `npm run check` | Build and run every unit test |
+| `npm run test:host` | Integration test in the VS Code installed on this computer |
+| `npm run benchmark` | Indexing times on generated projects |
+| `npm run docs`, `npm run docs:check` | Build the master artifact, or check that it is current |
+| `npm run assets` | Rebuild icons, artwork, manifest and catalog (PNG files need Chrome) |
+| `npm run setup [folder]` | Build, install into VS Code, map the folder and open it |
+| `npm run package:vsix` | Build the installable extension |
+
+Press `F5` in VS Code to open a development window.
+
+## Test results, 2026-12-26
+
+- Unit tests: 106 passed, 0 failed (core 32, format 8, editor 10, analyzer 38, extension, CLI and agent 18).
+- Host test in VS Code 1.150.0: 15 of 15 checks passed, in two windows at the same time, 22 seconds.
+- While the host test was still one long window, it stopped without an error in three runs. The cause was not found. It has not happened since the split, and every call to the canvas now has a time limit.
+- `npm audit --omit=dev`: 0 known vulnerabilities.
+
+## Benchmark, 2026-12-26
+
+Apple M2, Node 22.13.1, median of 3 runs. The projects are generated: 40 functions and up to 3 local imports per file. "Update" is one changed file, before merging.
+
+| Files | Nodes | Connections | Analyze | Update | Merge | Read | Document |
+|---|---|---|---|---|---|---|---|
+| 100 | 120 | 277 | 39 ms | 4 ms | 2 ms | 1 ms | 0.3 MB |
+| 500 | 552 | 1,500 | 149 ms | 25 ms | 11 ms | 6 ms | 1.8 MB |
+| 2,000 | 2,200 | 6,111 | 765 ms | 276 ms | 51 ms | 22 ms | 7.3 MB |
+
+Real code, one run each, before SQL and request reading were added, including reading and writing files:
+
+| Project | Files | Imports | Time | Peak memory | Document |
+|---|---|---|---|---|---|
+| Python 3.12 standard library | 1,791 | 10,891 | 2.4 s | 352 MB | 7.9 MB |
+| Anthropic TypeScript SDK | 475 | 2,565 | 0.7 s | 189 MB | 2.4 MB |
+
+Frame rate while dragging has not been measured.
 
 ## Known issues
 
-- Analyzer does not infer business features, runtime behavior, or non-JavaScript languages.
-- Path alias configuration inherited only through `tsconfig` `extends` is not resolved.
-- No automated VS Code UI test runner exists in this foundation.
+- Rust, C#, Ruby, PHP and other languages are not read.
+- Go, Java and Kotlin files that use each other within one package without an import are not connected. Go blank imports are skipped.
+- A confirmed requirement is not questioned when only the inside of a function changes.
+- Tables and routes whose names are built at run time are not linked. SQL views, functions and triggers are not read.
+- Route prefixes added in another file, such as a mounted Express router, are not included.
+- History shows a rename as one part removed and one added, although the map keeps its layout.
+- Removal of keys and passwords from text sent to an AI works by pattern and can miss some.
 
-## Security concerns
+## Technical debt
 
-- Webview script is loaded only from extension media with a nonce and CSP.
-- Analysis requires workspace trust and caps each run at 5,000 source files.
-- Relative source paths are normalized and paths escaping the workspace are rejected.
-- Repository content is not transmitted externally.
+- An update parses only changed files but rebuilds the whole graph. That is most of the 276 ms at 2,000 files.
+- Documents take about 3.7 KB per file on generated projects and 4.5 KB on the Python library.
+- The extension and the command line each bundle the TypeScript compiler, which makes the package 2.4 MB.
+
+## Not verified
+
+- Screen readers. Labels, keyboard use and a text outline exist, but nobody has tested them with one.
+- Comprehension. No study has been run, so no claim is made that people understand code faster.
+- Windows and Linux. CI is set up for both but has not run yet. Remote and web versions of VS Code are untested.
+- Answers from a real model. Claude, Copilot and Ollama were not called; only stand-in servers were.
+- A full session in which a real agent decides to use the tools.
 
 ## Next actions
 
-1. Add richer symbol and framework relationship extraction.
-2. Support more languages and SQL schema relationships.
-3. Add live file observation and visual change reconciliation.
-
-## Latest verification
-
-- `npm run check`: passed; 6 analyzer/CLI tests and 2 format tests.
-- `npm run package:vsix`: produced an installable VSIX with the parser bundled.
-- Analyzer smoke test on this repository: 9 source files, 19 nodes, 19 import edges; generated document passed format round-trip validation.
-- No performance benchmark has been run.
+See [ROADMAP.md](ROADMAP.md#next-in-this-order).

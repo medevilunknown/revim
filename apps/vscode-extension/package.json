@@ -1,7 +1,7 @@
 {
   "name": "revim-vscode",
   "displayName": "Revim",
-  "description": "Visual understanding for software repositories",
+  "description": "See what your AI builds: a live, evidence-backed map of your codebase",
   "version": "0.1.0",
   "publisher": "revim",
   "license": "Apache-2.0",
@@ -13,8 +13,7 @@
     "Programming Languages"
   ],
   "activationEvents": [
-    "onCustomEditor:revim.visualDocument",
-    "onCommand:revim.analyzeWorkspace"
+    "onLanguage:revim"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -32,22 +31,228 @@
     ],
     "commands": [
       {
-        "command": "revim.openSource",
-        "title": "Revim: Open Source"
+        "command": "revim.analyzeWorkspace",
+        "title": "Analyze Workspace",
+        "category": "Revim",
+        "icon": "$(refresh)"
       },
       {
-        "command": "revim.analyzeWorkspace",
-        "title": "Revim: Analyze Workspace"
+        "command": "revim.refreshOutline",
+        "title": "Refresh Outline",
+        "category": "Revim",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "revim.reveal",
+        "title": "Show in Diagram",
+        "category": "Revim"
+      },
+      {
+        "command": "revim.showResources",
+        "title": "Show What This Computer Offers",
+        "category": "Revim"
+      },
+      {
+        "command": "revim.connectAgent",
+        "title": "Connect Your Coding Agent",
+        "category": "Revim"
+      },
+      {
+        "command": "revim.chooseAi",
+        "title": "Choose an AI",
+        "category": "Revim"
+      },
+      {
+        "command": "revim.forgetAi",
+        "title": "Disconnect the AI and Delete Its Key",
+        "category": "Revim"
       }
-    ]
+    ],
+    "languages": [
+      {
+        "id": "revim",
+        "aliases": [
+          "Revim"
+        ],
+        "extensions": [
+          ".revim"
+        ],
+        "icon": {
+          "dark": "./media/icons/revim-dark.svg",
+          "light": "./media/icons/revim-light.svg"
+        }
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "revim",
+          "title": "Revim",
+          "icon": "media/icons/revim-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "revim": [
+        {
+          "id": "revim.architecture",
+          "name": "Architecture",
+          "icon": "media/icons/revim-activity.svg",
+          "contextualTitle": "Revim"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "revim.architecture",
+        "contents": "See what your AI builds. Revim reads your code locally and draws the features it finds.\n[Analyze Workspace](command:revim.analyzeWorkspace)\nNothing leaves your computer.",
+        "when": "workspaceFolderCount > 0"
+      },
+      {
+        "view": "revim.architecture",
+        "contents": "Open a folder to map its architecture.\n[Open Folder](command:vscode.openFolder)",
+        "when": "workspaceFolderCount == 0"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "revim.refreshOutline",
+          "when": "view == revim.architecture",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "revim.reveal",
+          "when": "false"
+        },
+        {
+          "command": "revim.refreshOutline",
+          "when": "false"
+        }
+      ]
+    },
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get started with Revim",
+        "description": "See what your AI builds.",
+        "steps": [
+          {
+            "id": "analyze",
+            "title": "Map your workspace",
+            "description": "Revim reads your source files on your computer and writes `architecture.revim`.\n[Analyze Workspace](command:revim.analyzeWorkspace)",
+            "media": {
+              "svg": "media/mascot/indexing.svg",
+              "altText": "Revim cat inspecting with a magnifying glass"
+            },
+            "completionEvents": [
+              "onCommand:revim.analyzeWorkspace"
+            ]
+          },
+          {
+            "id": "explore",
+            "title": "Explore by feature",
+            "description": "Open a group to look inside, follow the wires, and press Escape to go back up. Select anything and ask why it exists or what could break.",
+            "media": {
+              "svg": "media/mascot/explaining.svg",
+              "altText": "Revim cat with an idea"
+            },
+            "completionEvents": [
+              "onView:revim.architecture"
+            ]
+          },
+          {
+            "id": "vision",
+            "title": "Say what it should become",
+            "description": "Press V in the diagram to describe your product and how you will know each part works. Revim shows what has no code and what nobody has confirmed.",
+            "media": {
+              "svg": "media/mascot/welcome.svg",
+              "altText": "Revim cat waving"
+            }
+          },
+          {
+            "id": "watch",
+            "title": "Watch it change",
+            "description": "Leave the diagram open while you or your agent edit code. New and changed parts are marked, and Visual history keeps earlier graphs to compare.",
+            "media": {
+              "svg": "media/mascot/working.svg",
+              "altText": "Revim cat working on a laptop"
+            }
+          },
+          {
+            "id": "agent",
+            "title": "Bring your own AI",
+            "description": "Let the coding agent you already use read and change this map.\n[Connect Your Agent](command:revim.connectAgent)\nOr connect a model to ask questions inside Revim. Nothing is sent until you agree.\n[Choose an AI](command:revim.chooseAi)",
+            "media": {
+              "svg": "media/mascot/explaining.svg",
+              "altText": "Revim cat with an idea"
+            },
+            "completionEvents": [
+              "onCommand:revim.connectAgent",
+              "onCommand:revim.chooseAi"
+            ]
+          }
+        ]
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "revim.map",
+        "label": "Revim map"
+      }
+    ],
+    "configuration": {
+      "title": "Revim",
+      "properties": {
+        "revim.saveAutomatically": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Save the map after each change on the canvas and each live update. When off, changes that a coding agent writes to disk are not shown while the map has unsaved changes."
+        },
+        "revim.ai.provider": {
+          "type": "string",
+          "enum": [
+            "off",
+            "vscode",
+            "anthropic",
+            "openai-compatible"
+          ],
+          "enumDescriptions": [
+            "No AI. Built-in explanations still work.",
+            "Models available in VS Code, such as GitHub Copilot.",
+            "Claude, with your own Anthropic account.",
+            "Any service that speaks the OpenAI chat format, including models on this computer."
+          ],
+          "default": "off",
+          "scope": "application",
+          "description": "The AI that answers questions typed into Revim. Use the command \"Revim: Choose an AI\" to set it up."
+        },
+        "revim.ai.model": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Model id to use."
+        },
+        "revim.ai.baseUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Address of an OpenAI-compatible service. Must use https unless it runs on this computer."
+        }
+      }
+    }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json --noEmit && esbuild src/extension.ts --bundle --platform=node --external:vscode --minify --outfile=out/extension.js && esbuild src/cli.ts --bundle --platform=node --format=cjs --minify --outfile=out/analyze-cli.cjs",
+    "build": "tsc -p tsconfig.json --noEmit && node esbuild.mjs",
     "package:vsix": "npm run build && vsce package --no-dependencies --no-yarn --out revim-vscode.vsix",
-    "test": "npm run build && esbuild src/analyzer.ts --bundle --platform=node --format=cjs --external:typescript --outfile=out/analyzer.test.js && node --test test/*.test.js",
+    "test": "npm run build && node --test test/*.test.js",
     "vscode:prepublish": "npm run build"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@types/vscode": "^1.96.0",
     "esbuild": "^0.24.2"
   },
@@ -64,5 +269,17 @@
     "visualization",
     "graph",
     "revim"
-  ]
+  ],
+  "dependencies": {
+    "@revim/core": "0.1.0",
+    "@revim/editor": "0.1.0",
+    "@revim/format": "0.1.0",
+    "@revim/analyzer": "0.1.0",
+    "@revim/cli": "0.1.0"
+  },
+  "icon": "media/marketplace-icon.png",
+  "galleryBanner": {
+    "color": "#181A1F",
+    "theme": "dark"
+  }
 }

@@ -1,0 +1,909 @@
+{
+  "annotations": [],
+  "evidence": [
+    {
+      "id": "doc:db/migrations/001_people.sql:1",
+      "kind": "source",
+      "source": {"line":1,"path":"db/migrations/001_people.sql"},
+      "summary": "Comment in db/migrations/001_people.sql"
+    },
+    {
+      "id": "doc:db/migrations/002_posts.sql:1",
+      "kind": "source",
+      "source": {"line":1,"path":"db/migrations/002_posts.sql"},
+      "summary": "Comment in db/migrations/002_posts.sql"
+    },
+    {
+      "id": "doc:db/migrations/003_security.sql:1",
+      "kind": "source",
+      "source": {"line":1,"path":"db/migrations/003_security.sql"},
+      "summary": "Comment in db/migrations/003_security.sql"
+    },
+    {"id":"doc:server/app.ts:1","kind":"source","source":{"line":1,"path":"server/app.ts"},"summary":"Comment in server/app.ts"},
+    {
+      "id": "doc:server/database.ts:1",
+      "kind": "source",
+      "source": {"line":1,"path":"server/database.ts"},
+      "summary": "Comment in server/database.ts"
+    },
+    {"id":"doc:server/posts.ts:1","kind":"source","source":{"line":1,"path":"server/posts.ts"},"summary":"Comment in server/posts.ts"},
+    {"id":"doc:server/users.ts:1","kind":"source","source":{"line":1,"path":"server/users.ts"},"summary":"Comment in server/users.ts"},
+    {"id":"doc:web/feed.ts:1","kind":"source","source":{"line":1,"path":"web/feed.ts"},"summary":"Comment in web/feed.ts"},
+    {"id":"doc:web/profile.ts:1","kind":"source","source":{"line":1,"path":"web/profile.ts"},"summary":"Comment in web/profile.ts"},
+    {
+      "id": "import-site:server/app.ts:2",
+      "kind": "source",
+      "source": {"line":2,"path":"server/app.ts"},
+      "summary": "server/app.ts:2 imports \"express\""
+    },
+    {
+      "id": "import-site:server/app.ts:3",
+      "kind": "source",
+      "source": {"line":3,"path":"server/app.ts"},
+      "summary": "server/app.ts:3 imports \"./posts.js\""
+    },
+    {
+      "id": "import-site:server/app.ts:4",
+      "kind": "source",
+      "source": {"line":4,"path":"server/app.ts"},
+      "summary": "server/app.ts:4 imports \"./users.js\""
+    },
+    {
+      "id": "import-site:server/database.ts:2",
+      "kind": "source",
+      "source": {"line":2,"path":"server/database.ts"},
+      "summary": "server/database.ts:2 imports \"pg\""
+    },
+    {
+      "id": "import-site:server/posts.ts:2",
+      "kind": "source",
+      "source": {"line":2,"path":"server/posts.ts"},
+      "summary": "server/posts.ts:2 imports \"./database.js\""
+    },
+    {
+      "id": "import-site:server/users.ts:2",
+      "kind": "source",
+      "source": {"line":2,"path":"server/users.ts"},
+      "summary": "server/users.ts:2 imports \"./database.js\""
+    },
+    {
+      "id": "import-site:tests/posts.test.ts:1",
+      "kind": "source",
+      "source": {"line":1,"path":"tests/posts.test.ts"},
+      "summary": "tests/posts.test.ts:1 imports \"../server/posts.js\""
+    },
+    {
+      "id": "import-site:web/profile.ts:2",
+      "kind": "source",
+      "source": {"line":2,"path":"web/profile.ts"},
+      "summary": "web/profile.ts:2 imports \"./feed.js\""
+    },
+    {
+      "id": "query-site:server/posts.ts:5:posts",
+      "kind": "source",
+      "source": {"line":5,"path":"server/posts.ts"},
+      "summary": "server/posts.ts:5 reads posts"
+    },
+    {
+      "id": "query-site:server/posts.ts:5:users",
+      "kind": "source",
+      "source": {"line":5,"path":"server/posts.ts"},
+      "summary": "server/posts.ts:5 reads users"
+    },
+    {
+      "id": "query-site:server/posts.ts:8:posts",
+      "kind": "source",
+      "source": {"line":8,"path":"server/posts.ts"},
+      "summary": "server/posts.ts:8 writes posts"
+    },
+    {
+      "id": "query-site:server/users.ts:4:users",
+      "kind": "source",
+      "source": {"line":4,"path":"server/users.ts"},
+      "summary": "server/users.ts:4 reads users"
+    },
+    {
+      "id": "request-site:web/feed.ts:3",
+      "kind": "source",
+      "source": {"line":3,"path":"web/feed.ts"},
+      "summary": "web/feed.ts:3 requests GET /api/posts"
+    },
+    {
+      "id": "request-site:web/feed.ts:8",
+      "kind": "source",
+      "source": {"line":8,"path":"web/feed.ts"},
+      "summary": "web/feed.ts:8 requests POST /api/posts"
+    },
+    {
+      "id": "request-site:web/profile.ts:5",
+      "kind": "source",
+      "source": {"line":5,"path":"web/profile.ts"},
+      "summary": "web/profile.ts:5 requests GET /api/users/*"
+    },
+    {
+      "id": "route-site:server/app.ts:7",
+      "kind": "source",
+      "source": {"line":7,"path":"server/app.ts"},
+      "summary": "server/app.ts:7 registers GET /api/posts"
+    },
+    {
+      "id": "route-site:server/app.ts:8",
+      "kind": "source",
+      "source": {"line":8,"path":"server/app.ts"},
+      "summary": "server/app.ts:8 registers POST /api/posts"
+    },
+    {
+      "id": "route-site:server/app.ts:9",
+      "kind": "source",
+      "source": {"line":9,"path":"server/app.ts"},
+      "summary": "server/app.ts:9 registers GET /api/users/:id"
+    },
+    {
+      "id": "table-site:db/migrations/001_people.sql:2",
+      "kind": "source",
+      "source": {"line":2,"path":"db/migrations/001_people.sql"},
+      "summary": "db/migrations/001_people.sql:2 creates users"
+    },
+    {
+      "id": "table-site:db/migrations/002_posts.sql:13:users",
+      "kind": "source",
+      "source": {"line":13,"path":"db/migrations/002_posts.sql"},
+      "summary": "db/migrations/002_posts.sql:13 declares a foreign key to users"
+    },
+    {
+      "id": "table-site:db/migrations/002_posts.sql:14:users",
+      "kind": "source",
+      "source": {"line":14,"path":"db/migrations/002_posts.sql"},
+      "summary": "db/migrations/002_posts.sql:14 declares a foreign key to users"
+    },
+    {
+      "id": "table-site:db/migrations/002_posts.sql:2",
+      "kind": "source",
+      "source": {"line":2,"path":"db/migrations/002_posts.sql"},
+      "summary": "db/migrations/002_posts.sql:2 creates posts"
+    },
+    {
+      "id": "table-site:db/migrations/002_posts.sql:4:users",
+      "kind": "source",
+      "source": {"line":4,"path":"db/migrations/002_posts.sql"},
+      "summary": "db/migrations/002_posts.sql:4 declares a foreign key to users"
+    },
+    {
+      "id": "table-site:db/migrations/002_posts.sql:9",
+      "kind": "source",
+      "source": {"line":9,"path":"db/migrations/002_posts.sql"},
+      "summary": "db/migrations/002_posts.sql:9 creates follows"
+    },
+    {
+      "id": "table-site:db/migrations/003_security.sql:2",
+      "kind": "source",
+      "source": {"line":2,"path":"db/migrations/003_security.sql"},
+      "summary": "db/migrations/003_security.sql:2 alters posts"
+    },
+    {
+      "id": "table-site:db/migrations/003_security.sql:3",
+      "kind": "source",
+      "source": {"line":3,"path":"db/migrations/003_security.sql"},
+      "summary": "db/migrations/003_security.sql:3 enables row-level security on posts"
+    },
+    {
+      "id": "table-site:db/migrations/003_security.sql:4",
+      "kind": "source",
+      "source": {"line":4,"path":"db/migrations/003_security.sql"},
+      "summary": "db/migrations/003_security.sql:4 creates the policy authors change their own posts"
+    },
+    {
+      "id": "test-link:tests/posts.test.ts:3",
+      "kind": "test",
+      "source": {"line":3,"path":"tests/posts.test.ts"},
+      "summary": "tests/posts.test.ts covers this, according to An AI agent. Revim has not run it."
+    }
+  ],
+  "formatVersion": "1.0",
+  "nodes": [
+    {
+      "id": "external:express",
+      "kind": "external",
+      "parentId": "group:external",
+      "position": {"x":60,"y":60},
+      "summary": "External package.",
+      "tags": ["auto-generated","external"],
+      "title": "express",
+      "verified": "unknown"
+    },
+    {
+      "id": "external:pg",
+      "kind": "external",
+      "parentId": "group:external",
+      "position": {"x":360,"y":60},
+      "summary": "External package.",
+      "tags": ["auto-generated","external"],
+      "title": "pg",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {"certainty":"inferred","evidenceRefs":[],"plane":"detected","text":"Classified as data access code from its path."},
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["doc:db/migrations/001_people.sql:1"],
+          "plane": "documented",
+          "text": "People who can sign in."
+        }
+      ],
+      "id": "file:db/migrations/001_people.sql",
+      "kind": "data",
+      "parentId": "group:data",
+      "position": {"x":60,"y":60},
+      "sources": [{"line":1,"path":"db/migrations/001_people.sql"},{"line":2,"path":"db/migrations/001_people.sql","symbol":"users"}],
+      "summary": "People who can sign in.",
+      "tags": ["auto-generated","source-file"],
+      "title": "001_people.sql",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {"certainty":"inferred","evidenceRefs":[],"plane":"detected","text":"Classified as data access code from its path."},
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["doc:db/migrations/002_posts.sql:1"],
+          "plane": "documented",
+          "text": "Posts, and who follows whom."
+        }
+      ],
+      "id": "file:db/migrations/002_posts.sql",
+      "kind": "data",
+      "parentId": "group:data",
+      "position": {"x":360,"y":60},
+      "sources": [
+        {"line":1,"path":"db/migrations/002_posts.sql"},
+        {"line":2,"path":"db/migrations/002_posts.sql","symbol":"posts"},
+        {"line":9,"path":"db/migrations/002_posts.sql","symbol":"follows"}
+      ],
+      "summary": "Posts, and who follows whom.",
+      "tags": ["auto-generated","source-file"],
+      "title": "002_posts.sql",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {"certainty":"inferred","evidenceRefs":[],"plane":"detected","text":"Classified as data access code from its path."},
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["doc:db/migrations/003_security.sql:1"],
+          "plane": "documented",
+          "text": "Only authors may change their posts."
+        }
+      ],
+      "id": "file:db/migrations/003_security.sql",
+      "kind": "data",
+      "parentId": "group:data",
+      "position": {"x":660,"y":60},
+      "sources": [{"line":1,"path":"db/migrations/003_security.sql"}],
+      "summary": "Only authors may change their posts.",
+      "tags": ["auto-generated","source-file"],
+      "title": "003_security.sql",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {"certainty":"inferred","evidenceRefs":[],"plane":"detected","text":"Classified as service from its path."},
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["route-site:server/app.ts:7","route-site:server/app.ts:8","route-site:server/app.ts:9"],
+          "plane": "detected",
+          "text": "Registers GET /api/posts, POST /api/posts, GET /api/users/:id. A prefix added by another file is not included."
+        },
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["doc:server/app.ts:1"],
+          "plane": "documented",
+          "text": "Registers every HTTP route of the app."
+        }
+      ],
+      "id": "file:server/app.ts",
+      "kind": "software:api",
+      "parentId": "group:api",
+      "position": {"x":60,"y":176},
+      "sources": [{"line":1,"path":"server/app.ts"},{"line":6,"path":"server/app.ts","symbol":"app"}],
+      "summary": "Registers every HTTP route of the app.",
+      "tags": ["auto-generated","source-file"],
+      "title": "app.ts",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {"certainty":"inferred","evidenceRefs":[],"plane":"detected","text":"Classified as data access code from its path."},
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["doc:server/database.ts:1"],
+          "plane": "documented",
+          "text": "The one connection pool that all queries share."
+        }
+      ],
+      "id": "file:server/database.ts",
+      "kind": "data",
+      "parentId": "group:api",
+      "position": {"x":756,"y":176},
+      "sources": [{"line":1,"path":"server/database.ts"},{"line":4,"path":"server/database.ts","symbol":"database"}],
+      "summary": "The one connection pool that all queries share.",
+      "tags": ["auto-generated","source-file"],
+      "title": "database.ts",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {"certainty":"inferred","evidenceRefs":[],"plane":"detected","text":"Classified as service from its path."},
+        {"certainty":"confirmed","evidenceRefs":["doc:server/posts.ts:1"],"plane":"documented","text":"Reads and writes posts."}
+      ],
+      "id": "file:server/posts.ts",
+      "kind": "service",
+      "parentId": "group:api",
+      "position": {"x":408,"y":60},
+      "sources": [
+        {"line":1,"path":"server/posts.ts"},
+        {"line":4,"path":"server/posts.ts","symbol":"newestPosts"},
+        {"line":7,"path":"server/posts.ts","symbol":"createPost"}
+      ],
+      "summary": "Reads and writes posts.",
+      "tags": ["auto-generated","source-file"],
+      "title": "posts.ts",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {"certainty":"inferred","evidenceRefs":[],"plane":"detected","text":"Classified as service from its path."},
+        {"certainty":"confirmed","evidenceRefs":["doc:server/users.ts:1"],"plane":"documented","text":"Finds people by id."}
+      ],
+      "id": "file:server/users.ts",
+      "kind": "service",
+      "parentId": "group:api",
+      "position": {"x":408,"y":292},
+      "sources": [{"line":1,"path":"server/users.ts"},{"line":4,"path":"server/users.ts","symbol":"findUser"}],
+      "summary": "Finds people by id.",
+      "tags": ["auto-generated","source-file"],
+      "title": "users.ts",
+      "verified": "unknown"
+    },
+    {
+      "claims": [{"certainty":"inferred","evidenceRefs":[],"plane":"detected","text":"Classified as test from its path."}],
+      "id": "file:tests/posts.test.ts",
+      "kind": "software:test",
+      "parentId": "group:verification",
+      "position": {"x":60,"y":60},
+      "sources": [{"line":1,"path":"tests/posts.test.ts"},{"line":3,"path":"tests/posts.test.ts","symbol":"newPostsComeFirst"}],
+      "summary": "Exports newPostsComeFirst.",
+      "tags": ["auto-generated","source-file"],
+      "title": "posts.test.ts",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["doc:web/feed.ts:1"],
+          "plane": "documented",
+          "text": "Shows the newest posts and sends new ones to the server."
+        }
+      ],
+      "id": "file:web/feed.ts",
+      "kind": "component",
+      "parentId": "group:web",
+      "position": {"x":408,"y":60},
+      "sources": [
+        {"line":1,"path":"web/feed.ts"},
+        {"line":2,"path":"web/feed.ts","symbol":"loadFeed"},
+        {"line":7,"path":"web/feed.ts","symbol":"publish"}
+      ],
+      "summary": "Shows the newest posts and sends new ones to the server.",
+      "tags": ["auto-generated","source-file"],
+      "title": "feed.ts",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["doc:web/profile.ts:1"],
+          "plane": "documented",
+          "text": "Shows one person and lets a reader follow them."
+        }
+      ],
+      "id": "file:web/profile.ts",
+      "kind": "component",
+      "parentId": "group:web",
+      "position": {"x":60,"y":60},
+      "sources": [{"line":1,"path":"web/profile.ts"},{"line":4,"path":"web/profile.ts","symbol":"loadProfile"}],
+      "summary": "Shows one person and lets a reader follow them.",
+      "tags": ["auto-generated","source-file"],
+      "title": "profile.ts",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["table-site:db/migrations/002_posts.sql:9"],
+          "plane": "detected",
+          "text": "Created with columns follower_id, followed_id. This is what the files say, not what a running database contains."
+        }
+      ],
+      "id": "table:follows",
+      "kind": "software:table",
+      "parentId": "group:tables",
+      "position": {"x":60,"y":60},
+      "sources": [{"line":9,"path":"db/migrations/002_posts.sql"}],
+      "summary": "Stores follower_id, followed_id.",
+      "tags": ["auto-generated","table"],
+      "title": "follows",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["table-site:db/migrations/002_posts.sql:2"],
+          "plane": "detected",
+          "text": "Created with columns id, author_id, body, created_at, edited_at. This is what the files say, not what a running database contains."
+        },
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["table-site:db/migrations/003_security.sql:3","table-site:db/migrations/003_security.sql:4"],
+          "plane": "detected",
+          "text": "Row-level security is switched on with authors change their own posts. Whether the rules are right was not checked."
+        }
+      ],
+      "id": "table:posts",
+      "kind": "software:table",
+      "parentId": "group:tables",
+      "position": {"x":60,"y":292},
+      "sources": [{"line":2,"path":"db/migrations/002_posts.sql"},{"line":2,"path":"db/migrations/003_security.sql"}],
+      "summary": "Stores id, author_id, body, created_at, edited_at.",
+      "tags": ["auto-generated","table"],
+      "title": "posts",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "confirmed",
+          "evidenceRefs": ["table-site:db/migrations/001_people.sql:2"],
+          "plane": "detected",
+          "text": "Created with columns id, email, name, created_at. This is what the files say, not what a running database contains."
+        }
+      ],
+      "id": "table:users",
+      "kind": "software:table",
+      "parentId": "group:tables",
+      "position": {"x":408,"y":176},
+      "sources": [{"line":2,"path":"db/migrations/001_people.sql"}],
+      "summary": "Stores id, email, name, created_at.",
+      "tags": ["auto-generated","table"],
+      "title": "users",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "inferred",
+          "evidenceRefs": [],
+          "plane": "detected",
+          "text": "Navigation group inferred from source path naming convention; not a verified business feature."
+        }
+      ],
+      "id": "group:api",
+      "kind": "feature",
+      "position": {"x":408,"y":292},
+      "summary": "Files grouped by source path naming convention. Give it a name and purpose if the guess is wrong.",
+      "tags": ["auto-generated","feature-group","inferred"],
+      "title": "Application API",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "inferred",
+          "evidenceRefs": [],
+          "plane": "detected",
+          "text": "Navigation group inferred from source path naming convention; not a verified business feature."
+        }
+      ],
+      "id": "group:data",
+      "kind": "feature",
+      "position": {"x":60,"y":524},
+      "summary": "Files grouped by source path naming convention. Give it a name and purpose if the guess is wrong.",
+      "tags": ["auto-generated","feature-group","inferred"],
+      "title": "Data and storage",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "inferred",
+          "evidenceRefs": [],
+          "plane": "detected",
+          "text": "Navigation group inferred from static import declarations; availability is not verified; not a verified business feature."
+        }
+      ],
+      "id": "group:external",
+      "kind": "feature",
+      "position": {"x":756,"y":176},
+      "summary": "Packages and runtime modules this project imports.",
+      "tags": ["auto-generated","feature-group","inferred"],
+      "title": "External dependencies",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "inferred",
+          "evidenceRefs": [],
+          "plane": "detected",
+          "text": "Navigation group inferred from CREATE TABLE statements in SQL files; not a verified business feature."
+        }
+      ],
+      "id": "group:tables",
+      "kind": "feature",
+      "position": {"x":756,"y":408},
+      "summary": "Tables created by the SQL files in this project.",
+      "tags": ["auto-generated","feature-group","inferred"],
+      "title": "Database tables",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "inferred",
+          "evidenceRefs": [],
+          "plane": "detected",
+          "text": "Navigation group inferred from source path naming convention; not a verified business feature."
+        }
+      ],
+      "id": "group:verification",
+      "kind": "feature",
+      "position": {"x":60,"y":60},
+      "summary": "Files grouped by source path naming convention. Give it a name and purpose if the guess is wrong.",
+      "tags": ["auto-generated","feature-group","inferred"],
+      "title": "Verification",
+      "verified": "unknown"
+    },
+    {
+      "claims": [
+        {
+          "certainty": "inferred",
+          "evidenceRefs": [],
+          "plane": "detected",
+          "text": "Navigation group inferred from directory web; not a verified business feature."
+        }
+      ],
+      "id": "group:web",
+      "kind": "feature",
+      "position": {"x":60,"y":292},
+      "summary": "Files grouped by directory web. Give it a name and purpose if the guess is wrong.",
+      "tags": ["auto-generated","feature-group","inferred"],
+      "title": "Web",
+      "verified": "unknown"
+    }
+  ],
+  "project": {
+    "description": "A small, deliberately unfinished app that Revim uses as an example.",
+    "name": "Example social app"
+  },
+  "relationships": [
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["import-site:server/app.ts:2"],
+      "id": "import:file:server/app.ts->external:express",
+      "kind": "imports",
+      "label": "imports",
+      "source": "file:server/app.ts",
+      "target": "external:express"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["import-site:server/app.ts:3"],
+      "id": "import:file:server/app.ts->file:server/posts.ts",
+      "kind": "imports",
+      "label": "imports",
+      "source": "file:server/app.ts",
+      "target": "file:server/posts.ts"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["import-site:server/app.ts:4"],
+      "id": "import:file:server/app.ts->file:server/users.ts",
+      "kind": "imports",
+      "label": "imports",
+      "source": "file:server/app.ts",
+      "target": "file:server/users.ts"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["import-site:server/database.ts:2"],
+      "id": "import:file:server/database.ts->external:pg",
+      "kind": "imports",
+      "label": "imports",
+      "source": "file:server/database.ts",
+      "target": "external:pg"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["import-site:server/posts.ts:2"],
+      "id": "import:file:server/posts.ts->file:server/database.ts",
+      "kind": "imports",
+      "label": "imports",
+      "source": "file:server/posts.ts",
+      "target": "file:server/database.ts"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["import-site:server/users.ts:2"],
+      "id": "import:file:server/users.ts->file:server/database.ts",
+      "kind": "imports",
+      "label": "imports",
+      "source": "file:server/users.ts",
+      "target": "file:server/database.ts"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["import-site:tests/posts.test.ts:1"],
+      "id": "import:file:tests/posts.test.ts->file:server/posts.ts",
+      "kind": "imports",
+      "label": "imports",
+      "source": "file:tests/posts.test.ts",
+      "target": "file:server/posts.ts"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["import-site:web/profile.ts:2"],
+      "id": "import:file:web/profile.ts->file:web/feed.ts",
+      "kind": "imports",
+      "label": "imports",
+      "source": "file:web/profile.ts",
+      "target": "file:web/feed.ts"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": ["query-site:server/posts.ts:5:posts"],
+      "id": "data-access:file:server/posts.ts->table:posts:reads",
+      "kind": "reads",
+      "label": "reads",
+      "source": "file:server/posts.ts",
+      "target": "table:posts"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": ["query-site:server/posts.ts:8:posts"],
+      "id": "data-access:file:server/posts.ts->table:posts:writes",
+      "kind": "writes",
+      "label": "writes",
+      "source": "file:server/posts.ts",
+      "target": "table:posts"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": ["query-site:server/posts.ts:5:users"],
+      "id": "data-access:file:server/posts.ts->table:users:reads",
+      "kind": "reads",
+      "label": "reads",
+      "source": "file:server/posts.ts",
+      "target": "table:users"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": ["query-site:server/users.ts:4:users"],
+      "id": "data-access:file:server/users.ts->table:users:reads",
+      "kind": "reads",
+      "label": "reads",
+      "source": "file:server/users.ts",
+      "target": "table:users"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": ["request-site:web/feed.ts:3","request-site:web/feed.ts:8"],
+      "id": "request:file:web/feed.ts->file:server/app.ts:calls",
+      "kind": "calls",
+      "label": "GET /api/posts",
+      "source": "file:web/feed.ts",
+      "target": "file:server/app.ts"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": ["request-site:web/profile.ts:5"],
+      "id": "request:file:web/profile.ts->file:server/app.ts:calls",
+      "kind": "calls",
+      "label": "GET /api/users/*",
+      "source": "file:web/profile.ts",
+      "target": "file:server/app.ts"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["table-site:db/migrations/001_people.sql:2"],
+      "id": "table-definition:file:db/migrations/001_people.sql->table:users:data:defines",
+      "kind": "data:defines",
+      "label": "creates",
+      "source": "file:db/migrations/001_people.sql",
+      "target": "table:users"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["table-site:db/migrations/002_posts.sql:9"],
+      "id": "table-definition:file:db/migrations/002_posts.sql->table:follows:data:defines",
+      "kind": "data:defines",
+      "label": "creates",
+      "source": "file:db/migrations/002_posts.sql",
+      "target": "table:follows"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["table-site:db/migrations/002_posts.sql:2"],
+      "id": "table-definition:file:db/migrations/002_posts.sql->table:posts:data:defines",
+      "kind": "data:defines",
+      "label": "creates",
+      "source": "file:db/migrations/002_posts.sql",
+      "target": "table:posts"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["table-site:db/migrations/003_security.sql:2"],
+      "id": "table-definition:file:db/migrations/003_security.sql->table:posts:data:defines",
+      "kind": "data:defines",
+      "label": "alters",
+      "source": "file:db/migrations/003_security.sql",
+      "target": "table:posts"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["table-site:db/migrations/002_posts.sql:13:users","table-site:db/migrations/002_posts.sql:14:users"],
+      "id": "table-reference:table:follows->table:users:data:references",
+      "kind": "data:references",
+      "label": "foreign key",
+      "source": "table:follows",
+      "target": "table:users"
+    },
+    {
+      "certainty": "confirmed",
+      "evidenceRefs": ["table-site:db/migrations/002_posts.sql:4:users"],
+      "id": "table-reference:table:posts->table:users:data:references",
+      "kind": "data:references",
+      "label": "foreign key",
+      "source": "table:posts",
+      "target": "table:users"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": ["import-site:server/app.ts:2","import-site:server/database.ts:2"],
+      "id": "group-dependency:group:api->group:external",
+      "kind": "depends-on",
+      "label": "imports from",
+      "source": "group:api",
+      "target": "group:external"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": [
+        "query-site:server/posts.ts:5:posts",
+        "query-site:server/posts.ts:5:users",
+        "query-site:server/posts.ts:8:posts",
+        "query-site:server/users.ts:4:users"
+      ],
+      "id": "group-dependency:group:api->group:tables",
+      "kind": "depends-on",
+      "label": "relies on",
+      "source": "group:api",
+      "target": "group:tables"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": [
+        "table-site:db/migrations/001_people.sql:2",
+        "table-site:db/migrations/002_posts.sql:2",
+        "table-site:db/migrations/002_posts.sql:9",
+        "table-site:db/migrations/003_security.sql:2"
+      ],
+      "id": "group-dependency:group:data->group:tables",
+      "kind": "depends-on",
+      "label": "relies on",
+      "source": "group:data",
+      "target": "group:tables"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": ["import-site:tests/posts.test.ts:1"],
+      "id": "group-dependency:group:verification->group:api",
+      "kind": "depends-on",
+      "label": "imports from",
+      "source": "group:verification",
+      "target": "group:api"
+    },
+    {
+      "certainty": "inferred",
+      "evidenceRefs": ["request-site:web/feed.ts:3","request-site:web/feed.ts:8","request-site:web/profile.ts:5"],
+      "id": "group-dependency:group:web->group:api",
+      "kind": "depends-on",
+      "label": "relies on",
+      "source": "group:web",
+      "target": "group:api"
+    }
+  ],
+  "requirements": [
+    {
+      "approval": "approved",
+      "criteria": [
+        {"evidenceRefs":["test-link:tests/posts.test.ts:3"],"id":"criterion-1","text":"A new post appears first in the feed"},
+        {
+          "checkedAt": "2026-12-26T12:00:00.000Z",
+          "checkedBy": "An AI agent",
+          "id": "criterion-2",
+          "result": "failed",
+          "text": "An empty post is refused"
+        }
+      ],
+      "history": [
+        {"at":"2026-12-26T12:00:00.000Z","by":"the example author","change":"Added"},
+        {"at":"2026-12-26T12:00:00.000Z","by":"An AI agent","change":"A new post appears first in the feed: linked tests/posts.test.ts"},
+        {"at":"2026-12-26T12:00:00.000Z","by":"An AI agent","change":"An empty post is refused: recorded failed"}
+      ],
+      "id": "requirement:posts",
+      "nodeIds": ["file:web/feed.ts","file:server/posts.ts","table:posts"],
+      "priority": "must",
+      "purpose": "Posting is the reason to come back.",
+      "requestedBy": "the example author",
+      "title": "Write and read posts"
+    },
+    {
+      "approval": "approved",
+      "criteria": [{"id":"criterion-1","text":"Editing someone else’s post is refused"}],
+      "history": [{"at":"2026-12-26T12:00:00.000Z","by":"the example author","change":"Added"}],
+      "id": "requirement:own-posts",
+      "nodeIds": ["table:posts"],
+      "priority": "must",
+      "requestedBy": "the example author",
+      "title": "Only authors can change their posts"
+    },
+    {
+      "approval": "approved",
+      "criteria": [{"id":"criterion-1","text":"Following someone adds their posts to the feed"}],
+      "history": [{"at":"2026-12-26T12:00:00.000Z","by":"the example author","change":"Added"}],
+      "id": "requirement:follow",
+      "nodeIds": ["table:follows"],
+      "priority": "should",
+      "requestedBy": "the example author",
+      "title": "Follow people"
+    },
+    {
+      "approval": "approved",
+      "budget": "Free while testing",
+      "criteria": [
+        {"id":"criterion-1","text":"A viewer sees the picture within five seconds of the stream starting"},
+        {"id":"criterion-2","text":"A stream ends for viewers when the streamer stops"}
+      ],
+      "dependsOn": ["requirement:follow"],
+      "history": [{"at":"2026-12-26T12:00:00.000Z","by":"the example author","change":"Added"}],
+      "id": "requirement:live",
+      "priority": "should",
+      "purpose": "People should see each other in the moment.",
+      "questions": ["How many people may watch one stream?","Are streams recorded?"],
+      "requestedBy": "the example author",
+      "title": "Watch friends live"
+    },
+    {
+      "approval": "suggested",
+      "criteria": [{"id":"criterion-1","text":"A reported post reaches a moderator"}],
+      "history": [{"at":"2026-12-26T12:00:00.000Z","by":"An AI agent","change":"Suggested"}],
+      "id": "requirement:report",
+      "priority": "should",
+      "requestedBy": "An AI agent",
+      "title": "Report a harmful post"
+    }
+  ],
+  "schema": "https://revim.dev/schemas/revim.schema.json",
+  "views": [],
+  "vision": {
+    "approval": "approved",
+    "budget": "Nothing until people use it",
+    "resources": ["One laptop","A coding subscription"],
+    "statedBy": "the example author",
+    "statement": "A small social app where people write short posts, follow each other and watch friends live."
+  }
+}

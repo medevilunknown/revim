@@ -1,3 +1,5 @@
+import type { RevimRequirement, RevimVision } from "./vision.js";
+
 export type RevimKind =
   | "product"
   | "feature"
@@ -5,7 +7,9 @@ export type RevimKind =
   | "service"
   | "data"
   | "event"
-  | "external";
+  | "external"
+  | "application" | "system" | "subfeature" | "logic" | "source"
+  | `${string}:${string}`;
 
 export interface SourceReference {
   path: string;
@@ -28,17 +32,36 @@ export interface RevimNode {
   sources?: SourceReference[];
   verified?: "verified" | "proposed" | "unknown";
   tags?: string[];
+  /** Containment only; dependency relationships remain separate. */
+  parentId?: string;
+  domain?: string;
+  evidenceRefs?: string[];
+  claims?: RevimClaim[];
+  descriptionCollapsed?: boolean;
+  /** Names and styling chosen by a person, or by an agent acting for one. Analyzers leave it untouched; it never describes implementation. */
+  presentation?: RevimPresentation;
+}
+
+export type RevimTone = "violet" | "blue" | "green" | "teal" | "cyan" | "amber" | "orange" | "pink" | "neutral";
+export interface RevimPresentation {
+  title?: string;
+  summary?: string;
+  tone?: RevimTone;
+  icon?: string;
 }
 
 export interface RevimRelationship {
   id: string;
   source: string;
   target: string;
-  kind: "uses" | "contains" | "depends-on" | "reads" | "writes" | "sends" | "receives";
+  kind: "uses" | "contains" | "depends-on" | "reads" | "writes" | "sends" | "receives" | "imports" | "calls" | "implements" | "tests" | `${string}:${string}`;
   sourcePort?: "top" | "right" | "bottom" | "left";
   targetPort?: "top" | "right" | "bottom" | "left";
   label?: string;
+  /** Legacy human-readable evidence descriptions, not evidence identities. */
   evidence?: string[];
+  evidenceRefs?: string[];
+  certainty?: RevimCertainty;
 }
 
 export interface RevimView {
@@ -47,6 +70,8 @@ export interface RevimView {
   zoom?: number;
   center?: RevimPosition;
   visibleNodeIds?: string[];
+  /** Containing node shown by this view; omitted for the overview. */
+  scopeId?: string;
 }
 
 export interface RevimDocument {
@@ -56,8 +81,12 @@ export interface RevimDocument {
     name: string;
     description?: string;
   };
+  /** What the product should become. Stated by people; never inferred from code. */
+  vision?: RevimVision;
+  requirements?: RevimRequirement[];
   nodes: RevimNode[];
   relationships: RevimRelationship[];
+  evidence?: RevimEvidence[];
   views?: RevimView[];
   annotations?: Array<{
     id: string;
@@ -65,3 +94,60 @@ export interface RevimDocument {
     text: string;
   }>;
 }
+
+/** Truth is scoped to a plane; implementation does not imply deployment or verification. */
+export type RevimPlane = "desired" | "documented" | "detected" | "built" | "deployed" | "observed" | "verified";
+export type RevimCertainty = "confirmed" | "inferred" | "proposed" | "unknown";
+export interface RevimClaim {
+  plane: RevimPlane;
+  certainty: RevimCertainty;
+  text: string;
+  evidenceRefs: string[];
+}
+export interface RevimEvidence {
+  id: string;
+  kind: "source" | "test" | "runtime" | "revision" | "annotation" | "agent-report" | "artifact" | `${string}:${string}`;
+  summary: string;
+  source?: SourceReference;
+  revision?: string;
+  capturedAt?: string;
+}
+
+/** Hosts supply I/O; adapters must never implicitly execute analyzed artifacts. */
+export interface RevimHost {
+  readText(path: string): Promise<string>;
+  openSource(reference: SourceReference): Promise<void>;
+  readonly trusted: boolean;
+}
+export interface AnalysisContext {
+  readonly host: RevimHost;
+  readonly previous?: RevimDocument;
+  readonly signal?: AbortSignal;
+}
+export interface RevimDomainAdapter {
+  readonly id: string;
+  readonly domain: string;
+  analyze(context: AnalysisContext): Promise<RevimDocument>;
+}
+export interface RevimGraphChange {
+  added: string[];
+  removed: string[];
+  modified: string[];
+}
+export function diffNodes(before: RevimDocument, after: RevimDocument): RevimGraphChange {
+  const previous = new Map(before.nodes.map(node => [node.id, node]));
+  const current = new Set(after.nodes.map(node => node.id));
+  return {
+    added: after.nodes.filter(node => !previous.has(node.id)).map(node => node.id),
+    removed: before.nodes.filter(node => !current.has(node.id)).map(node => node.id),
+    modified: after.nodes.filter(node => previous.has(node.id) && JSON.stringify(previous.get(node.id)) !== JSON.stringify(node)).map(node => node.id)
+  };
+}
+export * from "./explanation.js";
+export * from "./layout.js";
+export * from "./graph.js";
+export * from "./explain.js";
+export * from "./patch.js";
+export * from "./vision.js";
+export * from "./edit.js";
+export * from "./assistant.js";

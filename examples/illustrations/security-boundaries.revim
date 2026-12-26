@@ -1,0 +1,180 @@
+{
+  "annotations": [],
+  "formatVersion": "1.0",
+  "nodes": [
+    {
+      "id": "computer",
+      "kind": "system",
+      "position": {"x":408,"y":176},
+      "presentation": {"icon":"system","tone":"teal"},
+      "summary": "Everything here works without a network.",
+      "tags": ["illustration"],
+      "title": "Your computer",
+      "verified": "proposed"
+    },
+    {
+      "id": "source",
+      "kind": "source",
+      "parentId": "computer",
+      "position": {"x":60,"y":756},
+      "presentation": {"icon":"file","tone":"neutral"},
+      "summary": "Untrusted. Read, never run.",
+      "tags": ["illustration"],
+      "title": "Project files",
+      "verified": "proposed"
+    },
+    {
+      "id": "reader",
+      "kind": "logic",
+      "parentId": "computer",
+      "position": {"x":408,"y":408},
+      "presentation": {"icon":"logic","tone":"teal"},
+      "summary": "Parses text, with limits on size and number.",
+      "tags": ["illustration"],
+      "title": "Analyzer",
+      "verified": "proposed"
+    },
+    {
+      "id": "file",
+      "kind": "data",
+      "parentId": "computer",
+      "position": {"x":756,"y":408},
+      "presentation": {"icon":"data","tone":"amber"},
+      "summary": "Untrusted. Checked before use.",
+      "tags": ["illustration"],
+      "title": ".revim file",
+      "verified": "proposed"
+    },
+    {
+      "id": "canvas",
+      "kind": "component",
+      "parentId": "computer",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"screen","tone":"blue"},
+      "summary": "Shows text literally. Runs only its own script.",
+      "tags": ["illustration"],
+      "title": "Canvas",
+      "verified": "proposed"
+    },
+    {
+      "id": "host",
+      "kind": "component",
+      "parentId": "computer",
+      "position": {"x":1104,"y":408},
+      "presentation": {"icon":"component","tone":"blue"},
+      "summary": "Checks each message and path. Asks before anything is sent.",
+      "tags": ["illustration"],
+      "title": "VS Code extension",
+      "verified": "proposed"
+    },
+    {
+      "id": "keys",
+      "kind": "software:auth",
+      "parentId": "computer",
+      "position": {"x":60,"y":292},
+      "presentation": {"icon":"auth","tone":"pink"},
+      "summary": "Holds the key for your AI, one per address.",
+      "tags": ["illustration"],
+      "title": "System key store",
+      "verified": "proposed"
+    },
+    {
+      "id": "server",
+      "kind": "service",
+      "parentId": "computer",
+      "position": {"x":60,"y":524},
+      "presentation": {"icon":"api","tone":"violet"},
+      "summary": "One folder. No port, no commands, no source changes.",
+      "tags": ["illustration"],
+      "title": "Agent server",
+      "verified": "proposed"
+    },
+    {
+      "id": "agent",
+      "kind": "external",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"external","tone":"violet"},
+      "summary": "Has its own permissions. Revim does not control it.",
+      "tags": ["illustration"],
+      "title": "Your coding agent",
+      "verified": "proposed"
+    },
+    {
+      "id": "ai",
+      "kind": "external",
+      "position": {"x":60,"y":292},
+      "presentation": {"icon":"external","tone":"green"},
+      "summary": "Gets a question and part of the map, after you agree.",
+      "tags": ["illustration"],
+      "title": "AI service you chose",
+      "verified": "proposed"
+    }
+  ],
+  "project": {
+    "description": "Illustration, written by hand. Not an analysis of a real project. What crosses each boundary today, and the rule for it. Drawn by hand from docs/THREAT-MODEL.md.",
+    "name": "Security boundaries of Revim"
+  },
+  "relationships": [
+    {
+      "certainty": "proposed",
+      "id": "source->reader:security:crosses",
+      "kind": "security:crosses",
+      "label": "text only",
+      "source": "source",
+      "target": "reader"
+    },
+    {"certainty":"proposed","id":"reader->file:writes","kind":"writes","label":"facts","source":"reader","target":"file"},
+    {
+      "certainty": "proposed",
+      "id": "file->host:security:crosses",
+      "kind": "security:crosses",
+      "label": "validated",
+      "source": "file",
+      "target": "host"
+    },
+    {"certainty":"proposed","id":"host->canvas:sends","kind":"sends","label":"document","source":"host","target":"canvas"},
+    {
+      "certainty": "proposed",
+      "id": "canvas->host:security:crosses",
+      "kind": "security:crosses",
+      "label": "known messages only",
+      "source": "canvas",
+      "target": "host"
+    },
+    {"certainty":"proposed","id":"keys->host:reads","kind":"reads","label":"one key","source":"keys","target":"host"},
+    {
+      "certainty": "proposed",
+      "id": "host->ai:security:crosses",
+      "kind": "security:crosses",
+      "label": "after consent",
+      "source": "host",
+      "target": "ai"
+    },
+    {
+      "certainty": "proposed",
+      "id": "ai->host:security:crosses",
+      "kind": "security:crosses",
+      "label": "validated answer",
+      "source": "ai",
+      "target": "host"
+    },
+    {
+      "certainty": "proposed",
+      "id": "agent->server:security:crosses",
+      "kind": "security:crosses",
+      "label": "sixteen kinds of edit",
+      "source": "agent",
+      "target": "server"
+    },
+    {
+      "certainty": "proposed",
+      "id": "server->file:writes",
+      "kind": "writes",
+      "label": "marked with the agent's name",
+      "source": "server",
+      "target": "file"
+    }
+  ],
+  "schema": "https://revim.dev/schemas/revim.schema.json",
+  "views": []
+}

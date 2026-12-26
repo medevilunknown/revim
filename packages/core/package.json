@@ -1,11 +1,13 @@
 {
   "name": "@revim/core",
   "version": "0.1.0",
+  "description": "Semantic graph, evidence model, layout, history comparison and explanation protocol, with no host dependencies.",
   "private": true,
   "type": "module",
   "main": "./out/index.js",
   "types": "./out/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.js"
   }
 }

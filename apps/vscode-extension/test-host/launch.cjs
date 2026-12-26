@@ -1,0 +1,37 @@
+// Uses the installed VS Code. No downloads and no changes to user settings/workspaces.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+// Two independent windows, each with its own project and profile, run at the same time.
+for (const part of ['live', 'vision']) run(part);
+function run(part) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), `revim-host-${part}-`));
+  const fixture = path.join(root, 'fixture');
+  fs.mkdirSync(path.join(fixture, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'user-data', 'User'), { recursive: true });
+  fs.writeFileSync(path.join(fixture, '.revim-host-fixture'), 'isolated integration fixture\n');
+  fs.writeFileSync(path.join(fixture, 'src/main.ts'), 'export const main = 1;\n');
+  fs.writeFileSync(path.join(root, 'user-data', 'User', 'settings.json'), JSON.stringify({ 'security.workspace.trust.enabled': false, 'telemetry.telemetryLevel': 'off', 'workbench.startupEditor': 'none', 'update.mode': 'none', 'extensions.autoUpdate': false }));
+  const installed = { darwin: '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code', win32: path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Microsoft VS Code', 'bin', 'code.cmd'), linux: '/usr/bin/code' };
+  const code = process.env.REVIM_VSCODE_PATH || installed[process.platform];
+  // The runner uses this port to click inside the canvas. It listens on this computer only while the test runs.
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  console.log(`Host test artifacts: ${root}`);
+  const child = spawn(code, [`--remote-debugging-port=${port}`, fixture, '--new-window', '--wait', '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', `--user-data-dir=${path.join(root, 'user-data')}`, `--extensions-dir=${path.join(root, 'extensions')}`, `--extensionDevelopmentPath=${path.resolve(__dirname, '..')}`, `--extensionTestsPath=${path.join(__dirname, 'runner.cjs')}`], { stdio: 'inherit', shell: process.platform === 'win32', env: { ...process.env, REVIM_DEBUG_PORT: String(port), REVIM_HOST_PART: part } });
+  const progress = () => { try { return fs.readFileSync(path.join(fixture, 'host-progress.log'), 'utf8').trim().split('\n').slice(-8).join('\n'); } catch { return 'none'; } };
+  const timeout = setTimeout(() => { child.kill('SIGTERM'); console.error(`${part}: timed out after 90 seconds. Last steps:\n${progress()}`); process.exitCode = 1; }, 90000);
+  child.on('error', error => { clearTimeout(timeout); console.error(error); process.exitCode = 1; });
+  child.on('exit', code => {
+    clearTimeout(timeout);
+    const result = path.join(fixture, 'host-result.json');
+    if (fs.existsSync(result)) {
+      const report = JSON.parse(fs.readFileSync(result, 'utf8'));
+      console.log(JSON.stringify(report, null, 2));
+      if (!report.passed || code !== 0) process.exitCode = 1;
+    } else {
+      console.error(`VS Code exited (${code}) without running the host tests.`);
+      process.exitCode = 1;
+    }
+  });
+}

@@ -1,6 +1,7 @@
 {
   "name": "@revim/format",
   "version": "0.1.0",
+  "description": "Reads, validates and writes portable .revim documents.",
   "private": true,
   "type": "module",
   "main": "./out/index.js",

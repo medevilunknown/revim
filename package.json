@@ -8,18 +8,25 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "setup": "node scripts/setup.mjs",
+    "build": "npm run build -w @revim/core && npm run build -w @revim/format -w @revim/editor -w @revim/analyzer && npm run build -w revim-vscode",
     "test": "npm run test --workspaces --if-present",
     "check": "npm run build && npm run test",
-    "package:vsix": "rm -f revim-vscode.vsix && npm run build && cd apps/vscode-extension && npx vsce package --no-dependencies --no-yarn --out revim-vscode.vsix && mv -f revim-vscode.vsix ../../revim-vscode.vsix"
+    "package:vsix": "rm -f revim-vscode.vsix && npm run build && cd apps/vscode-extension && npx vsce package --no-dependencies --no-yarn --out revim-vscode.vsix && mv -f revim-vscode.vsix ../../revim-vscode.vsix",
+    "assets": "npm run build -w @revim/core -w @revim/editor && node scripts/build-assets.mjs --png",
+    "benchmark": "npm run build && node scripts/benchmark.mjs",
+    "test:host": "node apps/vscode-extension/test-host/launch.cjs",
+    "docs": "npm run build && node scripts/build-master-artifact.mjs",
+    "docs:check": "node --test scripts/streaming-cost.test.mjs && node scripts/build-master-artifact.mjs --check"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.11"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/vscode": "^1.96.0",
     "@vscode/vsce": "^3.2.1",
+    "markdown-it": "^14.4.0",
     "typescript": "^5.7.2"
   }
 }
