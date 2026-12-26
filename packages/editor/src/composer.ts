@@ -137,6 +137,17 @@ export function createComposer(host: EditorHost) {
   }
   const element = el("div", {}, log.element, form, note);
   /** The same box moves between panels, so a half-typed question survives live updates. */
-  const show = (nodeId: string | undefined, title: string) => { subject = nodeId; question.placeholder = `Ask about ${title}, or describe a change`; log.moved(); return element; };
-  return { show, showWork, setAssistant, setConnections, setVoice, attach, speak };
+  const show = (nodeId: string | undefined, title: string) => {
+    subject = nodeId; question.placeholder = `Ask about ${title}, or describe a change`; log.moved();
+    // The caller is about to move this box into a new panel, which takes the cursor out of it.
+    const typing = document.activeElement;
+    if (typing instanceof HTMLElement && element.contains(typing)) queueMicrotask(() => { if (typing.isConnected && document.activeElement === document.body) typing.focus({ preventScroll: true }); });
+    return element;
+  };
+  /** Ready to type a task. A mode that only answers gives way to the one that asks before each change. */
+  function begin(): void {
+    if (state.canStartAgent && !isAgent(mode)) { mode = "manual"; modeChosen = true; host.post({ type: "setMode", mode }); drawControls(); }
+    question.scrollIntoView({ block: "nearest" }); question.focus();
+  }
+  return { show, begin, isShown: () => element.isConnected, showWork, setAssistant, setConnections, setVoice, attach, speak };
 }

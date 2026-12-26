@@ -62,6 +62,8 @@ export type HostMessage =
   /** What became of a proposal after the reader pressed its button. */
   | { type: "proposal"; id: string; state: "ready" | "applied"; error?: string }
   | { type: "reveal"; nodeId: string }
+  /** Puts the person in the question box, ready to give the coding agent work. */
+  | { type: "openChat" }
   /** The map as it was at a commit, drawn with today's names and groups. */
   | { type: "baseline"; label: string; nodes: RevimNode[]; relationships: RevimRelationship[]; error?: undefined } | { type: "baseline"; error: string }
   /** Local records of this project. */

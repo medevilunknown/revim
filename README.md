@@ -107,7 +107,7 @@ Open **What this map covers** to see what was read, what is missing because Revi
 
 Run **Revim: Connect Your Coding Agent** and pick yours. For Claude Code, Codex and Gemini CLI, Revim fills in the command and you press Enter. For Cursor and others it copies the settings. Copilot in VS Code 1.101 or later finds Revim by itself.
 
-Then start a new session of your agent in the project folder. The Revim side bar and the question box show when it is connected and when it last used the map. The link next to it starts the agent with another model. "MCP server revim already exists" means it is already set up.
+Then start a new session of your agent in the project folder. The Revim side bar and the question box show when it is connected and when it last used the map. In the side bar, Claude Code opens the chat; other agents start in a terminal. "MCP server revim already exists" means it is already set up.
 
 Then ask in your own words:
 

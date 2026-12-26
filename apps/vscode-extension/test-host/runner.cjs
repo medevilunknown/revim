@@ -272,6 +272,22 @@ exports.run = async () => {
       const source = async () => String(await fs.readFile(path.join(folder.uri.fsPath, 'src/main.ts')));
       const log = text => eventually(() => canvas(({ evaluate }) => evaluate(`return (document.querySelector('.work-log')?.textContent ?? '').includes(${JSON.stringify(text)})`)), `the chat shows ${text}`);
       const start = text => canvas(async tools => { await tools.press('.composer textarea'); await tools.send('Input.insertText', { text }); await pressText(tools, '.composer', 'Start'); });
+      // What the Claude Code row in the side bar does: once with the panel hidden, once with the map closed.
+      const ready = () => eventually(() => canvas(({ evaluate }) => evaluate(`return document.activeElement === document.querySelector('.composer textarea') && document.querySelector('.composer .picker').textContent.includes('Manual')`)), 'the chat is open and ready to type in');
+      await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); });
+      await vscode.commands.executeCommand('revim.openChat');
+      try { await ready(); } catch (error) { throw new Error(`${error.message}: ${await canvas(({ evaluate }) => evaluate(`return JSON.stringify({ active: document.activeElement?.outerHTML.slice(0, 200), focus: document.hasFocus(), mode: document.querySelector('.composer .picker')?.textContent, hidden: document.querySelector('.inspector').hidden, text: document.querySelector('.inspector').innerText.slice(0, 300) })`))}`); }
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.commands.executeCommand('revim.openChat');
+      await eventually(async () => { try { await canvas(() => true); return true; } catch { return false; } }, 'the map opens again');
+      try { await ready(); } catch (error) { throw new Error(`${error.message}: ${await canvas(({ evaluate }) => evaluate(`return JSON.stringify({ active: document.activeElement?.outerHTML.slice(0, 200), focus: document.hasFocus(), mode: document.querySelector('.composer .picker')?.textContent, hidden: document.querySelector('.inspector').hidden, text: document.querySelector('.inspector').innerText.slice(0, 300) })`))}`); }
+      checks.push('The side bar opens the chat, ready to type in');
+      await canvas(({ send }) => send('Input.insertText', { text: 'half a sentence' }));
+      await write('src/other.ts', 'export const other = 1;\n');
+      await eventually(async () => String(await fs.readFile(architectureUri.fsPath)).includes('file:src/other.ts'), 'the map updates while someone types');
+      await delay(300);
+      await canvas(async ({ evaluate }) => { assert.equal(await evaluate(`const box = document.querySelector('.composer textarea'); const kept = document.activeElement === box && box.value; box.value = ''; return kept;`), 'half a sentence', 'the cursor stays in the question box'); });
+      checks.push('A live update leaves the cursor in the question box');
       await canvas(async tools => { await reveal(tools); await tools.press(main); });
       await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.composer.connected .picker'))`)), 'Claude Code is offered');
       await canvas(async tools => { await tools.press('.composer .picker'); assert.match(await tools.evaluate(`return document.querySelector('.picker-list').textContent`), /Claude Code works here/); await tools.evaluate(`[...document.querySelectorAll('.picker-list button')].find(item => item.textContent.startsWith('Manual')).click()`); });

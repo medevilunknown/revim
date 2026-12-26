@@ -28,6 +28,14 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
   /** Nodes to show once a newly opened editor reports that it is ready. */
   private readonly pendingReveals = new Map<string, string>();
 
+  private readonly pendingChats = new Set<string>();
+  /** Opens the map with the cursor in its question box. */
+  async chat(uri: vscode.Uri): Promise<void> {
+    const open = [...(this.panels.get(uri.toString()) ?? [])][0];
+    if (open) { open.reveal(); void open.webview.postMessage({ type: "openChat" }); return; }
+    this.pendingChats.add(uri.toString());
+    await vscode.commands.executeCommand("vscode.openWith", uri, RevimEditorProvider.viewType);
+  }
   private readonly pendingExplanations = new Map<string, RevimExplanation>();
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly assistant: Assistant, private readonly connections: Connections) {}
@@ -233,6 +241,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         if (explanation) void webviewPanel.webview.postMessage({ type: "explanation", explanation });
         void sendRecords();
         void webviewPanel.webview.postMessage(this.connections.current);
+        if (this.pendingChats.delete(key)) void webviewPanel.webview.postMessage({ type: "openChat" });
         return;
       }
       if (message?.type === "ask" && typeof message.question === "string" && message.question.trim()) {
@@ -590,6 +599,15 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerTreeDataProvider("revim.architecture", outline),
     watcher, watcher.onDidChange(() => outline.refresh()), watcher.onDidCreate(() => outline.refresh()), watcher.onDidDelete(() => outline.refresh()),
     watchExplanations(provider),
+    vscode.commands.registerCommand("revim.openChat", async () => {
+      const folders = vscode.workspace.workspaceFolders ?? [];
+      const folder = folders.length > 1 ? await vscode.window.showWorkspaceFolderPick({ placeHolder: "Work on which folder?" }) : folders[0];
+      if (!folder) { if (!folders.length) void vscode.window.showInformationMessage("Open a project folder first."); return; }
+      const map = vscode.Uri.joinPath(folder.uri, "architecture.revim"), exists = async () => { try { await vscode.workspace.fs.stat(map); return true; } catch { return false; } };
+      if (!await exists()) { await analyzeWorkspace(folder); if (!await exists()) return; }
+      await connections.check();
+      await provider.chat(map);
+    }),
     vscode.commands.registerCommand("revim.chooseAi", async () => { if (await assistant.choose()) void vscode.window.showInformationMessage("Revim is connected. Select a part of the map and ask about it."); }),
     vscode.commands.registerCommand("revim.forgetAi", () => assistant.forget()),
     vscode.commands.registerCommand("revim.refreshOutline", () => outline.refresh()),
@@ -599,7 +617,7 @@ export function activate(context: vscode.ExtensionContext): void {
       provider,
       { webviewOptions: { retainContextWhenHidden: true } }
     ),
-    vscode.commands.registerCommand("revim.analyzeWorkspace", analyzeWorkspace),
+    vscode.commands.registerCommand("revim.analyzeWorkspace", () => analyzeWorkspace()),
     vscode.commands.registerCommand("revim.showResources", showResources),
     vscode.commands.registerCommand("revim.openTools", async () => {
       const folder = vscode.workspace.workspaceFolders?.map(item => projectFolder(item.uri)).find(Boolean);
@@ -617,7 +635,7 @@ async function showResources(): Promise<void> {
   await vscode.window.showTextDocument(page, { preview: true });
 }
 
-async function analyzeWorkspace(): Promise<void> {
+async function analyzeWorkspace(chosen?: vscode.WorkspaceFolder): Promise<void> {
   if (!vscode.workspace.isTrusted) {
     void vscode.window.showWarningMessage("Trust this workspace before analyzing its source files.");
     return;
@@ -628,9 +646,9 @@ async function analyzeWorkspace(): Promise<void> {
     return;
   }
 
-  const folder = folders.length === 1
+  const folder = chosen ?? (folders.length === 1
     ? folders[0]
-    : await vscode.window.showWorkspaceFolderPick({ placeHolder: "Choose a workspace folder to analyze" });
+    : await vscode.window.showWorkspaceFolderPick({ placeHolder: "Choose a workspace folder to analyze" }));
   if (!folder) return;
 
   const outputUri = vscode.Uri.joinPath(folder.uri, "architecture.revim");

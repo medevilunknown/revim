@@ -7,7 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { build } = require("esbuild");
 
-let ai, agent, work, voice, claude, conversation, update, vscode, folder;
+let ai, agent, work, connections, voice, claude, conversation, update, vscode, folder;
 test.before(async () => {
   // A Claude Code that is really installed here must never be started by a test.
   process.env.PATH = (process.env.PATH ?? "").split(path.delimiter).filter(place => !["claude", "claude.exe", "claude.cmd"].some(name => fs.existsSync(path.join(place, name)))).join(path.delimiter);
@@ -15,8 +15,8 @@ test.before(async () => {
   fs.mkdirSync(path.join(folder, "src"));
   fs.writeFileSync(path.join(folder, "src", "pay.ts"), 'const apiKey = "sk-live-abcdefghijklmnopqrstuvwxyz123456";\nexport const pay = 1;\n');
   fs.writeFileSync(path.join(folder, ".env"), "TOKEN=hidden-value\n");
-  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as work from "./src/work"; export * as voice from "./src/voice"; export * as claude from "./src/claude"; export * as conversation from "./src/conversation"; export * as update from "./src/update"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
-  ({ ai, agent, work, voice, claude, conversation, update, vscode } = require(path.join(folder, "bundle.cjs")));
+  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as work from "./src/work"; export * as connections from "./src/connections"; export * as voice from "./src/voice"; export * as claude from "./src/claude"; export * as conversation from "./src/conversation"; export * as update from "./src/update"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
+  ({ ai, agent, work, connections, voice, claude, conversation, update, vscode } = require(path.join(folder, "bundle.cjs")));
   vscode = vscode.default ?? vscode;
 });
 test.after(() => fs.rmSync(folder, { recursive: true, force: true }));
@@ -322,6 +322,15 @@ test("a failure of the agent is explained, and nothing starts in a workspace tha
   await assert.rejects((await handOver("Go", {})).running.done, /Claude Code said: Credit balance is too low/);
   vscode.workspace.isTrusted = false;
   await assert.rejects(handOver("Go", {}), /Trust this workspace/);
+});
+test("in the side bar Claude Code leads to the chat, and other agents to a terminal", () => {
+  const rows = state => connections.connectionRows({ type: "connections", agents: [], ...state }).map(row => [row.label, row.command]), agentAt = name => ({ name, connectedAt: "2026-12-26T10:00:00Z" });
+  const model = ["Model for questions", "revim.chooseAi"], chat = ["Claude Code", "revim.openChat"];
+  assert.deepEqual(rows({ canStartAgent: true }), [chat, ["Another agent", "revim.connectAgent"], model]);
+  assert.deepEqual(rows({ canStartAgent: true, agents: [agentAt("Claude Code"), agentAt("Codex")] }), [chat, ["Codex", "revim.startAgent"], model]);
+  assert.deepEqual(rows({ canStartAgent: true, waiting: "Claude Code" }), [chat, model]);
+  assert.deepEqual(rows({ canStartAgent: true, waiting: "Codex" }), [chat, ["Codex", "revim.startAgent"], model]);
+  assert.deepEqual(rows({}), [["Coding agent", "revim.connectAgent"], model], "without Claude Code here nothing promises a chat");
 });
 test("a conversation remembers suggestions and what became of them, within limits and permissions", async () => {
   const kept = new Map(), storage = { get: key => kept.get(key), update: async (key, value) => { if (value === undefined) kept.delete(key); else kept.set(key, value); }, keys: () => [...kept.keys()] };

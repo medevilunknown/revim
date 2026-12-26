@@ -3,11 +3,15 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-// Independent windows, each with its own project and profile, run at the same time, but never more than four: a busy computer makes them time out. REVIM_HOST_PART runs only one.
+// Independent windows, each with its own project and profile, run two at a time: more of them compete for input and time out. The one that checks the cursor needs the keyboard, so it runs alone at the end. REVIM_HOST_PART runs only one.
 const PARTS = ['live', 'vision', 'project', 'ask', ...(process.platform === 'win32' ? [] : ['work'])];
 const waiting = [];
 for (const part of process.env.REVIM_HOST_PART ? PARTS.filter(name => name === process.env.REVIM_HOST_PART) : PARTS) waiting.push(part);
-for (const part of waiting.splice(0, 4)) run(part);
+let running = 0;
+function next() {
+  while (waiting.length && (waiting[0] === 'work' ? running === 0 : running < 2)) { running += 1; run(waiting.shift()); }
+}
+next();
 function run(part) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `revim-host-${part}-`));
   const fixture = path.join(root, 'fixture');
@@ -32,7 +36,7 @@ function run(part) {
   child.on('error', error => { clearTimeout(timeout); console.error(error); process.exitCode = 1; });
   child.on('exit', code => {
     clearTimeout(timeout);
-    if (waiting.length) run(waiting.shift());
+    running -= 1; next();
     const result = path.join(fixture, 'host-result.json');
     if (fs.existsSync(result)) {
       const report = JSON.parse(fs.readFileSync(result, 'utf8'));

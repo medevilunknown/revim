@@ -79,7 +79,8 @@ export function setupFor(agent: string, server: string, node = runtime()): { ter
 async function connect(context: vscode.ExtensionContext, version: string): Promise<void> {
   const items = [
     { id: "vscode", label: "GitHub Copilot in VS Code", detail: "Already available. In Chat, choose Agent and turn on Revim map under Tools." },
-    { id: "claude", label: "Claude Code", detail: "Prepares a command in the terminal for you to run." },
+    ...(onPath()("claude") ? [{ id: "chat", label: "Claude Code", detail: "Already works in the Revim chat. Opens it." }] : []),
+    { id: "claude", label: "Claude Code outside Revim", detail: "Lets the sessions you start yourself read the map. Prepares a command in the terminal for you to run." },
     { id: "codex", label: "Codex", detail: "Prepares a command in the terminal for you to run." },
     { id: "gemini", label: "Gemini CLI", detail: "Prepares a command in the terminal for you to run." },
     { id: "cursor", label: "Cursor", detail: "Copies the settings to paste into .cursor/mcp.json." },
@@ -87,6 +88,7 @@ async function connect(context: vscode.ExtensionContext, version: string): Promi
   ];
   const picked = await vscode.window.showQuickPick(items, { title: "Which coding agent do you use?", placeHolder: "It will be able to read this map and change it. It gets no new access to your code." });
   if (!picked) return;
+  if (picked.id === "chat") { await vscode.commands.executeCommand("revim.openChat"); return; }
   if (picked.id === "vscode") {
     void vscode.window.showInformationMessage(typeof vscode.lm?.registerMcpServerDefinitionProvider === "function" ? "Revim is ready in VS Code. Open Chat, choose Agent, then turn on Revim map under Tools." : "Update VS Code to 1.101 or later to use Revim from Copilot.");
     return;
@@ -98,8 +100,9 @@ async function connect(context: vscode.ExtensionContext, version: string): Promi
       const window = vscode.window.createTerminal({ name: `Connect ${picked.label}`, cwd: vscode.workspace.workspaceFolders?.[0]?.uri });
       window.show();
       window.sendText(terminal, false);
-      waitingFor(context, picked.label);
-      void vscode.window.showInformationMessage(`Press Enter in the terminal to connect ${picked.label}, then start a new session in this folder. If it says revim already exists, it is set up and only the new session is missing. The Revim side bar shows when it is connected.`);
+      const name = picked.id === "claude" ? "Claude Code" : picked.label;
+      waitingFor(context, name);
+      void vscode.window.showInformationMessage(`Press Enter in the terminal to connect ${name}, then start a new session in this folder. If it says revim already exists, it is set up and only the new session is missing. The Revim side bar shows when it is connected.`);
     } else {
       await vscode.env.clipboard.writeText(config!);
       void vscode.window.showInformationMessage(file ? `Settings copied. Paste them into ${file} in your project. If the file already lists servers, add only the revim entry.` : "MCP settings copied. Paste them into your agent's MCP configuration.");
