@@ -1,0 +1,155 @@
+// Runs the AI module against local servers that speak each provider's protocol. No real service is contacted.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const { build } = require("esbuild");
+
+let ai, agent, vscode, folder;
+test.before(async () => {
+  folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "revim-ai-")));
+  fs.mkdirSync(path.join(folder, "src"));
+  fs.writeFileSync(path.join(folder, "src", "pay.ts"), 'const apiKey = "sk-live-abcdefghijklmnopqrstuvwxyz123456";\nexport const pay = 1;\n');
+  fs.writeFileSync(path.join(folder, ".env"), "TOKEN=hidden-value\n");
+  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
+  ({ ai, agent, vscode } = require(path.join(folder, "bundle.cjs")));
+  vscode = vscode.default ?? vscode;
+});
+test.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+test.beforeEach(() => { for (const key of Object.keys(vscode.settings)) delete vscode.settings[key]; vscode.secrets.clear(); vscode.state.clear(); vscode.answers.length = 0; vscode.asked.length = 0; vscode.workspace.isTrusted = true; });
+
+const document = () => ({
+  schema: "https://revim.dev/schemas/revim.schema.json", formatVersion: "1.0", project: { name: "Shop" }, relationships: [], evidence: [], views: [], annotations: [],
+  nodes: [{ id: "pay", kind: "feature", title: "Pay", position: { x: 0, y: 0 }, sources: [{ path: "src/pay.ts" }, { path: ".env" }, { path: "../outside.ts" }] }]
+});
+const good = JSON.stringify({ title: "Paying", steps: [{ text: "Pay charges once.", certainty: "inferred", nodeIds: ["pay"] }], edits: [{ op: "update_node", id: "pay", title: "Payments" }] });
+async function serve(t, handler) {
+  const requests = [];
+  const server = http.createServer(async (request, response) => {
+    let body = ""; for await (const chunk of request) body += chunk;
+    const entry = { url: request.url, headers: request.headers, body: body ? JSON.parse(body) : undefined };
+    requests.push(entry); handler(entry, response, requests.length);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return { requests, url: `http://127.0.0.1:${server.address().port}` };
+}
+const chat = (response, content, extra = {}) => response.setHeader("content-type", "application/json").end(JSON.stringify({ choices: [{ message: { content }, finish_reason: "stop", ...extra }] }));
+const ask = (signal = new AbortController().signal) => new ai.Assistant(vscode.context).ask(document(), vscode.Uri.file(folder), "What does pay do?", "pay", signal);
+const local = url => Object.assign(vscode.settings, { provider: "openai-compatible", model: "local-model", baseUrl: `${url}/v1` });
+
+test("an OpenAI-compatible service answers with an explanation and a previewed edit", async t => {
+  const { requests, url } = await serve(t, (_request, response) => chat(response, `Here you go:\n\`\`\`json\n${good}\n\`\`\``));
+  local(url); vscode.answers.push("Send Map and Source");
+  const reply = await ask();
+  assert.equal(reply.explanation.title, "Paying");
+  assert.equal(reply.preview.document.nodes[0].title ?? "", "Payments");
+  assert.equal(reply.author, "local-model");
+  assert.equal(requests[0].url, "/v1/chat/completions");
+  const sent = JSON.stringify(requests[0].body);
+  assert.match(sent, /export const pay/);
+  assert.doesNotMatch(sent, /sk-live-|hidden-value/, "keys and environment files are not sent");
+  await ask().catch(() => undefined);
+  assert.equal(vscode.asked.filter(item => item.kind === "consent").length, 1, "permission is asked once");
+});
+
+test("nothing is sent without permission, in an untrusted workspace, or to a place the project chose", async t => {
+  const { requests, url } = await serve(t, (_request, response) => chat(response, good));
+  local(url);
+  vscode.answers.push(undefined);
+  assert.equal(await ask(), undefined);
+  vscode.answers.push("See What Is Sent");
+  assert.equal(await ask(), undefined);
+  assert.match(vscode.asked.at(-1).detail, /What does pay do/);
+  vscode.workspace.isTrusted = false;
+  await assert.rejects(ask(), /Trust this workspace/);
+  vscode.workspace.isTrusted = true;
+  delete vscode.settings.provider; vscode.settings["workspace.provider"] = "openai-compatible"; vscode.settings["workspace.baseUrl"] = url;
+  assert.equal(ai.settings(), undefined);
+  assert.equal(requests.length, 0);
+});
+
+test("map-only permission leaves source out, and a new destination asks again", async t => {
+  const { requests, url } = await serve(t, (_request, response) => chat(response, good));
+  const other = await serve(t, (_request, response) => chat(response, good));
+  local(url); vscode.answers.push("Send Map Only");
+  await ask();
+  assert.doesNotMatch(JSON.stringify(requests[0].body), /export const pay/);
+  local(other.url); vscode.answers.push(undefined);
+  assert.equal(await ask(), undefined);
+  assert.equal(other.requests.length, 0);
+});
+
+test("one unusable reply is corrected, a second is reported", async t => {
+  const { requests, url } = await serve(t, (_request, response, count) => chat(response, count === 2 ? good : "Sure! It pays."));
+  local(url); vscode.answers.push("Send Map Only");
+  assert.ok((await ask()).explanation);
+  assert.match(JSON.stringify(requests[1].body.messages.at(-1)), /not a JSON object/);
+  await assert.rejects(ask(), /could not be used/);
+  assert.equal(requests.length, 4);
+});
+
+test("failures are explained, redirects are refused and stopping stops", async t => {
+  const target = await serve(t, (_request, response) => chat(response, good));
+  let mode = "401";
+  const { url } = await serve(t, (_request, response) => {
+    if (mode === "401") { response.statusCode = 401; response.end(JSON.stringify({ error: { message: "bad key" } })); }
+    if (mode === "redirect") { response.statusCode = 307; response.setHeader("location", `${target.url}/v1/chat/completions`); response.end(); }
+    if (mode === "cut") chat(response, "{", { finish_reason: "length" });
+  });
+  local(url); vscode.answers.push("Send Map Only");
+  await assert.rejects(ask(), /401: bad key/);
+  mode = "redirect"; await assert.rejects(ask());
+  assert.equal(target.requests.length, 0);
+  mode = "cut"; await assert.rejects(ask(), /cut off/);
+  mode = "hang";
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 100);
+  assert.equal(await ask(controller.signal), undefined);
+});
+
+test("Claude is called through the official SDK with streaming and the refusal fallback", async t => {
+  let stop = "end_turn";
+  const { requests, url } = await serve(t, (request, response) => {
+    if (request.url.startsWith("/v1/models")) { response.setHeader("content-type", "application/json").end(JSON.stringify({ data: [{ id: "claude-haiku-5-5", type: "model" }, { id: "claude-opus-5-6", type: "model" }], has_more: false, first_id: "a", last_id: "b" })); return; }
+    response.setHeader("content-type", "text/event-stream");
+    const events = [{ type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "claude-opus-5-6", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } },
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: good } }, { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 9 } }, { type: "message_stop" }];
+    response.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
+  });
+  const saved = process.env.ANTHROPIC_BASE_URL;
+  process.env.ANTHROPIC_BASE_URL = url;
+  t.after(() => { if (saved === undefined) delete process.env.ANTHROPIC_BASE_URL; else process.env.ANTHROPIC_BASE_URL = saved; });
+  vscode.answers.push(detail => detail.items.find(item => item.provider === "anthropic"), "test-key", detail => detail.items[0]);
+  assert.equal(await new ai.Assistant(vscode.context).choose(), true, JSON.stringify(vscode.asked));
+  assert.equal(vscode.settings.model, "claude-opus-5-6");
+  assert.ok(!JSON.stringify(vscode.settings).includes("test-key"), "the key is kept out of settings");
+  vscode.answers.push("Send Map Only");
+  assert.ok((await ask()).explanation);
+  const { body, headers } = requests.at(-1);
+  assert.equal(headers.authorization, "Bearer test-key");
+  assert.equal(body.stream, true);
+  assert.equal(body.fallbacks, "default");
+  assert.match(headers["anthropic-beta"], /server-side-fallback/);
+  stop = "refusal"; await assert.rejects(ask(), /declined/);
+  await new ai.Assistant(vscode.context).forget();
+  assert.equal(vscode.secrets.size, 0);
+  assert.equal(ai.settings(), undefined);
+});
+
+test("addresses must be encrypted unless they are on this computer", () => {
+  for (const url of ["https://api.example.com/v1", "http://localhost:11434/v1", "http://127.0.0.1:1/v1", "http://[::1]:1/v1"]) assert.ok(ai.checkedUrl(url));
+  for (const url of ["http://api.example.com/v1", "http://localhost.evil.com/v1", "file:///etc/passwd", "https://user:pass@x.com", "nonsense"]) assert.throws(() => ai.checkedUrl(url), undefined, url);
+});
+
+test("setup commands quote paths and match each agent's syntax", { skip: process.platform === "win32" }, () => {
+  const server = "/Users/a b/it's/revim.cjs", quoted = `'/Users/a b/it'\\''s/revim.cjs'`;
+  const node = { command: "node", env: {} };
+  assert.equal(agent.setupFor("claude", server, node).terminal, `claude mcp add revim -- node ${quoted} mcp`);
+  assert.equal(agent.setupFor("codex", server, node).terminal, `codex mcp add revim -- node ${quoted} mcp`);
+  assert.equal(agent.setupFor("gemini", server, node).terminal, `gemini mcp add --scope project revim node ${quoted} mcp`);
+  assert.deepEqual(JSON.parse(agent.setupFor("cursor", server, node).config), { mcpServers: { revim: { command: "node", args: [server, "mcp"] } } });
+});

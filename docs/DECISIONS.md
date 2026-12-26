@@ -1,0 +1,83 @@
+# Decisions
+
+Each entry says what was chosen, why, and what would change it. Newest first.
+
+## 20. The master specification is one Markdown file, and the portal is built from it (2026-12-26)
+
+The HTML portal is generated from the documents in this repository, and a check fails when they differ. **Deviation from the specification:** `docs/design/` is one design book instead of 14 files, and `research/` has one file per question instead of 27 folders. Most would have been empty.
+
+## 19. The first release has no cost engine, sandbox or scanner (2026-12-26)
+
+Each would be a claim that Revim cannot support yet. The map, the requirements and the agent tools are useful without them. The designs are written down, so they can be judged before they are built.
+
+## 18. The computer is listed by name only, and only when asked (2026-12-26)
+
+Asking each tool for its version would mean running programs found on the search path. Names are enough to say "you already have Docker". Subscriptions are typed in by the person, because Revim must not read accounts.
+
+## 17. SQL and web links come from literal text (2026-12-26)
+
+A browser call is linked to a route when the method and path match, and a query to a table when the name is written in the code. A name built at run time gives no link. A missing link is better than a wrong one. **Revisit** when the accuracy test exists.
+
+## 16. Only a person approves and confirms (2026-12-26)
+
+Code enforces this in the edit operations, not only in the prompt. An agent may record a failure, because a false alarm costs less than a false success. **Limit:** an agent that edits the file directly can get around it.
+
+## 15. No completion percentage (2026-12-26)
+
+An average hides the one missing feature that matters, and invites work on the number. Revim shows counts per state and names every unmet criterion.
+
+## 14. Requirement states are computed, not stored (2026-12-26)
+
+A stored "done" stays after the code has gone. The state follows from links, results and a fingerprint of the linked code. **Revisit** the fingerprint, which does not see changes inside a function.
+
+## 13. Languages other than TypeScript are read without a parser (2026-12-26)
+
+Python, Go, Java and Kotlin adapters mask strings and comments, then read imports and exported names. That needs no native code or download and covers what the map shows. It cannot follow use without an import. **Revisit** Tree-sitter when a language needs more than imports.
+
+## 12. A reader brings their own model (2026-12-26)
+
+Four routes cover most people: VS Code models, Ollama, Claude through the official SDK, and any OpenAI-compatible address. Revim offers no model or account of its own. Claude Opus 5.6 is the suggested Claude model, with the API's refusal fallback switched on. Consent is per project and destination, and project settings cannot choose the destination.
+
+## 11. Agents edit the map directly; built-in AI asks first (2026-12-26)
+
+Someone who tells their agent to change the map has already asked for it, and the agent has its own permission prompts. So `revim_edit` applies at once, and is attributed and undoable. An answer inside Revim may contain changes the reader did not ask for, so those are listed first. Neither can touch source code.
+
+## 10. Agents connect through a local MCP server (2026-12-26)
+
+Every agent we target speaks MCP, so one server covers them. It uses standard input and output, so there is no port to protect. The official SDK supports both the 2026-07-28 protocol and the older handshake. Revim prepares the setup command and the reader runs it.
+
+## 9. The editor is its own package (2026-12-26)
+
+The canvas moved from the extension's `media/` folder to `@revim/editor` and talks to its host through messages. The HTML export and VS Code run the same code, which shows the boundary holds. No UI framework was added: the bundle is about 70 KB. **Revisit** if canvases regularly show more than a few hundred cards.
+
+## 8. Revim lays out graphs itself (2026-12-26)
+
+A 130-line layered layout and a wire router replace the idea of adding ELK. They give the same result every time and need no dependency. Layout runs only for new documents and when someone asks, so saved positions never move. **Revisit** if real projects show too many crossings.
+
+## 7. Built-in answers use no AI (2026-12-26)
+
+Seven questions are answered from the graph. They are immediate, private and cannot invent facts. An AI answer is something the user brings, and it goes through the same validated protocol.
+
+## 6. People outrank the analyzer (2026-12-26)
+
+Re-analysis replaces what the analyzer found and keeps what people wrote: names, groups, positions, notes and evidence. New files join the group that already owns most of their folder. A claim loses its confirmation when its evidence disappears.
+
+## 5. A summary wire is as certain as its groups (2026-12-26)
+
+Imports are facts, but a group guessed from folder names is not. A wire between two groups is confirmed only when people maintain both.
+
+## 4. History is separate from Git (2026-12-26)
+
+Snapshots describe the architecture, are limited to 30 and 2 MB, and cannot restore source. They live in VS Code workspace storage so documents stay small. **Revisit** when history needs to be shared.
+
+## 3. Claims have a plane and a certainty
+
+"Documented", "detected" and "verified" are different statements. One status field cannot hold them without overclaiming.
+
+## 2. The TypeScript compiler reads the source
+
+It is exact for the two supported languages and already a dependency. **Revisit** Tree-sitter or SCIP when a third language is added.
+
+## 1. `.revim` is JSON in a text editor
+
+People can read it, Git can merge it, and VS Code supplies save, undo and backup.

@@ -1,0 +1,206 @@
+// Runs inside the real VS Code extension host via --extensionTestsPath.
+const vscode = require('vscode');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const { appendFileSync } = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+let note = () => {};
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function eventually(predicate, label, timeout = 12000) {
+  const start = Date.now();
+  note(`waiting: ${label}`);
+  while (Date.now() - start < timeout) {
+    if (await predicate()) return;
+    await delay(100);
+  }
+  throw new Error(`Timed out: ${label}`);
+}
+
+/** Runs code in, and sends real mouse input to, the Revim canvas through the editor's own debugging port. */
+async function canvas(use) {
+  note('canvas');
+  const targets = await (await fetch(`http://127.0.0.1:${process.env.REVIM_DEBUG_PORT}/json`)).json();
+  for (const target of targets.filter(item => item.type === 'iframe')) {
+    const socket = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; setTimeout(() => reject(new Error('The canvas debugger did not open')), 8000).unref(); });
+    const waiting = new Map(), contexts = [];
+    let id = 0;
+    socket.onmessage = event => { const message = JSON.parse(event.data); if (message.id) waiting.get(message.id)(message); else if (message.method === 'Runtime.executionContextCreated') contexts.push(message.params.context.id); };
+    // A call that is never answered must fail the test with its name, not hang it.
+    const send = (method, params = {}) => { note(`  ${method} ${JSON.stringify(params).slice(0, 120)}`); return new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error(`No answer to ${method} ${JSON.stringify(params).slice(0, 200)}`)), 8000); waiting.set(++id, message => { clearTimeout(timer); resolve(message); }); socket.send(JSON.stringify({ id, method, params })); }); };
+    try {
+      await send('Runtime.enable'); await delay(100);
+      for (const contextId of contexts) {
+        const evaluate = async body => { const { result } = await send('Runtime.evaluate', { expression: `(() => { ${body} })()`, contextId, returnByValue: true }); if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description); return result?.result?.value; };
+        if (!await evaluate(`return Boolean(document.getElementById('revim'))`)) continue;
+        const mouse = (type, x, y, pressed = true) => send('Input.dispatchMouseEvent', { type, x, y, button: pressed ? 'left' : 'none', buttons: pressed && type !== 'mouseReleased' ? 1 : 0, clickCount: 1 });
+        const centre = selector => evaluate(`const item = document.querySelector(${JSON.stringify(selector)}); if (!item) return null; const box = item.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 24) };`);
+        const press = async (selector, dx = 0, dy = 0) => {
+          const at = await centre(selector);
+          assert.ok(at, `${selector} is on the canvas`);
+          const cover = await evaluate(`const item = document.querySelector(${JSON.stringify(selector)}), top = document.elementFromPoint(${at.x}, ${at.y}); return item.contains(top) ? '' : (top?.className || top?.tagName || 'nothing') + ' in a view ' + innerWidth + ' px wide';`);
+          assert.equal(cover, '', `${selector} can be clicked, but something is on top of it`);
+          await mouse('mouseMoved', at.x, at.y, false); await mouse('mousePressed', at.x, at.y);
+          for (let step = 1; dx || dy ? step <= 5 : false; step += 1) await mouse('mouseMoved', at.x + dx * step / 5, at.y + dy * step / 5);
+          await mouse('mouseReleased', at.x + dx, at.y + dy); await delay(150);
+        };
+        return await use({ evaluate, press, send });
+      }
+    } finally { socket.close(); }
+  }
+  throw new Error('The Revim canvas was not found');
+}
+
+exports.run = async () => {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  assert.ok(folder && path.basename(folder.uri.fsPath) === 'fixture', 'Use the isolated test fixture launcher');
+  assert.ok(await fs.stat(path.join(folder.uri.fsPath, '.revim-host-fixture')));
+  const started = Date.now(), checks = { list: [], push(text) { this.list.push(text); note(text); } };
+  note = text => appendFileSync(path.join(folder.uri.fsPath, 'host-progress.log'), `${((Date.now() - started) / 1000).toFixed(1)} s  ${text}\n`);
+  const resultPath = path.join(folder.uri.fsPath, 'host-result.json');
+  const write = (name, content) => vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder.uri, name), Buffer.from(content));
+  try {
+    const extension = vscode.extensions.getExtension('revim.revim-vscode');
+    assert.ok(extension, 'Development extension is installed');
+    await extension.activate();
+    assert.ok(vscode.workspace.isTrusted, 'Isolated fixture must be trusted');
+    await vscode.commands.executeCommand('workbench.action.closeSidebar');
+    await vscode.commands.executeCommand('revim.analyzeWorkspace');
+    const architectureUri = vscode.Uri.joinPath(folder.uri, 'architecture.revim');
+    const document = await vscode.workspace.openTextDocument(architectureUri);
+    const graph = () => JSON.parse(document.getText());
+    assert.ok(graph().nodes.some(node => node.id === 'file:src/main.ts'));
+    checks.push('Real analyzeWorkspace command creates architecture document');
+    await vscode.commands.executeCommand('vscode.openWith', architectureUri, 'revim.visualDocument');
+    await eventually(() => vscode.window.tabGroups.all.some(group => group.tabs.some(tab => tab.input?.viewType === 'revim.visualDocument')), 'custom editor tab');
+    checks.push('Custom editor opens in actual VS Code host');
+    await delay(1500);
+    assert.equal(document.isDirty, false, 'Opening a document must not modify it');
+    checks.push('Opening the visual editor leaves the document unmodified');
+    const main = '[data-node-id="file:src/main.ts"]';
+    // The file sits inside a group, so the group is opened first.
+    async function reveal({ evaluate, press }) {
+      if (await evaluate(`return Boolean(document.querySelector('${main}'))`)) return;
+      const group = await evaluate(`return document.querySelector('.stage [data-node-id]').dataset.nodeId`);
+      await press(`[data-node-id="${group}"]`);
+      await evaluate(`document.querySelector('[data-node-id="${group}"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+      await delay(300);
+    }
+    await eventually(async () => { try { return await canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.stage [data-node-id]') && document.querySelector('[aria-label^="Vision"]'))`)); } catch { return false; } }, 'the canvas is ready');
+    if (process.env.REVIM_HOST_PART === 'vision') await visionChecks(); else await liveChecks();
+    const commands = await vscode.commands.getCommands(true);
+    for (const name of ['connectAgent', 'chooseAi', 'forgetAi', 'showResources']) assert.ok(commands.includes(`revim.${name}`));
+    await fs.writeFile(resultPath, JSON.stringify({ passed: true, version: vscode.version, checks: checks.list }, null, 2));
+    console.log('REVIM HOST TEST PASS', checks.list.length);
+
+    async function liveChecks() {
+    const initial = graph();
+    const sourceNode = initial.nodes.find(node => node.id === 'file:src/main.ts');
+    sourceNode.position = { x: 733, y: 219 };
+    initial.annotations.push({ id: 'manual-host-note', text: 'preserved during live updates' });
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(architectureUri, new vscode.Range(0, 0, document.lineCount, 0), JSON.stringify(initial, null, 2));
+    assert.ok(await vscode.workspace.applyEdit(edit));
+    await document.save();
+    await write('src/helper.ts', 'export const helper = 42;\n');
+    await write('src/main.ts', 'import { helper } from "./helper";\nexport const main = helper;\n');
+    await eventually(() => graph().nodes.some(node => node.id === 'file:src/helper.ts') && graph().relationships.some(edge => edge.source === 'file:src/main.ts' && edge.target === 'file:src/helper.ts'), 'watcher adds source and import');
+    assert.deepEqual(graph().nodes.find(node => node.id === 'file:src/main.ts').position, { x: 733, y: 219 });
+    assert.equal(graph().annotations[0].id, 'manual-host-note');
+    checks.push('Live saved-source add/import updates preserve layout and annotation');
+    const lastValid = document.getText();
+    await write('src/main.ts', 'import { from "./helper";');
+    await delay(2500);
+    assert.equal(document.getText(), lastValid, 'Invalid source must preserve last graph');
+    checks.push('Invalid source preserves last valid architecture');
+    await write('src/main.ts', 'export const main = 1;\n');
+    await vscode.workspace.fs.delete(vscode.Uri.joinPath(folder.uri, 'src/helper.ts'));
+    await eventually(() => !graph().nodes.some(node => node.id === 'file:src/helper.ts'), 'watcher removes deleted source');
+    assert.deepEqual(graph().nodes.find(node => node.id === 'file:src/main.ts').position, { x: 733, y: 219 });
+    checks.push('Live deletion removes stale source and preserves existing position');
+    await eventually(() => !document.isDirty, 'live updates are saved, so an agent never meets unsaved text');
+    // Many changes in a row overlap with saving; the last one must be saved too.
+    for (let index = 0; index < 12; index += 1) { await write('src/burst.ts', `export const burst${index} = ${index};\n`); await delay(index % 3 * 220); }
+    await eventually(() => document.getText().includes('burst11') && !document.isDirty, 'a burst of changes ends up saved');
+    await vscode.workspace.fs.delete(vscode.Uri.joinPath(folder.uri, 'src/burst.ts'));
+    await eventually(() => !graph().nodes.some(node => node.id === 'file:src/burst.ts') && !document.isDirty, 'burst file removed and saved');
+    checks.push('Overlapping live updates all end up saved');
+
+    const position = () => graph().nodes.find(node => node.id === 'file:src/main.ts').position;
+    await canvas(async ({ evaluate, press }) => {
+      await reveal({ evaluate, press });
+      await press(main);
+      assert.match(await evaluate(`return document.querySelector('.inspector h2').textContent`), /main/i);
+      assert.ok(await evaluate(`return Boolean(document.querySelector('.ask-form textarea'))`));
+    });
+    checks.push('Clicking a card with the mouse shows it in the inspector');
+    const before = position();
+    await canvas(({ press }) => press(main, 90, 60));
+    await eventually(() => position().x !== before.x, 'dragged position reaches the document');
+    await eventually(() => !document.isDirty, 'canvas change is saved');
+    checks.push('Dragging a card moves it in the document and saves it');
+    await write('src/later.ts', 'export const later = 1;\n');
+    await eventually(() => graph().nodes.some(node => node.id === 'file:src/later.ts'), 'a live update after the drag');
+    await delay(400);
+    await canvas(({ press }) => press('[aria-label="Undo canvas change"]'));
+    await eventually(() => position().x === before.x && position().y === before.y, 'undo restores the position');
+    assert.ok(graph().nodes.some(node => node.id === 'file:src/later.ts'), 'undo keeps what the live update added');
+    checks.push('Canvas undo still works after a live update, and keeps that update');
+
+    const agent = (...args) => execFileSync(process.execPath, [path.join(__dirname, '..', 'out', 'revim.cjs'), ...args], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' });
+    await write('edits.json', JSON.stringify([{ op: 'update_node', id: 'file:src/main.ts', title: 'Renamed by an agent' }]));
+    agent('edit', path.join(folder.uri.fsPath, 'edits.json'), folder.uri.fsPath);
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelector('.stage').textContent.includes('Renamed by an agent')`)), 'agent edit appears on the canvas');
+    checks.push('An edit made outside VS Code by the agent server appears on the open canvas');
+    await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(folder.uri, '.revim'));
+    await write('.revim/explanation.json', JSON.stringify({ protocolVersion: '1.0', title: 'From an agent', steps: [{ id: 'one', text: 'This is the entry point.', certainty: 'inferred', evidenceRefs: [], actions: [{ type: 'focus', nodeIds: ['file:src/main.ts'] }] }] }));
+    await eventually(() => canvas(({ evaluate }) => evaluate(`const player = document.querySelector('.player'); return !player.hidden && player.textContent.includes('This is the entry point.')`)), 'explanation plays');
+    checks.push('An explanation left by an agent plays on the canvas');
+
+    }
+    async function visionChecks() {
+    // The Vision panel: a person writes down the goal, links code, and is the only one who can confirm a result.
+    const requirement = () => (graph().requirements ?? [])[0];
+    const pressText = async ({ evaluate, press }, scope, text) => {
+      assert.ok(await evaluate(`const item = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find(button => button.textContent.trim() === ${JSON.stringify(text)}); document.querySelectorAll('[data-host-test]').forEach(old => old.removeAttribute('data-host-test')); if (item) { item.setAttribute('data-host-test', ''); item.scrollIntoView({ block: 'center' }); } return Boolean(item);`), `a "${text}" button is shown`);
+      await press('[data-host-test]');
+    };
+    const type = async ({ press, send, evaluate }, selector, text) => { await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`); await press(selector); await send('Input.insertText', { text }); };
+    const has = (evaluate, text) => evaluate(`return [...document.querySelectorAll('.requirement button')].some(button => button.textContent.trim() === ${JSON.stringify(text)})`);
+    await canvas(async tools => {
+      await tools.press('[aria-label^="Vision"]');
+      await type(tools, '.vision-goal textarea', 'A tool that prints one number');
+      await pressText(tools, '.vision-goal', 'Save vision');
+    });
+    await eventually(() => graph().vision?.statement === 'A tool that prints one number' && graph().vision.approval === 'approved', 'the typed vision reaches the document as approved');
+    await canvas(async tools => {
+      await type(tools, '[data-section="vision-add"] input', 'Print the number');
+      await type(tools, '[data-section="vision-add"] label:last-of-type textarea', 'It prints 1');
+      await pressText(tools, '[data-section="vision-add"]', 'Add requirement');
+    });
+    await eventually(() => requirement()?.criteria[0]?.text === 'It prints 1', 'the typed requirement reaches the document');
+    checks.push('A vision and a requirement typed in the panel are saved');
+    await canvas(async tools => {
+      await reveal(tools);
+      await tools.press('.requirement summary');
+      assert.equal(await has(tools.evaluate, 'It works'), false, 'nothing can be confirmed before code is linked');
+      await tools.press(main); // The Vision panel stays open while parts are selected.
+      await pressText(tools, '.requirement', 'Link main.ts');
+    });
+    await eventually(() => requirement().nodeIds?.[0] === 'file:src/main.ts', 'the selected part is linked');
+    await canvas(tools => pressText(tools, '.requirement', 'It works'));
+    await eventually(() => requirement().criteria[0].result === 'passed', 'a person confirms the result');
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.requirement.state-verified'))`)), 'the panel shows it as confirmed');
+    checks.push('Linking the selected part and confirming a result works only once code is linked');
+    await write('src/helper.ts', 'export const helper = 42;\n');
+    await write('src/main.ts', 'import { helper } from "./helper";\nexport const main = helper;\n');
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.requirement.state-recheck'))`)), 'a change in what the code relies on asks for a new check');
+    checks.push('Changing what the linked code relies on asks for the result to be checked again');
+    }
+  } catch (error) {
+    await fs.writeFile(resultPath, JSON.stringify({ passed: false, version: vscode.version, checks: checks.list, error: error.stack }, null, 2));
+    throw error;
+  }
+};

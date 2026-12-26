@@ -1,0 +1,99 @@
+{
+  "annotations": [],
+  "formatVersion": "1.0",
+  "nodes": [
+    {
+      "id": "web",
+      "kind": "application",
+      "position": {"x":60,"y":176},
+      "presentation": {"icon":"screen","tone":"blue"},
+      "summary": "TypeScript. Waits for a promise, and the page stays usable.",
+      "tags": ["illustration"],
+      "title": "Search page",
+      "verified": "proposed"
+    },
+    {
+      "id": "gateway",
+      "kind": "service",
+      "position": {"x":408,"y":176},
+      "presentation": {"icon":"service","tone":"teal"},
+      "summary": "Go. One goroutine per request, joined through a channel.",
+      "tags": ["illustration"],
+      "title": "Gateway",
+      "verified": "proposed"
+    },
+    {
+      "id": "handler",
+      "kind": "software:api",
+      "parentId": "gateway",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"api","tone":"teal"},
+      "summary": "Asks two services at once, with a time limit.",
+      "tags": ["illustration"],
+      "title": "Search handler",
+      "verified": "proposed"
+    },
+    {
+      "id": "channel",
+      "kind": "go:channel",
+      "parentId": "gateway",
+      "position": {"x":408,"y":60},
+      "presentation": {"icon":"event","tone":"teal"},
+      "summary": "Blocks until a result or the time limit arrives.",
+      "tags": ["illustration"],
+      "title": "Results channel",
+      "verified": "proposed"
+    },
+    {
+      "id": "ranker",
+      "kind": "service",
+      "position": {"x":756,"y":292},
+      "presentation": {"icon":"logic","tone":"violet"},
+      "summary": "Python. Runs a model that turns text into numbers.",
+      "tags": ["illustration"],
+      "title": "Meaning of the sentence",
+      "verified": "proposed"
+    },
+    {
+      "id": "index",
+      "kind": "component",
+      "position": {"x":756,"y":60},
+      "presentation": {"icon":"component","tone":"orange"},
+      "summary": "Rust. Borrows the stored vectors and never copies them.",
+      "tags": ["illustration"],
+      "title": "Vector index",
+      "verified": "proposed"
+    },
+    {
+      "id": "db",
+      "kind": "software:table",
+      "position": {"x":1104,"y":176},
+      "presentation": {"icon":"table","tone":"amber"},
+      "summary": "SQL. A row appears only when its transaction commits.",
+      "tags": ["illustration"],
+      "title": "Photos",
+      "verified": "proposed"
+    }
+  ],
+  "project": {
+    "description": "Illustration, written by hand. Not an analysis of a real project. Searching photos by a sentence. Each language keeps its own meaning: a promise, a channel, a borrowed value and a transaction are not the same thing.",
+    "name": "One feature in four languages"
+  },
+  "relationships": [
+    {"certainty":"proposed","id":"web->handler:calls","kind":"calls","label":"HTTP, waits","source":"web","target":"handler"},
+    {"certainty":"proposed","id":"handler->ranker:calls","kind":"calls","label":"gRPC, at most 200 ms","source":"handler","target":"ranker"},
+    {"certainty":"proposed","id":"ranker->channel:sends","kind":"sends","label":"numbers","source":"ranker","target":"channel"},
+    {"certainty":"proposed","id":"channel->index:calls","kind":"calls","label":"search","source":"channel","target":"index"},
+    {"certainty":"proposed","id":"index->db:reads","kind":"reads","label":"photo identities","source":"index","target":"db"},
+    {
+      "certainty": "proposed",
+      "id": "handler->channel:receives",
+      "kind": "receives",
+      "label": "first answer or time limit",
+      "source": "handler",
+      "target": "channel"
+    }
+  ],
+  "schema": "https://revim.dev/schemas/revim.schema.json",
+  "views": []
+}

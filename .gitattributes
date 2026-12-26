@@ -1,0 +1,2 @@
+# The same line endings everywhere, so that generated files compare equal on Windows.
+* text=auto eol=lf

@@ -1,0 +1,191 @@
+// Talks to the bundled server exactly as a coding agent does: a child process, JSON-RPC lines on stdin and stdout.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const readline = require("node:readline");
+const { spawn, spawnSync } = require("node:child_process");
+const server = path.join(__dirname, "..", "out", "revim.cjs");
+
+function project(t) {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "revim-mcp-")));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(folder, "src"));
+  fs.writeFileSync(path.join(folder, "src", "main.ts"), 'import { pay } from "./pay";\nexport const main = pay;\n');
+  fs.writeFileSync(path.join(folder, "src", "pay.ts"), "// Charges a customer once.\nexport const pay = 1;\n");
+  return folder;
+}
+function connect(t, folder, { modern = false, name = "Test Agent" } = {}) {
+  const child = spawn(process.execPath, [server, "mcp", folder], { stdio: ["pipe", "pipe", "pipe"] });
+  let errors = "", id = 0;
+  child.stderr.on("data", chunk => { errors += chunk; });
+  const waiting = new Map();
+  readline.createInterface({ input: child.stdout }).on("line", line => { const message = JSON.parse(line); waiting.get(message.id)?.(message); });
+  t.after(() => child.kill());
+  const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name, version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} };
+  const request = (method, params = {}) => new Promise((resolve, reject) => {
+    id += 1;
+    const timer = setTimeout(() => reject(new Error(`No answer to ${method}. ${errors}`)), 10000);
+    waiting.set(id, message => { clearTimeout(timer); resolve(message); });
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: modern ? { ...params, _meta: meta } : params })}\n`);
+  });
+  const start = async () => {
+    if (modern) return request("server/discover");
+    const answer = await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name, version: "1" } });
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+    return answer;
+  };
+  const call = async (tool, input = {}) => {
+    const { result, error } = await request("tools/call", { name: tool, arguments: input });
+    if (error) return { failed: true, text: error.message };
+    const text = result.content[0].text;
+    return result.isError ? { failed: true, text } : JSON.parse(text);
+  };
+  return { request, start, call };
+}
+const read = folder => JSON.parse(fs.readFileSync(path.join(folder, "architecture.revim"), "utf8"));
+
+for (const modern of [false, true]) test(`an agent using the ${modern ? "2026-07-28" : "older"} protocol creates, reads, edits and undoes a map`, async t => {
+  const folder = project(t);
+  const { request, start, call } = connect(t, folder, { modern });
+  const hello = await start();
+  assert.ok(hello.result, JSON.stringify(hello));
+  const { result: { tools } } = await request("tools/list");
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_edit", "revim_explain", "revim_find", "revim_node", "revim_overview", "revim_refresh", "revim_resources", "revim_show", "revim_undo", "revim_vision"]);
+  assert.match((await call("revim_overview")).text, /revim_refresh/);
+  assert.equal((await call("revim_refresh")).files, 2);
+  assert.equal((await call("revim_refresh")).changed, false, "refreshing twice changes nothing");
+  assert.equal((await call("revim_find", { query: "pay" })).matches[0].id, "file:src/pay.ts");
+  const { revision } = await call("revim_overview");
+  const edited = await call("revim_edit", { reason: "Plan refunds", revision, edits: [
+    { op: "add_node", id: "refunds", title: "Refunds", kind: "feature", planned: true, summary: "Returns money to a customer" },
+    { op: "connect", source: "refunds", target: "file:src/pay.ts", kind: "depends-on" },
+    { op: "update_node", id: "file:src/pay.ts", title: "Payments" }
+  ] });
+  assert.equal(edited.applied, true, edited.text);
+  const saved = read(folder);
+  assert.ok(saved.nodes.some(node => node.id === "refunds"));
+  assert.match(JSON.stringify(saved.evidence.filter(item => item.kind === "agent-report")), /Test Agent/);
+  assert.match((await call("revim_edit", { reason: "stale", revision, edits: [{ op: "describe_project", description: "x" }] })).text, /changed since/);
+  await call("revim_refresh");
+  const kept = read(folder);
+  assert.ok(kept.nodes.some(node => node.id === "refunds"), "planned parts survive a refresh");
+  assert.equal(kept.nodes.find(node => node.id === "file:src/pay.ts").presentation.title, "Payments");
+  assert.ok((await call("revim_undo")).undone.length);
+  assert.ok(!read(folder).nodes.some(node => node.id === "refunds"));
+  assert.match(fs.readFileSync(path.join(folder, "src", "pay.ts"), "utf8"), /pay = 1/, "source is untouched");
+});
+
+test("edits are all or nothing, and dry runs save nothing", async t => {
+  const folder = project(t);
+  const { start, call } = connect(t, folder);
+  await start(); await call("revim_refresh");
+  const before = fs.readFileSync(path.join(folder, "architecture.revim"), "utf8");
+  const add = { op: "add_node", id: "a", title: "A", kind: "feature" };
+  assert.match((await call("revim_edit", { reason: "x", edits: [add, { op: "connect", source: "a", target: "missing", kind: "depends-on" }] })).text, /Nothing was changed/);
+  assert.ok((await call("revim_edit", { reason: "x", edits: [{ op: "remove_node", id: "file:src/pay.ts" }] })).failed, "a part found in source cannot be removed");
+  assert.equal((await call("revim_edit", { reason: "x", dryRun: true, edits: [add] })).applied, false);
+  assert.equal(fs.readFileSync(path.join(folder, "architecture.revim"), "utf8"), before);
+});
+
+test("an agent cannot read or write outside the project", async t => {
+  const folder = project(t);
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "revim-out-")));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const { start, call } = connect(t, folder);
+  await start(); await call("revim_refresh");
+  const secret = path.join(outside, "secret.revim");
+  fs.copyFileSync(path.join(folder, "architecture.revim"), secret);
+  const before = fs.readFileSync(secret, "utf8");
+  const attempts = [`../${path.basename(outside)}/secret.revim`, secret, "src/pay.ts", "../package.json"];
+  if (process.platform !== "win32") {
+    fs.symlinkSync(secret, path.join(folder, "link.revim")); fs.symlinkSync(outside, path.join(folder, "linked"));
+    attempts.push("link.revim", "linked/secret.revim", "linked/new.revim");
+  }
+  for (const map of attempts) for (const [tool, input] of [["revim_overview", {}], ["revim_refresh", {}], ["revim_edit", { reason: "x", edits: [{ op: "describe_project", description: "owned" }] }]])
+    assert.ok((await call(tool, { ...input, map })).failed, `${tool} ${map}`);
+  assert.equal(fs.readFileSync(secret, "utf8"), before);
+  assert.deepEqual(fs.readdirSync(outside), ["secret.revim"]);
+  if (process.platform === "win32") return;
+  // A project may ship a hostile .revim folder; showing an explanation must not write through it.
+  const show = () => call("revim_show", { title: "Hi", steps: [{ text: "One", nodeIds: ["file:src/pay.ts"] }] });
+  fs.symlinkSync(outside, path.join(folder, ".revim"));
+  assert.ok((await show()).failed);
+  fs.unlinkSync(path.join(folder, ".revim")); fs.mkdirSync(path.join(folder, ".revim"));
+  fs.symlinkSync(path.join(outside, "planted"), path.join(folder, ".revim", ".gitignore"));
+  assert.equal((await show()).shown, 1);
+  assert.deepEqual(fs.readdirSync(outside), ["secret.revim"]);
+});
+
+test("an explanation is checked: unknown parts are dropped and unsupported certainty is lowered", async t => {
+  const folder = project(t);
+  const { start, call } = connect(t, folder);
+  await start(); await call("revim_refresh");
+  const shown = await call("revim_show", { title: "How paying works", steps: [{ text: "Main calls pay.", certainty: "confirmed", nodeIds: ["file:src/pay.ts", "ghost"] }] });
+  assert.deepEqual(shown.certainty, ["inferred"]);
+  const saved = JSON.parse(fs.readFileSync(path.join(folder, ".revim", "explanation.json"), "utf8"));
+  assert.doesNotMatch(JSON.stringify(saved), /ghost/);
+  assert.equal(fs.readFileSync(path.join(folder, ".revim", ".gitignore"), "utf8"), "*\n");
+});
+
+test("agents without MCP can apply the same edits from the command line", t => {
+  const folder = project(t);
+  assert.equal(spawnSync(process.execPath, [server, folder]).status, 0);
+  const run = edits => spawnSync(process.execPath, [server, "edit", "-", folder], { input: JSON.stringify(edits), encoding: "utf8" });
+  const good = run([{ op: "update_node", id: "file:src/pay.ts", title: "Payments" }]);
+  assert.equal(good.status, 0, good.stderr);
+  assert.equal(run([{ op: "run_command", command: "rm" }]).status, 1);
+});
+
+test("an agent can suggest and link requirements but cannot approve or confirm them", async t => {
+  const folder = project(t);
+  fs.writeFileSync(path.join(folder, "src", "pay.test.ts"), 'import { pay } from "./pay";\n');
+  const { start, call } = connect(t, folder);
+  await start();
+  await call("revim_refresh");
+  const edit = edits => call("revim_edit", { edits, reason: "Record the goal" });
+  assert.equal((await edit([{ op: "set_vision", text: "Take payments" }, { op: "add_requirement", id: "r", title: "Charge once", criteria: ["A second click does not charge again"], nodeIds: ["file:src/pay.ts"] }])).applied, true);
+  let goal = await call("revim_vision");
+  assert.equal(goal.vision.approval, "suggested");
+  assert.equal(goal.requirements[0].state, "suggested");
+  assert.match((await edit([{ op: "update_requirement", id: "r", approved: true }])).text, /only a person/);
+  assert.match((await edit([{ op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }])).text, /only a person/);
+  // The way a person approves it in the editor.
+  const file = path.join(folder, "architecture.revim");
+  const document = read(folder);
+  document.requirements[0].approval = "approved";
+  fs.writeFileSync(file, JSON.stringify(document));
+  assert.equal((await edit([{ op: "check_criterion", id: "r", criterionId: "criterion-1", sources: [{ path: "src/pay.test.ts", line: 1 }] }])).applied, true);
+  await call("revim_refresh");
+  goal = await call("revim_vision");
+  assert.equal(goal.requirements[0].state, "unverified");
+  assert.equal(goal.requirements[0].criteria[0].state, "test-linked");
+  // A renamed file keeps its requirement; a deleted one is reported as lost.
+  fs.renameSync(path.join(folder, "src", "pay.ts"), path.join(folder, "src", "payments.ts"));
+  for (const name of ["main.ts", "pay.test.ts"]) fs.writeFileSync(path.join(folder, "src", name), fs.readFileSync(path.join(folder, "src", name), "utf8").replace("./pay", "./payments"));
+  await call("revim_refresh");
+  const after = (await call("revim_vision")).requirements[0];
+  assert.ok(after.state === "unverified" && after.nodeIds[0] === "file:src/payments.ts" || after.state === "broken" && after.lostNodeIds[0] === "file:src/pay.ts", JSON.stringify(after));
+  const gaps = spawnSync(process.execPath, [server, "gaps", folder], { encoding: "utf8" });
+  assert.match(gaps.stdout, /Goal \(suggested, not approved\): Take payments/);
+  assert.match(gaps.stdout, /A second click does not charge again/);
+});
+
+test("the resource inventory starts nothing and names no person, folder or secret", async t => {
+  const folder = project(t);
+  const bin = path.join(folder, "bin"), marker = path.join(folder, "started");
+  fs.mkdirSync(bin);
+  // Would leave a file behind if Revim ever ran it.
+  fs.writeFileSync(path.join(bin, process.platform === "win32" ? "ollama.cmd" : "ollama"), `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 });
+  const models = path.join(folder, "models");
+  fs.mkdirSync(path.join(models, "manifests", "registry.ollama.ai", "library", "small"), { recursive: true });
+  fs.writeFileSync(path.join(models, "manifests", "registry.ollama.ai", "library", "small", "3b"), "secret contents");
+  const run = spawnSync(process.execPath, [server, "resources", "--json"], { encoding: "utf8", cwd: folder, env: { ...process.env, PATH: bin, OLLAMA_MODELS: models, OPENAI_API_KEY: "sk-not-to-be-shown" } });
+  const found = JSON.parse(run.stdout);
+  assert.deepEqual(found.tools, { "Local models": ["Ollama"] });
+  assert.deepEqual(found.localModels, ["small:3b"]);
+  assert.ok(found.computer.cores > 0 && found.computer.memoryGB > 0);
+  assert.equal(fs.existsSync(marker), false);
+  for (const secret of ["sk-not-to-be-shown", "secret contents", folder, os.userInfo().username, os.hostname()]) assert.equal(run.stdout.includes(secret), false, secret);
+});

@@ -1,0 +1,207 @@
+{
+  "annotations": [],
+  "formatVersion": "1.0",
+  "nodes": [
+    {
+      "id": "app",
+      "kind": "application",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"screen","tone":"blue"},
+      "summary": "Where people post, follow and watch.",
+      "tags": ["illustration"],
+      "title": "Social app",
+      "verified": "proposed"
+    },
+    {
+      "id": "camera",
+      "kind": "component",
+      "parentId": "app",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"screen","tone":"blue"},
+      "summary": "Sends one video stream.",
+      "tags": ["illustration"],
+      "title": "Streamer's camera",
+      "verified": "proposed"
+    },
+    {
+      "id": "player",
+      "kind": "component",
+      "parentId": "app",
+      "position": {"x":360,"y":60},
+      "presentation": {"icon":"screen","tone":"blue"},
+      "summary": "Picks a quality that fits the connection.",
+      "tags": ["illustration"],
+      "title": "Viewer's player",
+      "verified": "proposed"
+    },
+    {
+      "id": "api",
+      "kind": "service",
+      "position": {"x":756,"y":176},
+      "presentation": {"icon":"service","tone":"teal"},
+      "summary": "Checks permission and hands out short-lived tokens.",
+      "tags": ["illustration"],
+      "title": "App server",
+      "verified": "proposed"
+    },
+    {
+      "id": "db",
+      "kind": "data",
+      "position": {"x":1104,"y":176},
+      "presentation": {"icon":"data","tone":"amber"},
+      "summary": "Already there. Holds people, follows and stream records.",
+      "tags": ["illustration"],
+      "title": "PostgreSQL",
+      "verified": "proposed"
+    },
+    {
+      "id": "streams",
+      "kind": "software:table",
+      "parentId": "db",
+      "position": {"x":360,"y":60},
+      "presentation": {"icon":"table","tone":"amber"},
+      "summary": "Title, state, start and end. No video.",
+      "tags": ["illustration"],
+      "title": "Stream records",
+      "verified": "proposed"
+    },
+    {
+      "id": "follows",
+      "kind": "software:table",
+      "parentId": "db",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"table","tone":"amber"},
+      "summary": "Who may see a stream for followers only.",
+      "tags": ["illustration"],
+      "title": "Follows",
+      "verified": "proposed"
+    },
+    {
+      "id": "media",
+      "kind": "system",
+      "position": {"x":408,"y":176},
+      "presentation": {"icon":"system","tone":"violet"},
+      "summary": "New. Bought, or run by yourself.",
+      "tags": ["illustration"],
+      "title": "Media service",
+      "verified": "proposed"
+    },
+    {
+      "id": "ingest",
+      "kind": "media:ingest",
+      "parentId": "media",
+      "position": {"x":60,"y":60},
+      "presentation": {"icon":"service","tone":"violet"},
+      "summary": "Accepts one stream over RTMP, SRT or WebRTC.",
+      "tags": ["illustration"],
+      "title": "Receive",
+      "verified": "proposed"
+    },
+    {
+      "id": "transcode",
+      "kind": "media:transform",
+      "parentId": "media",
+      "position": {"x":408,"y":60},
+      "presentation": {"icon":"logic","tone":"violet"},
+      "summary": "Turns one stream into several sizes. The most computing work.",
+      "tags": ["illustration"],
+      "title": "Make qualities",
+      "verified": "proposed"
+    },
+    {
+      "id": "deliver",
+      "kind": "media:delivery",
+      "parentId": "media",
+      "position": {"x":756,"y":60},
+      "presentation": {"icon":"service","tone":"violet"},
+      "summary": "Copies the video to each viewer. The most traffic.",
+      "tags": ["illustration"],
+      "title": "Deliver",
+      "verified": "proposed"
+    },
+    {
+      "id": "moderation",
+      "kind": "feature",
+      "position": {"x":60,"y":292},
+      "presentation": {"icon":"auth","tone":"pink"},
+      "summary": "Someone must be able to stop a stream.",
+      "tags": ["illustration"],
+      "title": "Moderation",
+      "verified": "proposed"
+    }
+  ],
+  "project": {
+    "description": "Illustration, written by hand. Not an analysis of a real project. How live video could be added to an app that already uses PostgreSQL. The database decides who may watch. It never carries the video.",
+    "name": "Live streaming for a social app"
+  },
+  "relationships": [
+    {"certainty":"proposed","id":"camera->api:calls","kind":"calls","label":"asks to start","source":"camera","target":"api"},
+    {"certainty":"proposed","id":"api->streams:writes","kind":"writes","label":"creates","source":"api","target":"streams"},
+    {"certainty":"proposed","id":"player->api:calls","kind":"calls","label":"asks to watch","source":"player","target":"api"},
+    {"certainty":"proposed","id":"api->follows:reads","kind":"reads","label":"checks","source":"api","target":"follows"},
+    {
+      "certainty": "proposed",
+      "id": "camera->ingest:media:sends-video",
+      "kind": "media:sends-video",
+      "label": "sends video",
+      "source": "camera",
+      "target": "ingest"
+    },
+    {
+      "certainty": "proposed",
+      "id": "ingest->transcode:media:sends-video",
+      "kind": "media:sends-video",
+      "label": "one quality",
+      "source": "ingest",
+      "target": "transcode"
+    },
+    {
+      "certainty": "proposed",
+      "id": "transcode->deliver:media:sends-video",
+      "kind": "media:sends-video",
+      "label": "many qualities",
+      "source": "transcode",
+      "target": "deliver"
+    },
+    {
+      "certainty": "proposed",
+      "id": "deliver->player:media:sends-video",
+      "kind": "media:sends-video",
+      "label": "plays",
+      "source": "deliver",
+      "target": "player"
+    },
+    {"certainty":"proposed","id":"ingest->api:sends","kind":"sends","label":"started, stopped","source":"ingest","target":"api"},
+    {
+      "certainty": "proposed",
+      "id": "moderation->ingest:control:stops",
+      "kind": "control:stops",
+      "label": "can stop",
+      "source": "moderation",
+      "target": "ingest"
+    }
+  ],
+  "requirements": [
+    {
+      "approval": "approved",
+      "criteria": [
+        {"id":"criterion-1","text":"A viewer sees the picture within five seconds of the start"},
+        {"id":"criterion-2","text":"Only allowed people can watch"},
+        {"id":"criterion-3","text":"A moderator can stop a stream within one minute"}
+      ],
+      "id": "requirement:1",
+      "nodeIds": ["api","media"],
+      "questions": ["How many people may watch one stream?","Are streams recorded?"],
+      "requestedBy": "the example author",
+      "title": "Watch friends live"
+    }
+  ],
+  "schema": "https://revim.dev/schemas/revim.schema.json",
+  "views": [],
+  "vision": {
+    "approval": "approved",
+    "budget": "Free while testing",
+    "statedBy": "the example author",
+    "statement": "How live video could be added to an app that already uses PostgreSQL. The database decides who may watch. It never carries the video."
+  }
+}

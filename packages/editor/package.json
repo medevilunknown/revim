@@ -1,0 +1,16 @@
+{
+  "name": "@revim/editor",
+  "version": "0.1.0",
+  "description": "Shared visual editor: canvas, inspector, history and explanations behind a small host bridge.",
+  "private": true,
+  "type": "module",
+  "main": "./out/index.js",
+  "types": "./out/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@revim/core": "0.1.0"
+  }
+}

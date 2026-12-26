@@ -1,0 +1,680 @@
+{
+  "generatedBy": "scripts/build-assets.mjs",
+  "assets": [
+    {
+      "path": "apps/vscode-extension/media/icons/revim-dark.svg",
+      "format": "svg",
+      "purpose": "File icon on dark themes",
+      "dimensions": "24x24, inspected at 16/20/24/32",
+      "source": "assets/source/glyph.mjs after glyph-grey.png",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "apps/vscode-extension/media/icons/revim-light.svg",
+      "format": "svg",
+      "purpose": "File icon on light themes",
+      "dimensions": "24x24, inspected at 16/20/24/32",
+      "source": "assets/source/glyph.mjs after glyph-grey.png",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "apps/vscode-extension/media/icons/revim-grey.svg",
+      "format": "svg",
+      "purpose": "Monochrome reference and disabled states",
+      "dimensions": "24x24, inspected at 16/20/24/32",
+      "source": "assets/source/glyph.mjs after glyph-grey.png",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "apps/vscode-extension/media/icons/revim-activity.svg",
+      "format": "svg",
+      "purpose": "Activity Bar mask; VS Code supplies the colour",
+      "dimensions": "24x24, inspected at 16/20/24/32",
+      "source": "assets/source/glyph.mjs after glyph-grey.png",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/project.svg",
+      "format": "svg",
+      "purpose": "Project (architecture)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/system.svg",
+      "format": "svg",
+      "purpose": "System (architecture)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/feature.svg",
+      "format": "svg",
+      "purpose": "Feature (architecture)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/module.svg",
+      "format": "svg",
+      "purpose": "Module (architecture)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/dependency.svg",
+      "format": "svg",
+      "purpose": "Dependency (architecture)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/external.svg",
+      "format": "svg",
+      "purpose": "External package (architecture)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/component.svg",
+      "format": "svg",
+      "purpose": "Component (source)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/file.svg",
+      "format": "svg",
+      "purpose": "File (source)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/config.svg",
+      "format": "svg",
+      "purpose": "Configuration (source)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/command.svg",
+      "format": "svg",
+      "purpose": "Command (source)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/screen.svg",
+      "format": "svg",
+      "purpose": "Screen (interface)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/service.svg",
+      "format": "svg",
+      "purpose": "Service (service)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/api.svg",
+      "format": "svg",
+      "purpose": "API (service)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/event.svg",
+      "format": "svg",
+      "purpose": "Event (service)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/data.svg",
+      "format": "svg",
+      "purpose": "Database (data)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/table.svg",
+      "format": "svg",
+      "purpose": "Table (data)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/logic.svg",
+      "format": "svg",
+      "purpose": "Function (logic)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/auth.svg",
+      "format": "svg",
+      "purpose": "Identity and access (security)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/nodes/test.svg",
+      "format": "svg",
+      "purpose": "Test (verification)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/add.svg",
+      "format": "svg",
+      "purpose": "Add (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/group.svg",
+      "format": "svg",
+      "purpose": "Group (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/collapse.svg",
+      "format": "svg",
+      "purpose": "Collapse (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/expand.svg",
+      "format": "svg",
+      "purpose": "Expand (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/undo.svg",
+      "format": "svg",
+      "purpose": "Undo (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/redo.svg",
+      "format": "svg",
+      "purpose": "Redo (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/search.svg",
+      "format": "svg",
+      "purpose": "Search (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/run.svg",
+      "format": "svg",
+      "purpose": "Trace (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/arrange.svg",
+      "format": "svg",
+      "purpose": "Arrange (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/properties.svg",
+      "format": "svg",
+      "purpose": "Properties (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/history.svg",
+      "format": "svg",
+      "purpose": "History (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/compare.svg",
+      "format": "svg",
+      "purpose": "Compare (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/explain.svg",
+      "format": "svg",
+      "purpose": "Explain (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/focus.svg",
+      "format": "svg",
+      "purpose": "Focus (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/fit.svg",
+      "format": "svg",
+      "purpose": "Fit to view (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/inspector.svg",
+      "format": "svg",
+      "purpose": "Inspector (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/distraction.svg",
+      "format": "svg",
+      "purpose": "Distraction-free (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/bookmark.svg",
+      "format": "svg",
+      "purpose": "Saved view (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/edit.svg",
+      "format": "svg",
+      "purpose": "Edit appearance (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/more.svg",
+      "format": "svg",
+      "purpose": "More (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/vision.svg",
+      "format": "svg",
+      "purpose": "Vision (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/close.svg",
+      "format": "svg",
+      "purpose": "Close (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/chevron.svg",
+      "format": "svg",
+      "purpose": "Open (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/pause.svg",
+      "format": "svg",
+      "purpose": "Pause (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/evidence.svg",
+      "format": "svg",
+      "purpose": "Evidence (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/check.svg",
+      "format": "svg",
+      "purpose": "Verified (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/unknown.svg",
+      "format": "svg",
+      "purpose": "Unknown (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/icons/controls/copy.svg",
+      "format": "svg",
+      "purpose": "Copy (control)",
+      "dimensions": "24x24",
+      "source": "packages/editor/src/icons.ts",
+      "license": "Original Revim artwork, Apache-2.0 with the repository",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/mascot/welcome.svg",
+      "format": "svg",
+      "purpose": "Mascot: Welcome and empty document",
+      "dimensions": "620x600",
+      "source": "assets/source/mascot.mjs; reference: Logo pose",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/mascot/indexing.svg",
+      "format": "svg",
+      "purpose": "Mascot: Analysis in progress",
+      "dimensions": "620x600",
+      "source": "assets/source/mascot.mjs; reference: Mascot variation 1",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/mascot/working.svg",
+      "format": "svg",
+      "purpose": "Mascot: Live synchronisation and agent activity",
+      "dimensions": "620x600",
+      "source": "assets/source/mascot.mjs; reference: Mascot variation 2",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/mascot/idle.svg",
+      "format": "svg",
+      "purpose": "Mascot: Live analysis paused",
+      "dimensions": "620x600",
+      "source": "assets/source/mascot.mjs; reference: Mascot variation 3",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/mascot/explaining.svg",
+      "format": "svg",
+      "purpose": "Mascot: Visual explanation",
+      "dimensions": "740x820",
+      "source": "assets/source/mascot.mjs; reference: Mascot variation 4",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/mascot/repair.svg",
+      "format": "svg",
+      "purpose": "Mascot: Invalid document or failed analysis",
+      "dimensions": "660x600",
+      "source": "assets/source/mascot.mjs; reference: Mascot variation 5",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/mascot/success.svg",
+      "format": "svg",
+      "purpose": "Mascot: Analysis complete",
+      "dimensions": "620x600",
+      "source": "assets/source/mascot.mjs; reference: New pose; not in the supplied sheet",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "available; not used in the app yet"
+    },
+    {
+      "path": "assets/brand/wordmark-dark.svg",
+      "format": "svg",
+      "purpose": "Wordmark for dark surfaces",
+      "dimensions": "460x177",
+      "source": "scripts/build-assets.mjs",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "available"
+    },
+    {
+      "path": "assets/brand/logo-dark.svg",
+      "format": "svg",
+      "purpose": "Primary logo for dark surfaces",
+      "dimensions": "920x370",
+      "source": "scripts/build-assets.mjs",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "available"
+    },
+    {
+      "path": "assets/brand/wordmark-light.svg",
+      "format": "svg",
+      "purpose": "Wordmark for light surfaces",
+      "dimensions": "460x177",
+      "source": "scripts/build-assets.mjs",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "available"
+    },
+    {
+      "path": "assets/brand/logo-light.svg",
+      "format": "svg",
+      "purpose": "Primary logo for light surfaces",
+      "dimensions": "920x370",
+      "source": "scripts/build-assets.mjs",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "available"
+    },
+    {
+      "path": "assets/brand/symbol-mono.svg",
+      "format": "svg",
+      "purpose": "Single-colour symbol",
+      "dimensions": "24x24",
+      "source": "scripts/build-assets.mjs",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "available"
+    },
+    {
+      "path": "assets/brand/marketplace-icon.svg",
+      "format": "svg",
+      "purpose": "Marketplace icon master",
+      "dimensions": "256x256",
+      "source": "scripts/build-assets.mjs",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/brand/file-badge.svg",
+      "format": "svg",
+      "purpose": "Large .revim document illustration (not the 16px file icon)",
+      "dimensions": "710x870",
+      "source": "scripts/build-assets.mjs",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "available"
+    },
+    {
+      "path": "assets/brand/readme-banner.svg",
+      "format": "svg",
+      "purpose": "README banner",
+      "dimensions": "1280x420",
+      "source": "scripts/build-assets.mjs",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/brand/social-preview.svg",
+      "format": "svg",
+      "purpose": "Repository social preview master",
+      "dimensions": "1280x640",
+      "source": "scripts/build-assets.mjs",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "available"
+    },
+    {
+      "path": "apps/vscode-extension/media/marketplace-icon.png",
+      "format": "png",
+      "purpose": "Marketplace icon used by the extension manifest",
+      "dimensions": "256x256",
+      "source": "assets/brand/marketplace-icon.svg",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/brand/readme-banner.png",
+      "format": "png",
+      "purpose": "README banner (Marketplace READMEs reject SVG)",
+      "dimensions": "1280x420",
+      "source": "assets/brand/readme-banner.svg",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "integrated"
+    },
+    {
+      "path": "assets/brand/social-preview.png",
+      "format": "png",
+      "purpose": "Upload in GitHub repository settings",
+      "dimensions": "1280x640",
+      "source": "assets/brand/social-preview.svg",
+      "license": "Redrawn by hand-written geometry from reference artwork generated with ChatGPT (stated by the maintainer, 2026-12-26); see docs/LICENSING.md",
+      "status": "available; needs a manual upload"
+    },
+    {
+      "path": "assets/references/brand-sheet.png",
+      "format": "png",
+      "purpose": "Reference artwork",
+      "dimensions": "as supplied",
+      "source": "Generated with ChatGPT, supplied by the maintainer",
+      "license": "OpenAI Terms of Use; see docs/LICENSING.md",
+      "status": "reference only; not shipped"
+    },
+    {
+      "path": "assets/references/file-badge.png",
+      "format": "png",
+      "purpose": "Reference artwork",
+      "dimensions": "as supplied",
+      "source": "Generated with ChatGPT, supplied by the maintainer",
+      "license": "OpenAI Terms of Use; see docs/LICENSING.md",
+      "status": "reference only; not shipped"
+    },
+    {
+      "path": "assets/references/glyph-grey.png",
+      "format": "png",
+      "purpose": "Reference artwork",
+      "dimensions": "as supplied",
+      "source": "Generated with ChatGPT, supplied by the maintainer",
+      "license": "OpenAI Terms of Use; see docs/LICENSING.md",
+      "status": "reference only; not shipped"
+    },
+    {
+      "path": "assets/references/glyph-orange.png",
+      "format": "png",
+      "purpose": "Reference artwork",
+      "dimensions": "as supplied",
+      "source": "Generated with ChatGPT, supplied by the maintainer",
+      "license": "OpenAI Terms of Use; see docs/LICENSING.md",
+      "status": "reference only; not shipped"
+    },
+    {
+      "path": "assets/references/mascot-monochrome.png",
+      "format": "png",
+      "purpose": "Reference artwork",
+      "dimensions": "as supplied",
+      "source": "Generated with ChatGPT, supplied by the maintainer",
+      "license": "OpenAI Terms of Use; see docs/LICENSING.md",
+      "status": "reference only; not shipped"
+    }
+  ]
+}

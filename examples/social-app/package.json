@@ -1,0 +1,6 @@
+{
+  "name": "example-social-app",
+  "private": true,
+  "description": "An unfinished social app: sign in, write posts and follow people",
+  "dependencies": { "express": "^5.0.0", "pg": "^8.0.0" }
+}

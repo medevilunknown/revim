@@ -1,0 +1,53 @@
+# Resources and budget
+
+Specification deliverable 12, for parts 11 to 13. The inventory and the free-text budget exist. Everything marked **proposed** does not.
+
+## Use what is there first
+
+1. Compute it locally without AI. Revim's own questions work this way.
+2. Use a tool, server or subscription the person already has.
+3. Use an open-source tool or local model that fits the hardware.
+4. Use credits before they expire.
+5. Pay for a service when it costs less in total, including the person's time.
+
+This order is a starting point. A managed service often beats self-hosting for a small team.
+
+## Inventory (implemented)
+
+**Revim: Show What This Computer Offers**, or `revim resources`. It reads the processor, memory, free disk space and system, and looks for the names of developer tools on the search path and local Ollama models.
+
+- It starts no program, reads no account and sends nothing.
+- It cannot see graphics memory, subscriptions, usage limits or cloud credits. People write those down in the Vision panel themselves.
+
+## Cost records (proposed)
+
+A price is only useful with its origin, so each record carries: provider, service, region, currency, unit, price, free allowance, minimum charge, source address, date checked, and who entered it.
+
+Every amount shown has one of these labels, and amounts with different labels are never added without saying so:
+
+| Label | Meaning |
+|---|---|
+| Recorded | From an invoice or billing export |
+| Allocated | A share of a recorded cost, with the rule used |
+| Estimated | Price multiplied by an assumed amount |
+| Forecast | An estimate for a future month |
+| Unknown | Known to cost something. Shown as unknown, not as zero |
+
+Records older than 90 days are shown as out of date. Revim will not fetch prices by itself.
+
+## Worked example: live streaming
+
+The [master artifact](REVIM-MASTER-ARTIFACT.html) has a calculator for the options researched in [research/live-streaming-costs.md](../research/live-streaming-costs.md). It is an illustration with prices from 2026-12-26, not a quotation.
+
+The point it makes for an app that already uses PostgreSQL or Supabase: the database keeps accounts, follows, stream records and permission to watch. It does not carry video. Video needs a media service. Adding one does not mean replacing the database.
+
+## When to change the architecture (proposed)
+
+Suggest a change only when all four are recorded:
+
+1. A requirement the present system cannot meet, with the measurement that shows it.
+2. The cheapest change that would meet it, including configuration and an index.
+3. The cost of moving: work, risk, and how to go back.
+4. What gets worse.
+
+Popularity is not a reason. Neither is expected growth without a number.

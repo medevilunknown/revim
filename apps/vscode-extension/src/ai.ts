@@ -1,0 +1,255 @@
+// Connects a model the reader chooses. Nothing is sent until they pick one and agree to what leaves the editor.
+import * as vscode from "vscode";
+import Anthropic from "@anthropic-ai/sdk";
+import { GraphIndex, assistantPrompt, readAssistantReply, type AssistantPrompt, type AssistantReply, type RevimDocument } from "@revim/core";
+import { languageOf } from "@revim/analyzer";
+import { isInside } from "./sources";
+
+type Provider = "vscode" | "anthropic" | "openai-compatible";
+interface Settings { provider: Provider; model: string; baseUrl: string }
+interface Turn { role: "user" | "assistant"; text: string }
+interface Consent { destination: string; source: boolean }
+
+const DEFAULT_CLAUDE = "claude-opus-5-6";
+const TIMEOUT = 5 * 60_000;
+const MAX_REPLY = 4 * 1024 * 1024;
+const CONSENT = "revim.ai.consent";
+/** Models whose policy refusals can be retried by the API on another Claude model. */
+const HAS_FALLBACK = /^claude-(?:fable-5-[12]|opus-5(?:-[56])?|sonnet-5-[56])$/;
+
+export function settings(): Settings | undefined {
+  // Only the user's own settings count: an opened project must not be able to redirect requests or keys.
+  const read = (key: string) => vscode.workspace.getConfiguration("revim.ai").inspect<string>(key)?.globalValue?.trim() ?? "";
+  const provider = read("provider");
+  return provider === "vscode" || provider === "anthropic" || provider === "openai-compatible" ? { provider, model: read("model"), baseUrl: read("baseUrl").replace(/\/+$/, "") } : undefined;
+}
+const isLocal = (url: URL) => /^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(url.hostname);
+export function checkedUrl(value: string): URL {
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error("Enter a full address, for example http://localhost:11434/v1"); }
+  if (url.username || url.password || url.search || url.hash) throw new Error("The address must not contain a password, query or fragment");
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocal(url))) throw new Error("Use https, or http for a model running on this computer");
+  return url;
+}
+/** Keys are stored per address, so changing the address never sends a key to a different service. */
+const secretName = (current: Settings) => current.provider === "anthropic" ? "revim.ai.key:anthropic" : `revim.ai.key:${checkedUrl(current.baseUrl).origin}`;
+function destinationOf(current: Settings): { id: string; label: string } {
+  if (current.provider === "vscode") return { id: `vscode:${current.model}`, label: `${current.model || "the model chosen in VS Code"}, through VS Code` };
+  if (current.provider === "anthropic") return { id: "anthropic", label: "Anthropic (api.anthropic.com)" };
+  const url = checkedUrl(current.baseUrl);
+  return { id: url.origin, label: isLocal(url) ? `${current.model} on this computer (${url.host})` : url.host };
+}
+
+async function openAiRequest(current: Settings, key: string | undefined, route: string, body: unknown, signal: AbortSignal): Promise<unknown> {
+  // Redirects are refused so that a key cannot be forwarded to another host.
+  const response = await fetch(`${checkedUrl(current.baseUrl).href.replace(/\/+$/, "")}${route}`, {
+    method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT)]),
+    headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const reader = response.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  for (let size = 0; reader;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_REPLY) { await reader.cancel(); throw new Error("The reply was larger than 4 MB"); }
+    chunks.push(value);
+  }
+  const text = Buffer.concat(chunks).toString("utf8");
+  let value: { error?: { message?: string } | string } | undefined;
+  try { value = JSON.parse(text); } catch { /* Reported below. */ }
+  if (!response.ok) throw new Error(`The service answered ${response.status}: ${(typeof value?.error === "string" ? value.error : value?.error?.message) ?? response.statusText}`.slice(0, 400));
+  if (!value) throw new Error("The service did not answer with JSON. Check that the address ends in /v1");
+  return value;
+}
+
+export class Assistant {
+  constructor(private readonly context: vscode.ExtensionContext) {}
+
+  private anthropic(key: string | undefined): Anthropic {
+    // Without a stored key the SDK uses the sign-in or environment already set up on this computer.
+    return new Anthropic({ ...(key ? { apiKey: key } : {}), timeout: TIMEOUT, maxRetries: 1 });
+  }
+
+  private async complete(current: Settings, prompt: AssistantPrompt, turns: Turn[], signal: AbortSignal): Promise<string> {
+    if (current.provider === "vscode") {
+      const model = (await vscode.lm.selectChatModels(current.model ? { id: current.model } : {}))[0];
+      if (!model) throw new Error("VS Code has no language model available. Sign in to GitHub Copilot or another model provider, or choose a different AI");
+      const source = new vscode.CancellationTokenSource();
+      signal.addEventListener("abort", () => source.cancel(), { once: true });
+      // This API has no system role, so the rules open the first message.
+      const messages = turns.map((turn, index) => turn.role === "assistant" ? vscode.LanguageModelChatMessage.Assistant(turn.text) : vscode.LanguageModelChatMessage.User(index ? turn.text : `${prompt.system}\n\n${turn.text}`));
+      const response = await model.sendRequest(messages, { justification: "Revim answers your question about the architecture map." }, source.token);
+      let text = "";
+      for await (const part of response.text) { text += part; if (text.length > MAX_REPLY) throw new Error("The reply was larger than 4 MB"); }
+      return text;
+    }
+    const key = await this.context.secrets.get(secretName(current));
+    if (current.provider === "anthropic") {
+      const model = current.model || DEFAULT_CLAUDE;
+      const message = await this.anthropic(key).beta.messages.stream({
+        model, max_tokens: 32000, system: prompt.system, messages: turns.map(turn => ({ role: turn.role, content: turn.text })),
+        ...(HAS_FALLBACK.test(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {})
+      }, { signal }).finalMessage();
+      if (message.stop_reason === "refusal") throw new Error("Claude declined to answer this question");
+      if (message.stop_reason === "max_tokens") throw new Error("The answer was cut off. Ask about a smaller part");
+      return message.content.flatMap(block => block.type === "text" ? [block.text] : []).join("");
+    }
+    const value = await openAiRequest(current, key, "/chat/completions", {
+      model: current.model, stream: false, messages: [{ role: "system", content: prompt.system }, ...turns.map(turn => ({ role: turn.role, content: turn.text }))]
+    }, signal) as { choices?: Array<{ message?: { content?: unknown }; finish_reason?: string }> };
+    const choice = value.choices?.[0];
+    if (choice?.finish_reason === "length") throw new Error("The answer was cut off. Ask about a smaller part, or raise the model's context size");
+    if (typeof choice?.message?.content !== "string") throw new Error("The service sent an empty answer");
+    return choice.message.content;
+  }
+
+  /** Lets the reader choose a model. Returns false when they back out. */
+  async choose(): Promise<boolean> {
+    type Item = vscode.QuickPickItem & { provider: Provider; baseUrl?: string };
+    const items: Item[] = [
+      { provider: "vscode", label: "Models in VS Code", detail: "GitHub Copilot or any model provider you added to VS Code. No key needed here." },
+      { provider: "openai-compatible", baseUrl: "http://localhost:11434/v1", label: "Ollama on this computer", detail: "Runs locally. Nothing leaves your computer." },
+      { provider: "anthropic", label: "Claude", detail: "Your own Anthropic account. Usage is billed to it." },
+      { provider: "openai-compatible", label: "Another service", detail: "Any address that speaks the OpenAI chat format: OpenAI, OpenRouter, LM Studio, vLLM and others." }
+    ];
+    const picked = await vscode.window.showQuickPick(items, { title: "Choose the AI Revim should use", placeHolder: "Revim works without one. You can change or remove it at any time." });
+    if (!picked) return false;
+    const next: Settings = { provider: picked.provider, model: "", baseUrl: picked.baseUrl ?? "" };
+    try {
+      if (next.provider === "vscode") {
+        const models = await vscode.lm.selectChatModels();
+        if (!models.length) throw new Error("VS Code has no language model available yet. Sign in to GitHub Copilot or add a model provider, then try again");
+        const model = await vscode.window.showQuickPick(models.map(item => ({ label: item.name, description: item.vendor, id: item.id })), { title: "Choose a model" });
+        if (!model) return false;
+        next.model = model.id;
+      } else {
+        if (!next.baseUrl && next.provider === "openai-compatible") {
+          const address = await vscode.window.showInputBox({ title: "Address of the service", value: "https://api.openai.com/v1", ignoreFocusOut: true, validateInput: value => { try { checkedUrl(value); return undefined; } catch (error) { return messageOf(error); } } });
+          if (!address) return false;
+          next.baseUrl = address.replace(/\/+$/, "");
+        }
+        if (!picked.baseUrl) {
+          const stored = await this.context.secrets.get(secretName(next));
+          const key = await vscode.window.showInputBox({
+            title: next.provider === "anthropic" ? "Anthropic API key" : `Key for ${checkedUrl(next.baseUrl).host}`, password: true, ignoreFocusOut: true,
+            prompt: next.provider === "anthropic" ? "Leave empty if you are already signed in with `ant auth login` or have ANTHROPIC_API_KEY set. Kept in your system's secret storage." : "Leave empty if none is needed. Kept in your system's secret storage, never in settings or the project.", ...(stored ? { placeHolder: "Leave empty to keep the saved key" } : {})
+          });
+          if (key === undefined) return false;
+          if (key.trim()) await this.context.secrets.store(secretName(next), key.trim());
+        }
+        const models = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Looking for models…" }, () => this.models(next));
+        const model = await vscode.window.showQuickPick(models.map(id => ({ label: id, ...(id === DEFAULT_CLAUDE ? { description: "recommended" } : {}) })), { title: "Choose a model" });
+        if (!model) return false;
+        next.model = model.label;
+      }
+      const configuration = vscode.workspace.getConfiguration("revim.ai");
+      for (const key of ["provider", "model", "baseUrl"] as const) await configuration.update(key, next[key] || undefined, vscode.ConfigurationTarget.Global);
+      return true;
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Revim could not connect: ${this.explain(error, next)}`);
+      return false;
+    }
+  }
+
+  private async models(current: Settings): Promise<string[]> {
+    const key = await this.context.secrets.get(secretName(current));
+    if (current.provider === "anthropic") {
+      const ids: string[] = [];
+      for await (const model of this.anthropic(key).models.list()) { ids.push(model.id); if (ids.length >= 100) break; }
+      return ids.sort((a, b) => Number(b === DEFAULT_CLAUDE) - Number(a === DEFAULT_CLAUDE));
+    }
+    const value = await openAiRequest(current, key, "/models", undefined, AbortSignal.timeout(15_000)) as { data?: Array<{ id?: unknown }> };
+    const ids = (value.data ?? []).flatMap(item => typeof item.id === "string" ? [item.id] : []).sort();
+    if (!ids.length) throw new Error("the service lists no models. With Ollama, download one first, for example: ollama pull qwen3");
+    return ids;
+  }
+
+  async forget(): Promise<void> {
+    const current = settings();
+    if (current && current.provider !== "vscode") try { await this.context.secrets.delete(secretName(current)); } catch { /* An invalid address has no key. */ }
+    for (const key of ["provider", "model", "baseUrl"]) await vscode.workspace.getConfiguration("revim.ai").update(key, undefined, vscode.ConfigurationTarget.Global);
+    await this.context.workspaceState.update(CONSENT, undefined);
+    void vscode.window.showInformationMessage("Revim is no longer connected to an AI. The key and permission were removed.");
+  }
+
+  private async sourceFiles(document: RevimDocument, root: vscode.Uri, nodeId: string | undefined): Promise<Array<{ path: string; content: string }>> {
+    if (!nodeId) return [];
+    const index = new GraphIndex(document);
+    const files = new Set([index.nodes.get(nodeId), ...index.children(nodeId)].flatMap(node => node?.sources?.map(source => source.path) ?? []));
+    const result: Array<{ path: string; content: string }> = [];
+    let budget = 60_000;
+    for (const file of files) {
+      if (result.length >= 6 || budget <= 0) break;
+      const uri = vscode.Uri.joinPath(root, ...file.split("/"));
+      // Only analysed source files; never configuration, environment or data files.
+      if (!languageOf(file) || !(await isInside(root, uri))) continue;
+      try {
+        const content = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)).slice(0, Math.min(24_000, budget));
+        budget -= content.length;
+        result.push({ path: file, content });
+      } catch { /* A missing file simply is not sent. */ }
+    }
+    return result;
+  }
+
+  /** Asks once per project and destination. Returns undefined when the reader declines. */
+  private async consent(current: Settings, preview: (source: boolean) => Promise<string>): Promise<Consent | undefined> {
+    const destination = destinationOf(current);
+    const known = this.context.workspaceState.get<Consent>(CONSENT);
+    if (known?.destination === destination.id) return known;
+    const choice = await vscode.window.showWarningMessage(`Send this project's map to ${destination.label}?`, {
+      modal: true,
+      detail: "Your question goes with the map: names, descriptions, file paths and connections. You can also include the source of the part you select, which gives better answers. Text that looks like a key or password is removed, but check before sending private code. Revim asks once per project."
+    }, "Send Map Only", "Send Map and Source", "See What Is Sent");
+    if (!choice) return undefined;
+    if (choice === "See What Is Sent") {
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: await preview(true), language: "markdown" }), { preview: true });
+      return undefined;
+    }
+    const consent = { destination: destination.id, source: choice === "Send Map and Source" };
+    await this.context.workspaceState.update(CONSENT, consent);
+    return consent;
+  }
+
+  async ask(document: RevimDocument, root: vscode.Uri, question: string, nodeId: string | undefined, signal: AbortSignal): Promise<(AssistantReply & { author: string }) | undefined> {
+    if (!vscode.workspace.isTrusted) throw new Error("Trust this workspace before connecting an AI");
+    if (!settings() && !(await this.choose())) return undefined;
+    const current = settings();
+    if (!current) return undefined;
+    const build = async (source: boolean) => assistantPrompt(document, { question, nodeId, files: source ? await this.sourceFiles(document, root, nodeId) : [] });
+    const consent = await this.consent(current, async source => { const prompt = await build(source); return `# Everything Revim would send\n\n## Rules\n\n${prompt.system}\n\n## Question and context\n\n${prompt.user}`; });
+    if (!consent || signal.aborted) return undefined;
+    const prompt = await build(consent.source);
+    const author = current.model || current.provider;
+    const turns: Turn[] = [{ role: "user", text: prompt.user }];
+    try {
+      let reply = readAssistantReply(await this.request(current, prompt, turns, signal), document, author, question);
+      if (reply.errors.length) {
+        turns.push({ role: "user", text: `Problems with that reply:\n- ${reply.errors.slice(0, 20).join("\n- ")}\nSend the complete corrected JSON object.` });
+        reply = readAssistantReply(await this.request(current, prompt, turns, signal), document, author, question);
+      }
+      if (reply.errors.length) throw new Error(`the answer could not be used (${reply.errors[0]})`);
+      return { ...reply, author };
+    } catch (error) {
+      if (signal.aborted) return undefined;
+      throw new Error(this.explain(error, current));
+    }
+  }
+  private async request(current: Settings, prompt: AssistantPrompt, turns: Turn[], signal: AbortSignal): Promise<string> {
+    const text = await this.complete(current, prompt, turns, signal);
+    turns.push({ role: "assistant", text });
+    return text;
+  }
+
+  private explain(error: unknown, current: Settings): string {
+    if (error instanceof Anthropic.AuthenticationError) return "Anthropic did not accept the sign-in or key. Choose Claude again to enter a new one";
+    if (error instanceof Anthropic.NotFoundError) return `${current.model} is not available to this account`;
+    if (error instanceof Anthropic.RateLimitError) return "Anthropic's rate limit was reached. Try again shortly";
+    if (error instanceof Anthropic.APIConnectionError) return "Anthropic could not be reached";
+    if (error instanceof vscode.LanguageModelError) return `${error.message} (${error.code})`;
+    if (error instanceof TypeError && current.provider === "openai-compatible") return `nothing answered at ${current.baseUrl}. If the model runs on this computer, start it first`;
+    return messageOf(error);
+  }
+}
+const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
