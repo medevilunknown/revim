@@ -9,7 +9,7 @@ const MODES: Record<AskMode, { label: string; hint: string; button: string }> = 
   map: { label: "Edit map", hint: "May suggest changes to the map. You approve them. Code is not touched.", button: "Ask" },
   agent: { label: "Agent", hint: "Starts your coding agent in the terminal. It can change code, and asks as it usually does.", button: "Start" }
 };
-const EFFORT: Record<string, string> = { low: "Low effort", medium: "Medium effort", high: "High effort", xhigh: "Very high effort", max: "Most effort" };
+const EFFORT: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Very high", max: "Highest" };
 
 export function createComposer(host: EditorHost) {
   let subject: string | undefined, busy = false, listening = false, talking = false, lastMode = "";
@@ -21,7 +21,7 @@ export function createComposer(host: EditorHost) {
   const mode = el("select", { "aria-label": "What it may do" }, ...(Object.keys(MODES) as AskMode[]).map(id => el("option", { value: id, title: MODES[id].hint }, MODES[id].label)));
   mode.value = "map";
   const hint = el("small", { class: "mode-hint" });
-  const model = el("select", { "aria-label": "Model" }), effort = el("select", { "aria-label": "Effort" });
+  const model = el("select", { "aria-label": "Model" }), effort = el("select", { "aria-label": "Effort", title: "Effort: how hard the model thinks. The first entry leaves it to the model" });
   const post = (type: "chooseAi" | "connectAgent" | "startAgent") => host.post({ type });
   model.addEventListener("change", () => { if (model.value === "\u0000other") { post("chooseAi"); drawControls(); } else host.post({ type: "setModel", model: model.value }); });
   effort.addEventListener("change", () => host.post({ type: "setEffort", effort: effort.value }));
@@ -61,7 +61,7 @@ export function createComposer(host: EditorHost) {
       const known = ai.models.some(item => item.id === ai.model);
       model.replaceChildren(...(known ? [] : [el("option", { value: ai.model }, ai.model || "Auto")]), ...ai.models.map(item => el("option", { value: item.id }, item.label)), el("option", { value: "\u0000other" }, "Another AI…"));
       model.value = ai.model;
-      effort.replaceChildren(el("option", { value: "" }, "Auto effort"), ...ai.efforts.map(id => el("option", { value: id }, EFFORT[id] ?? id)));
+      effort.replaceChildren(el("option", { value: "" }, "Effort"), ...ai.efforts.map(id => el("option", { value: id }, EFFORT[id] ?? id)));
       effort.value = ai.effort;
     }
     effort.hidden = !ai?.efforts.length;
