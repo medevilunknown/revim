@@ -227,6 +227,14 @@ exports.run = async () => {
       // VS Code shows no dialogs in a test window, so the test answers this one. It has to be asked before anything is sent.
       const show = vscode.window.showWarningMessage, consent = [];
       vscode.window.showWarningMessage = async message => { consent.push([message, asked.length]); return 'Send Map Only'; };
+      // In a narrow window the panel lies over the canvas, and the answer still has to be on top.
+      await canvas(async ({ press, evaluate }) => {
+        await evaluate(`window.frameElement.style.width = '600px'`); await delay(300);
+        assert.equal(await evaluate(`return getComputedStyle(document.querySelector('.inspector')).position`), 'absolute', 'the narrow layout is in use');
+        await press('.ask .chip'); await press('[data-control="next"]'); await press('[data-control="previous"]'); await press('[data-control="dismiss"]');
+        await evaluate(`window.frameElement.style.width = '100%'`); await delay(300);
+      });
+      checks.push('A question button shows its answer on top, also in a narrow window');
       await ask('What is a better name?');
       await player('This is where it starts.');
       await canvas(async ({ press, evaluate }) => {
@@ -267,7 +275,8 @@ exports.run = async () => {
     const panel = text => eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').textContent.includes(${JSON.stringify(text)})`)), `the panel shows ${text}`);
     await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
     await panel('1 file changed in 1 area');
-    await canvas(async tools => { assert.ok(await tools.evaluate(`return Boolean(document.querySelector('.stage [data-change]'))`), 'the canvas marks the change'); await tools.press('[aria-label^="Stop comparing"]'); });
+    await canvas(async tools => { assert.ok(await tools.evaluate(`return Boolean(document.querySelector('.stage [data-change]'))`), 'the canvas marks the change'); await reveal(tools); await tools.press(main); await tools.press('.ask .chip');
+      assert.ok(await tools.evaluate(`return !document.querySelector('.player').hidden && !document.querySelector('.in-past')`), 'a question asked while comparing is answered on the current map'); });
     checks.push('Comparing with the last commit shows what changed on the canvas and in words');
     await canvas(async tools => { await tools.press('[aria-label="More actions"]'); await pressText(tools, '.menu', 'Parts library (L)'); });
     await panel('tools described');

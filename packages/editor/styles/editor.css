@@ -193,6 +193,8 @@ main { flex: 1; min-height: 0; display: flex; }
 
 @media (max-width: 760px) {
   .inspector { position: absolute; right: 0; top: 40px; bottom: 0; max-width: 88vw; z-index: 7; box-shadow: -6px 0 18px #0004; } .splitter { display: none; }
+  /* The panel lies over the canvas here, and an answer behind it would look like a dead button. */
+  .player { z-index: 8; }
   .search { width: 124px; } .tools { gap: 0; } .tools > i { display: none; } .toolbar { gap: 6px; padding-right: 4px; }
 }
 @media (max-width: 520px) { .minimap { display: none; } .tools .icon-button:nth-of-type(-n+2), .crumbs button:not([aria-current]), .crumb-divider { display: none; } .status-region { max-width: calc(100% - 150px); } }

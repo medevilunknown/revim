@@ -192,12 +192,18 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     refreshInspector();
   }
   function setDistraction(on: boolean): void { distraction = on; root.classList.toggle("distraction-free", on); persist(); requestAnimationFrame(() => drawMinimap()); }
+  // A live update that replaces a button while it is being pressed would swallow the click, so the update waits for the release.
+  let pressing = false, waiting = false, shown = "";
+  inspectorRoot.addEventListener("pointerdown", () => { pressing = true; });
+  for (const type of ["pointerup", "pointercancel", "blur"]) addEventListener(type, () => setTimeout(() => { pressing = false; if (waiting) { waiting = false; refreshInspector(); } }), { signal: embedding?.signal });
   function refreshInspector(): void {
+    if (pressing) { waiting = true; return; }
     historyButton.setAttribute("aria-pressed", String(panel === "history"));
     visionButton.setAttribute("aria-pressed", String(panel === "vision"));
     if (!index.document.project) { inspectorRoot.replaceChildren(); return; }
-    // Preserve typing and scroll position when a live update arrives.
-    const top = inspectorRoot.scrollTop;
+    // Preserve typing and scroll position when a live update arrives. Another part starts at the top, where its questions are.
+    const subject = `${panel}:${picked.size > 1 ? "" : selected?.id ?? ""}`, top = subject === shown ? inspectorRoot.scrollTop : 0;
+    shown = subject;
     const edge = selected?.type === "edge" ? view.edges.find(item => item.id === selected!.id) : undefined;
     if (panel === "history") inspector.showHistory(past && past.mode !== "revision" ? past.position : null);
     else if (panel === "vision") inspector.showVision();
@@ -694,7 +700,10 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
 
   // ---- Explanations -------------------------------------------------------------------------
   function explain(id: string, question: Question): void {
-    if (past || !documentModel) return;
+    if (!documentModel) return;
+    // Answers are about the map as it is now, so asking closes an earlier version, as an AI's answer does.
+    if (past) leavePast();
+    if (!documentModel.nodes.some(node => node.id === id)) { setStatus("error", "This part is no longer on the map, so there is nothing to explain."); return; }
     player.play(explainNode(documentModel, id, question));
   }
   function copyPrompt(id: string): void {
