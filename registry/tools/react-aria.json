@@ -1,0 +1,34 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "react-aria",
+  "name": "React Aria",
+  "kind": "design-system",
+  "interface": "sdk",
+  "does": [
+    "interface-parts"
+  ],
+  "summary": "Unstyled components with strong keyboard, touch and screen reader support.",
+  "homepage": "https://react-aria.adobe.com",
+  "repository": "https://github.com/adobe/react-spectrum",
+  "licence": "Apache-2.0",
+  "detect": {
+    "packages": [
+      "react-aria-components",
+      "react-aria"
+    ]
+  },
+  "permissions": [],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "For React.",
+    "Brings no styling."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "1.23.0",
+    "released": "2026-12-02",
+    "source": "https://github.com/adobe/react-spectrum"
+  }
+}

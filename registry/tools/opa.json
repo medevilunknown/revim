@@ -1,0 +1,36 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "opa",
+  "name": "Open Policy Agent",
+  "kind": "service",
+  "interface": "cli",
+  "does": [
+    "policy"
+  ],
+  "summary": "Decides whether something is allowed, from rules you write.",
+  "homepage": "https://github.com/open-policy-agent/opa",
+  "repository": "https://github.com/open-policy-agent/opa",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "opa"
+    ]
+  },
+  "permissions": [],
+  "cost": {
+    "kind": "free"
+  },
+  "verify": [
+    "opa",
+    "version"
+  ],
+  "limits": [
+    "Needs policies written in its own language."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "1.23.3",
+    "released": "2026-12-16",
+    "source": "https://github.com/open-policy-agent/opa"
+  }
+}

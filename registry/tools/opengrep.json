@@ -1,0 +1,39 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "opengrep",
+  "name": "Opengrep",
+  "kind": "scanner",
+  "interface": "cli",
+  "does": [
+    "static-scan"
+  ],
+  "summary": "Open-source fork of Semgrep that runs the same rules.",
+  "homepage": "https://github.com/opengrep/opengrep",
+  "repository": "https://github.com/opengrep/opengrep",
+  "licence": "LGPL-2.1",
+  "detect": {
+    "commands": [
+      "opengrep"
+    ]
+  },
+  "permissions": [
+    "read-source"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "reports": "sarif",
+  "verify": [
+    "opengrep",
+    "--version"
+  ],
+  "limits": [
+    "Suspects, does not prove. You supply the rules."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "2.2.0",
+    "released": "2026-12-16",
+    "source": "https://github.com/opengrep/opengrep"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "vllm",
+  "name": "vLLM",
+  "kind": "model-runtime",
+  "interface": "http",
+  "does": [
+    "run-local-models"
+  ],
+  "summary": "Serves models to many users at once.",
+  "homepage": "https://github.com/vllm-project/vllm",
+  "repository": "https://github.com/vllm-project/vllm",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "vllm"
+    ],
+    "packages": [
+      "vllm"
+    ]
+  },
+  "permissions": [
+    "network"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "needs": [
+    "gpu"
+  ],
+  "limits": [
+    "Built for servers with a graphics processor."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.36.0",
+    "released": "2026-12-25",
+    "source": "https://github.com/vllm-project/vllm"
+  }
+}

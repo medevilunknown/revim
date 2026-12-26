@@ -1,3 +1,4 @@
+import type { RevimStep } from "./harness.js";
 import type { RevimRequirement, RevimVision } from "./vision.js";
 
 export type RevimKind =
@@ -44,6 +45,8 @@ export interface RevimNode {
   descriptionCollapsed?: boolean;
   /** Names and styling chosen by a person, or by an agent acting for one. Analyzers leave it untouched; it never describes implementation. */
   presentation?: RevimPresentation;
+  /** What a step of a harness runs. Map edits cannot set it, and it runs only after someone has seen and approved the exact commands. */
+  step?: RevimStep;
 }
 
 export type RevimTone = "violet" | "blue" | "green" | "teal" | "cyan" | "amber" | "orange" | "pink" | "neutral";
@@ -84,6 +87,8 @@ export interface RevimDocument {
   project: {
     name: string;
     description?: string;
+    /** "engineering" for a map of the tools around the code. Left out for a map of the product itself. */
+    map?: string;
   };
   /** What the product should become. Stated by people; never inferred from code. */
   vision?: RevimVision;
@@ -160,3 +165,5 @@ export * from "./changes.js";
 export * from "./references.js";
 export * from "./context.js";
 export * from "./findings.js";
+export * from "./tools.js";
+export * from "./harness.js";

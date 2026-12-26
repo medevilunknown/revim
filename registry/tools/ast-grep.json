@@ -1,0 +1,48 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "ast-grep",
+  "name": "ast-grep",
+  "kind": "cli",
+  "interface": "cli",
+  "does": [
+    "find-code",
+    "edit-code",
+    "static-scan"
+  ],
+  "summary": "Searches and rewrites code by structure instead of text.",
+  "homepage": "https://github.com/ast-grep/ast-grep",
+  "repository": "https://github.com/ast-grep/ast-grep",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "ast-grep",
+      "sg"
+    ],
+    "packages": [
+      "@ast-grep/cli"
+    ],
+    "files": [
+      "sgconfig.yml"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "verify": [
+    "ast-grep",
+    "--version"
+  ],
+  "limits": [
+    "Finds only what a rule describes."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.51.4",
+    "released": "2026-12-12",
+    "source": "https://github.com/ast-grep/ast-grep"
+  }
+}

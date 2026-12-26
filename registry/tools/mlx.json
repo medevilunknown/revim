@@ -1,0 +1,39 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "mlx",
+  "name": "MLX",
+  "kind": "model-runtime",
+  "interface": "sdk",
+  "does": [
+    "run-local-models"
+  ],
+  "summary": "Runs and trains models on Apple silicon.",
+  "homepage": "https://github.com/ml-explore/mlx",
+  "repository": "https://github.com/ml-explore/mlx",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "mlx_lm.generate"
+    ],
+    "packages": [
+      "mlx",
+      "mlx-lm"
+    ]
+  },
+  "permissions": [],
+  "cost": {
+    "kind": "free"
+  },
+  "needs": [
+    "memory"
+  ],
+  "limits": [
+    "Meant for Apple silicon."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.33.0",
+    "released": "2026-12-18",
+    "source": "https://github.com/ml-explore/mlx"
+  }
+}

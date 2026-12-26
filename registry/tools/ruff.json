@@ -1,0 +1,48 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "ruff",
+  "name": "Ruff",
+  "kind": "quality",
+  "interface": "cli",
+  "does": [
+    "lint",
+    "format"
+  ],
+  "summary": "Formats and checks Python.",
+  "homepage": "https://github.com/astral-sh/ruff",
+  "repository": "https://github.com/astral-sh/ruff",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "ruff"
+    ],
+    "packages": [
+      "ruff"
+    ],
+    "files": [
+      "ruff.toml",
+      ".ruff.toml"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "reports": "sarif",
+  "verify": [
+    "ruff",
+    "--version"
+  ],
+  "limits": [
+    "Does not check types."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.17.8",
+    "released": "2026-12-17",
+    "source": "https://github.com/astral-sh/ruff"
+  }
+}

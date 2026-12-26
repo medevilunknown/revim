@@ -1,0 +1,46 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "aider",
+  "name": "Aider",
+  "kind": "agent",
+  "interface": "cli",
+  "does": [
+    "write-code"
+  ],
+  "summary": "Pair programming in the terminal with a model you choose, including local ones.",
+  "homepage": "https://github.com/Aider-AI/aider",
+  "repository": "https://github.com/Aider-AI/aider",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "aider"
+    ],
+    "files": [
+      ".aider.conf.yml"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source",
+    "execute",
+    "network",
+    "send-source"
+  ],
+  "cost": {
+    "kind": "usage",
+    "note": "Free with a local model, otherwise billed by the model provider."
+  },
+  "verify": [
+    "aider",
+    "--version"
+  ],
+  "limits": [
+    "The latest release is more than a year old; the code was last changed in May 2026."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.86.0",
+    "released": "2025-08-09",
+    "source": "https://github.com/Aider-AI/aider"
+  }
+}

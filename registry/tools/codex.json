@@ -1,0 +1,47 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "codex",
+  "name": "Codex",
+  "kind": "agent",
+  "interface": "cli",
+  "does": [
+    "write-code",
+    "review"
+  ],
+  "summary": "Coding agent for the terminal.",
+  "homepage": "https://github.com/openai/codex",
+  "repository": "https://github.com/openai/codex",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "codex"
+    ],
+    "files": [
+      ".codex"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source",
+    "execute",
+    "network",
+    "send-source"
+  ],
+  "cost": {
+    "kind": "usage",
+    "note": "Uses a subscription or key you already have with the provider. Revim does not know what remains of it."
+  },
+  "verify": [
+    "codex",
+    "--version"
+  ],
+  "limits": [
+    "Sends the source it reads to the model provider."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.180.0",
+    "released": "2026-12-23",
+    "source": "https://github.com/openai/codex"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "ponytail",
+  "name": "Ponytail",
+  "kind": "instructions",
+  "interface": "instructions",
+  "does": [
+    "keep-changes-small",
+    "review"
+  ],
+  "summary": "A skill that tells an agent to reuse what exists and write only what the task needs. It is text the agent reads, not a program that runs.",
+  "homepage": "https://github.com/DietrichGebert/ponytail",
+  "repository": "https://github.com/DietrichGebert/ponytail",
+  "licence": "MIT",
+  "detect": {
+    "skills": [
+      "ponytail"
+    ]
+  },
+  "permissions": [],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "Its published savings come from its own authors. Revim has not repeated the measurement."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "5.4.0",
+    "released": "2026-12-12",
+    "source": "https://github.com/DietrichGebert/ponytail"
+  }
+}

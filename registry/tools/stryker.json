@@ -1,0 +1,41 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "stryker",
+  "name": "Stryker",
+  "kind": "quality",
+  "interface": "cli",
+  "does": [
+    "test-the-tests"
+  ],
+  "summary": "Changes code on purpose to see whether tests notice.",
+  "homepage": "https://github.com/stryker-mutator/stryker-js",
+  "repository": "https://github.com/stryker-mutator/stryker-js",
+  "licence": "Apache-2.0",
+  "detect": {
+    "packages": [
+      "@stryker-mutator/core"
+    ],
+    "files": [
+      "stryker.config.json",
+      "stryker.config.mjs",
+      "stryker.conf.json"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "write-source",
+    "execute"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "Runs the test suite many times, so it is slow."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "10.2.0",
+    "released": "2026-12-18",
+    "source": "https://github.com/stryker-mutator/stryker-js"
+  }
+}

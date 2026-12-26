@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { MAX_CONFIG_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, isConfigFile, isIgnoredPath, languageOf, type SourceInput } from "@revim/analyzer";
 
 /** Settings in a project's own Git configuration can name programs to run, so the ones that could apply are switched off. */
-const SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "--no-pager", "--no-optional-locks"];
+export const SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "--no-pager", "--no-optional-locks"];
 function git(root: string, args: string[], input?: string): Buffer {
   try {
     return execFileSync("git", [...SAFE, ...args], { cwd: root, input, maxBuffer: 1024 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"], timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" } });

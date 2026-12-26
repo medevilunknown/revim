@@ -2,11 +2,15 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { IGNORED_DIRECTORIES, MAX_CONFIG_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, isCompatibleDocument, isConfigFile, languageOf, mergeGeneratedDocument, type AnalysisCache, type AnalysisProblem, type SourceInput } from "@revim/analyzer";
-import { applyEdits, applyPatch, compareMaps, compileContext, createPatch, currentFindings, isEmptyPatch, readReport, resolveReference, type Changeset, type CompiledContext, type ContextOptions, type DocumentPatch, type FindingRun, type Reference, type RevimDocument } from "@revim/core";
+import { ENGINEERING, adviseTools, applyEdits, applyPatch, compareMaps, compileContext, composeHarness, createPatch, currentFindings, describeChangeset, engineeringMap, harnessFlows, HARNESS_PRESETS, isEmptyPatch, readHarness, readReport, resolveReference, toolStatuses, type Changeset, type CompiledContext, type ContextOptions, type DocumentPatch, type FindingRun, type Harness, type Reference, type RevimDocument, type ToolAdvice, type ToolSightings, type ToolStatus } from "@revim/core";
 import { parseRevim, serializeRevim } from "@revim/format";
+import { detectTools, loadTools } from "./detect.js";
+import { runHarness, type RunOptions, type RunRecord } from "./runner.js";
 import { headCommit, resolveRevision, sourcesAt, type Revision } from "./git.js";
 
 export const DEFAULT_MAP = "architecture.revim";
+/** The map of agents, tools and checks around the code. */
+export const TOOLS_MAP = "engineering.revim";
 const MAX_MAP_BYTES = 100 * 1024 * 1024;
 
 export interface Collected { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; skipped: string[] }
@@ -214,6 +218,60 @@ export class MapStore {
     return task;
   }
 
+  // ---- What surrounds the code: agents, tools, checks and the chains made of them. ----------
+  tools(document?: RevimDocument): { statuses: ToolStatus[]; advice: ToolAdvice[]; seen: ToolSightings; problems: string[] } {
+    const { tools, problems } = loadTools(this.root), seen = detectTools(this.root, tools), statuses = toolStatuses(tools, seen);
+    const map = document ?? (this.exists() ? this.read().document : undefined);
+    return { statuses, seen, problems, advice: map ? adviseTools(map, statuses, seen) : [] };
+  }
+  /** Draws the Engineering Map again. Harnesses, names, notes and planned parts are kept. Tools found only on this computer are left out unless asked for, because the file is shared. */
+  refreshTools(options: { computer?: boolean; map?: string } = {}) {
+    const name = options.map ?? TOOLS_MAP, previous = this.exists(name) ? this.read(name) : undefined;
+    if (previous && previous.document.project.map !== ENGINEERING) throw new Error(`${name} is not a map of tools and was left unchanged`);
+    const { statuses, seen, problems } = this.tools();
+    const generated = engineeringMap(path.basename(this.root), statuses, seen, options);
+    const document = mergeGeneratedDocument(generated as Parameters<typeof mergeGeneratedDocument>[0], previous?.document as Parameters<typeof mergeGeneratedDocument>[1]) as RevimDocument;
+    const changed = !previous || !isEmptyPatch(createPatch(previous.document, document));
+    const file = this.locate(name);
+    if (changed) this.write(file, previous?.revision ?? null, document);
+    return { file, changed, parts: document.nodes.length, problems, document };
+  }
+  /** Adds a harness made of what is really here. Nothing runs. */
+  addHarness(presetId: string): { flowId: string; missing: string[] } {
+    const preset = HARNESS_PRESETS.find(item => item.id === presetId);
+    if (!preset) throw new Error(`Choose from ${HARNESS_PRESETS.map(item => item.id).join(", ")}`);
+    this.refreshTools();
+    const { document, file, revision } = this.read(TOOLS_MAP), { statuses, seen } = this.tools();
+    const { nodes, relationships, missing } = composeHarness(preset, statuses, seen.scripts);
+    if (document.nodes.some(node => node.id === nodes[0].id)) throw new Error(`The harness ${preset.title} is already on the map. Remove it there first`);
+    if (nodes.length < 2) throw new Error(`Nothing here can take part in this harness:\n- ${missing.join("\n- ")}`);
+    const flows = harnessFlows(document).length;
+    nodes[0].position = { x: 60 + flows * 320, y: Math.min(60, ...document.nodes.filter(node => !node.parentId && node.kind !== "harness:flow").map(node => node.position.y)) - 290 };
+    this.write(file, revision, { ...document, nodes: [...document.nodes, ...nodes], relationships: [...document.relationships, ...relationships] });
+    return { flowId: nodes[0].id, missing };
+  }
+  harnesses(): Harness[] {
+    if (!this.exists(TOOLS_MAP)) return [];
+    const { document } = this.read(TOOLS_MAP), { statuses } = this.tools();
+    return harnessFlows(document).map(flow => readHarness(document, flow.id, statuses));
+  }
+  harness(name: string): Harness {
+    const all = this.harnesses(), found = all.find(item => [item.flow.id, item.flow.id.replace(/^flow:/, ""), item.flow.title].includes(name));
+    if (!found) throw new Error(all.length ? `There is no harness ${name}. There is ${all.map(item => item.flow.id.replace(/^flow:/, "")).join(", ")}` : "There is no harness yet. Add one with: revim harness add careful");
+    return found;
+  }
+  runs(): RunRecord[] { const runs = this.recall<RunRecord[]>("runs"); return Array.isArray(runs) ? runs : []; }
+  async run(options: Omit<RunOptions, "root" | "summarize">): Promise<RunRecord> {
+    this.folder();
+    const record = await runHarness({ ...options, root: this.root, summarize: folder => {
+      const { changeset, after } = new MapStore(folder).changes({ since: "HEAD" });
+      const titles = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.title]));
+      return describeChangeset(changeset, { nameOf: id => titles.get(id) ?? id, limit: 12 });
+    } });
+    this.keep("runs", [...this.runs(), record].slice(-30));
+    return record;
+  }
+
   /** Reads the source again. Names, groups, notes, positions and planned parts are kept. */
   refresh(options: { force?: boolean; map?: string } = {}) {
     const file = this.locate(options.map);
@@ -226,6 +284,7 @@ export class MapStore {
       try { parsed = JSON.parse(text); } catch (error) { throw new Error(`Existing ${path.basename(file)} is invalid JSON and was left unchanged: ${(error as Error).message}`); }
       if (!isCompatibleDocument(parsed)) throw new Error(`Existing ${path.basename(file)} is not a compatible Revim 1.0 document and was left unchanged.`);
       previous = parsed as RevimDocument;
+      if (previous.project.map === ENGINEERING) throw new Error(`${path.basename(file)} is a map of tools, not of source code. Update it with: revim tools --map`);
     }
     const { document, collected, problems, imports } = this.scan(previous);
     const changed = !previous || !isEmptyPatch(createPatch(previous, document));

@@ -1,0 +1,39 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "dependency-cruiser",
+  "name": "dependency-cruiser",
+  "kind": "quality",
+  "interface": "cli",
+  "does": [
+    "enforce-structure"
+  ],
+  "summary": "Checks imports against rules such as: screens may not import the database.",
+  "homepage": "https://github.com/sverweij/dependency-cruiser",
+  "repository": "https://github.com/sverweij/dependency-cruiser",
+  "licence": "MIT",
+  "detect": {
+    "packages": [
+      "dependency-cruiser"
+    ],
+    "files": [
+      ".dependency-cruiser.js",
+      ".dependency-cruiser.cjs"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "execute"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "You write the rules."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "18.9.1",
+    "released": "2026-12-08",
+    "source": "https://github.com/sverweij/dependency-cruiser"
+  }
+}

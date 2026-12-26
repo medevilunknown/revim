@@ -1,0 +1,46 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "trivy",
+  "name": "Trivy",
+  "kind": "scanner",
+  "interface": "cli",
+  "does": [
+    "dependency-scan",
+    "config-scan",
+    "secret-scan"
+  ],
+  "summary": "Finds known vulnerabilities, misconfiguration and secrets in projects and images.",
+  "homepage": "https://github.com/aquasecurity/trivy",
+  "repository": "https://github.com/aquasecurity/trivy",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "trivy"
+    ],
+    "files": [
+      "trivy.yaml",
+      ".trivyignore"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "network"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "reports": "sarif",
+  "verify": [
+    "trivy",
+    "--version"
+  ],
+  "limits": [
+    "Knows only published vulnerabilities. Downloads its database."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "0.77.0",
+    "released": "2026-12-01",
+    "source": "https://github.com/aquasecurity/trivy"
+  }
+}

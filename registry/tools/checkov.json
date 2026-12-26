@@ -1,0 +1,43 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "checkov",
+  "name": "Checkov",
+  "kind": "scanner",
+  "interface": "cli",
+  "does": [
+    "config-scan"
+  ],
+  "summary": "Checks infrastructure files for unsafe settings.",
+  "homepage": "https://github.com/bridgecrewio/checkov",
+  "repository": "https://github.com/bridgecrewio/checkov",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "checkov"
+    ],
+    "files": [
+      ".checkov.yaml",
+      ".checkov.yml"
+    ]
+  },
+  "permissions": [
+    "read-source"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "reports": "sarif",
+  "verify": [
+    "checkov",
+    "--version"
+  ],
+  "limits": [
+    "Reads the files, not what is really deployed."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "3.4.16",
+    "released": "2026-12-23",
+    "source": "https://github.com/bridgecrewio/checkov"
+  }
+}

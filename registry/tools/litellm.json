@@ -1,0 +1,41 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "litellm",
+  "name": "LiteLLM",
+  "kind": "service",
+  "interface": "http",
+  "does": [
+    "route-models"
+  ],
+  "summary": "One interface to many model providers, with cost records.",
+  "homepage": "https://github.com/BerriAI/litellm",
+  "repository": "https://github.com/BerriAI/litellm",
+  "licence": "MIT",
+  "detect": {
+    "commands": [
+      "litellm"
+    ],
+    "packages": [
+      "litellm"
+    ]
+  },
+  "permissions": [
+    "network",
+    "credentials",
+    "send-source"
+  ],
+  "cost": {
+    "kind": "usage",
+    "note": "The software is free. Calls are billed by each provider."
+  },
+  "limits": [
+    "Its enterprise folder has a separate licence.",
+    "Holds your provider keys and sees every request."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "1.115.1",
+    "released": "2026-12-25",
+    "source": "https://github.com/BerriAI/litellm"
+  }
+}

@@ -1,0 +1,1816 @@
+{
+ "registry": "revim.registry/1",
+ "tools": [
+  {
+   "manifest": "revim.tool/1",
+   "id": "aider",
+   "name": "Aider",
+   "kind": "agent",
+   "interface": "cli",
+   "does": [
+    "write-code"
+   ],
+   "summary": "Pair programming in the terminal with a model you choose, including local ones.",
+   "homepage": "https://github.com/Aider-AI/aider",
+   "repository": "https://github.com/Aider-AI/aider",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "aider"
+    ],
+    "files": [
+     ".aider.conf.yml"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source",
+    "execute",
+    "network",
+    "send-source"
+   ],
+   "cost": {
+    "kind": "usage",
+    "note": "Free with a local model, otherwise billed by the model provider."
+   },
+   "verify": [
+    "aider",
+    "--version"
+   ],
+   "limits": [
+    "The latest release is more than a year old; the code was last changed in May 2026."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.86.0",
+    "released": "2025-08-09",
+    "source": "https://github.com/Aider-AI/aider"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "ast-grep",
+   "name": "ast-grep",
+   "kind": "cli",
+   "interface": "cli",
+   "does": [
+    "find-code",
+    "edit-code",
+    "static-scan"
+   ],
+   "summary": "Searches and rewrites code by structure instead of text.",
+   "homepage": "https://github.com/ast-grep/ast-grep",
+   "repository": "https://github.com/ast-grep/ast-grep",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "ast-grep",
+     "sg"
+    ],
+    "packages": [
+     "@ast-grep/cli"
+    ],
+    "files": [
+     "sgconfig.yml"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "verify": [
+    "ast-grep",
+    "--version"
+   ],
+   "limits": [
+    "Finds only what a rule describes."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.51.4",
+    "released": "2026-12-12",
+    "source": "https://github.com/ast-grep/ast-grep"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "biome",
+   "name": "Biome",
+   "kind": "quality",
+   "interface": "cli",
+   "does": [
+    "lint",
+    "format"
+   ],
+   "summary": "Formats and checks JavaScript, TypeScript and CSS.",
+   "homepage": "https://github.com/biomejs/biome",
+   "repository": "https://github.com/biomejs/biome",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "biome"
+    ],
+    "packages": [
+     "@biomejs/biome"
+    ],
+    "files": [
+     "biome.json",
+     "biome.jsonc"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "verify": [
+    "biome",
+    "--version"
+   ],
+   "limits": [
+    "Fewer plug-ins than ESLint."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "2.6.12",
+    "released": "2026-12-22",
+    "source": "https://github.com/biomejs/biome"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "checkov",
+   "name": "Checkov",
+   "kind": "scanner",
+   "interface": "cli",
+   "does": [
+    "config-scan"
+   ],
+   "summary": "Checks infrastructure files for unsafe settings.",
+   "homepage": "https://github.com/bridgecrewio/checkov",
+   "repository": "https://github.com/bridgecrewio/checkov",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "checkov"
+    ],
+    "files": [
+     ".checkov.yaml",
+     ".checkov.yml"
+    ]
+   },
+   "permissions": [
+    "read-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "reports": "sarif",
+   "verify": [
+    "checkov",
+    "--version"
+   ],
+   "limits": [
+    "Reads the files, not what is really deployed."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "3.4.16",
+    "released": "2026-12-23",
+    "source": "https://github.com/bridgecrewio/checkov"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "claude-code",
+   "name": "Claude Code",
+   "kind": "agent",
+   "interface": "cli",
+   "does": [
+    "write-code",
+    "review"
+   ],
+   "summary": "Coding agent for the terminal and editors.",
+   "homepage": "https://code.claude.com",
+   "repository": "https://github.com/anthropics/claude-code",
+   "licence": "LicenseRef-Proprietary",
+   "detect": {
+    "commands": [
+     "claude"
+    ],
+    "files": [
+     "CLAUDE.md",
+     ".claude"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source",
+    "execute",
+    "network",
+    "send-source"
+   ],
+   "cost": {
+    "kind": "usage",
+    "note": "Uses a subscription or key you already have with the provider. Revim does not know what remains of it."
+   },
+   "verify": [
+    "claude",
+    "--version"
+   ],
+   "limits": [
+    "Sends the source it reads to the model provider."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "2.1.358",
+    "released": "2026-12-24",
+    "source": "https://github.com/anthropics/claude-code"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "codex",
+   "name": "Codex",
+   "kind": "agent",
+   "interface": "cli",
+   "does": [
+    "write-code",
+    "review"
+   ],
+   "summary": "Coding agent for the terminal.",
+   "homepage": "https://github.com/openai/codex",
+   "repository": "https://github.com/openai/codex",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "codex"
+    ],
+    "files": [
+     ".codex"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source",
+    "execute",
+    "network",
+    "send-source"
+   ],
+   "cost": {
+    "kind": "usage",
+    "note": "Uses a subscription or key you already have with the provider. Revim does not know what remains of it."
+   },
+   "verify": [
+    "codex",
+    "--version"
+   ],
+   "limits": [
+    "Sends the source it reads to the model provider."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.180.0",
+    "released": "2026-12-23",
+    "source": "https://github.com/openai/codex"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "context7",
+   "name": "Context7",
+   "kind": "mcp-server",
+   "interface": "mcp",
+   "does": [
+    "library-docs"
+   ],
+   "summary": "Gives an agent current documentation for the libraries it uses.",
+   "homepage": "https://context7.com",
+   "repository": "https://github.com/upstash/context7",
+   "licence": "MIT",
+   "detect": {
+    "mcp": [
+     "context7"
+    ],
+    "commands": [
+     "ctx7"
+    ]
+   },
+   "permissions": [
+    "network"
+   ],
+   "cost": {
+    "kind": "unknown",
+    "note": "Works without a key at lower limits. Check current plans on its site."
+   },
+   "limits": [
+    "A hosted service: it sees which libraries you ask about.",
+    "What it returns was written by others and is untrusted text."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "4.9.20",
+    "released": "2026-12-25",
+    "source": "https://github.com/upstash/context7"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "dependency-cruiser",
+   "name": "dependency-cruiser",
+   "kind": "quality",
+   "interface": "cli",
+   "does": [
+    "enforce-structure"
+   ],
+   "summary": "Checks imports against rules such as: screens may not import the database.",
+   "homepage": "https://github.com/sverweij/dependency-cruiser",
+   "repository": "https://github.com/sverweij/dependency-cruiser",
+   "licence": "MIT",
+   "detect": {
+    "packages": [
+     "dependency-cruiser"
+    ],
+    "files": [
+     ".dependency-cruiser.js",
+     ".dependency-cruiser.cjs"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "execute"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "You write the rules."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "18.9.1",
+    "released": "2026-12-08",
+    "source": "https://github.com/sverweij/dependency-cruiser"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "dspy",
+   "name": "DSPy",
+   "kind": "library",
+   "interface": "sdk",
+   "does": [
+    "build-agents"
+   ],
+   "summary": "Writes model steps as code and tunes the prompts against examples.",
+   "homepage": "https://github.com/stanfordnlp/dspy",
+   "repository": "https://github.com/stanfordnlp/dspy",
+   "licence": "MIT",
+   "detect": {
+    "packages": [
+     "dspy"
+    ]
+   },
+   "permissions": [
+    "network"
+   ],
+   "cost": {
+    "kind": "usage",
+    "note": "Free software. Tuning makes many model calls."
+   },
+   "limits": [
+    "Needs examples with known good answers."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "3.5.1",
+    "released": "2026-12-18",
+    "source": "https://github.com/stanfordnlp/dspy"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "eslint",
+   "name": "ESLint",
+   "kind": "quality",
+   "interface": "cli",
+   "does": [
+    "lint"
+   ],
+   "summary": "Checks JavaScript and TypeScript, with many plug-ins.",
+   "homepage": "https://github.com/eslint/eslint",
+   "repository": "https://github.com/eslint/eslint",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "eslint"
+    ],
+    "packages": [
+     "eslint"
+    ],
+    "files": [
+     "eslint.config.js",
+     "eslint.config.mjs",
+     "eslint.config.ts",
+     ".eslintrc.json",
+     ".eslintrc.js",
+     ".eslintrc.cjs"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source",
+    "execute"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "reports": "sarif with a formatter",
+   "limits": [
+    "Its configuration is code from the project and runs when it starts."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "10.17.0",
+    "released": "2026-12-11",
+    "source": "https://github.com/eslint/eslint"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "gemini-cli",
+   "name": "Gemini CLI",
+   "kind": "agent",
+   "interface": "cli",
+   "does": [
+    "write-code",
+    "review"
+   ],
+   "summary": "Coding agent for the terminal.",
+   "homepage": "https://github.com/google-gemini/gemini-cli",
+   "repository": "https://github.com/google-gemini/gemini-cli",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "gemini"
+    ],
+    "files": [
+     "GEMINI.md",
+     ".gemini"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source",
+    "execute",
+    "network",
+    "send-source"
+   ],
+   "cost": {
+    "kind": "usage",
+    "note": "Uses a subscription or key you already have with the provider. Revim does not know what remains of it."
+   },
+   "verify": [
+    "gemini",
+    "--version"
+   ],
+   "limits": [
+    "Sends the source it reads to the model provider."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.74.1",
+    "released": "2026-12-17",
+    "source": "https://github.com/google-gemini/gemini-cli"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "gitleaks",
+   "name": "Gitleaks",
+   "kind": "scanner",
+   "interface": "cli",
+   "does": [
+    "secret-scan"
+   ],
+   "summary": "Finds passwords and keys in files and Git history.",
+   "homepage": "https://github.com/gitleaks/gitleaks",
+   "repository": "https://github.com/gitleaks/gitleaks",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "gitleaks"
+    ],
+    "files": [
+     ".gitleaks.toml"
+    ]
+   },
+   "permissions": [
+    "read-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "reports": "sarif",
+   "verify": [
+    "gitleaks",
+    "version"
+   ],
+   "limits": [
+    "A found secret must be replaced, not only deleted."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "8.30.1",
+    "released": "2026-03-21",
+    "source": "https://github.com/gitleaks/gitleaks"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "inspect-ai",
+   "name": "Inspect",
+   "kind": "library",
+   "interface": "sdk",
+   "does": [
+    "evaluate-agents"
+   ],
+   "summary": "Runs repeatable evaluations of models and agents.",
+   "homepage": "https://github.com/UKGovernmentBEIS/inspect_ai",
+   "repository": "https://github.com/UKGovernmentBEIS/inspect_ai",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "inspect"
+    ],
+    "packages": [
+     "inspect-ai"
+    ]
+   },
+   "permissions": [
+    "network",
+    "execute"
+   ],
+   "cost": {
+    "kind": "usage",
+    "note": "Free software. Evaluations call models, which may cost money."
+   },
+   "limits": [
+    "An evaluation says how a model did on those tasks, not on yours."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.3.298",
+    "released": "2026-12-16",
+    "source": "https://github.com/UKGovernmentBEIS/inspect_ai"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "knip",
+   "name": "Knip",
+   "kind": "quality",
+   "interface": "cli",
+   "does": [
+    "find-unused"
+   ],
+   "summary": "Finds unused files, exports and dependencies in JavaScript projects.",
+   "homepage": "https://github.com/webpro-nl/knip",
+   "repository": "https://github.com/webpro-nl/knip",
+   "licence": "ISC",
+   "detect": {
+    "packages": [
+     "knip"
+    ],
+    "files": [
+     "knip.json",
+     "knip.jsonc",
+     "knip.ts"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "execute"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "Can be wrong about code that is loaded by name. Check before deleting."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "6.58.0",
+    "released": "2026-12-23",
+    "source": "https://github.com/webpro-nl/knip"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "langgraph",
+   "name": "LangGraph",
+   "kind": "library",
+   "interface": "sdk",
+   "does": [
+    "build-agents"
+   ],
+   "summary": "Builds agents as graphs of steps with saved state.",
+   "homepage": "https://github.com/langchain-ai/langgraph",
+   "repository": "https://github.com/langchain-ai/langgraph",
+   "licence": "MIT",
+   "detect": {
+    "packages": [
+     "langgraph",
+     "@langchain/langgraph"
+    ]
+   },
+   "permissions": [
+    "network"
+   ],
+   "cost": {
+    "kind": "usage",
+    "note": "Free software. Model calls are billed by the provider."
+   },
+   "limits": [
+    "For agents inside your product. A coding agent does not need it."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.3.6",
+    "released": "2026-12-22",
+    "source": "https://github.com/langchain-ai/langgraph"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "litellm",
+   "name": "LiteLLM",
+   "kind": "service",
+   "interface": "http",
+   "does": [
+    "route-models"
+   ],
+   "summary": "One interface to many model providers, with cost records.",
+   "homepage": "https://github.com/BerriAI/litellm",
+   "repository": "https://github.com/BerriAI/litellm",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "litellm"
+    ],
+    "packages": [
+     "litellm"
+    ]
+   },
+   "permissions": [
+    "network",
+    "credentials",
+    "send-source"
+   ],
+   "cost": {
+    "kind": "usage",
+    "note": "The software is free. Calls are billed by each provider."
+   },
+   "limits": [
+    "Its enterprise folder has a separate licence.",
+    "Holds your provider keys and sees every request."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.115.1",
+    "released": "2026-12-25",
+    "source": "https://github.com/BerriAI/litellm"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "llama-cpp",
+   "name": "llama.cpp",
+   "kind": "model-runtime",
+   "interface": "process",
+   "does": [
+    "run-local-models"
+   ],
+   "summary": "Runs open models on ordinary hardware.",
+   "homepage": "https://github.com/ggml-org/llama.cpp",
+   "repository": "https://github.com/ggml-org/llama.cpp",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "llama-server",
+     "llama-cli"
+    ]
+   },
+   "permissions": [],
+   "cost": {
+    "kind": "free"
+   },
+   "needs": [
+    "memory"
+   ],
+   "limits": [
+    "You choose, download and check model files yourself."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.2.0",
+    "released": "2026-12-16",
+    "source": "https://github.com/ggml-org/llama.cpp"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "lm-studio",
+   "name": "LM Studio",
+   "kind": "model-runtime",
+   "interface": "http",
+   "does": [
+    "run-local-models"
+   ],
+   "summary": "Desktop app that runs open models and serves them locally.",
+   "homepage": "https://lmstudio.ai",
+   "repository": "https://github.com/lmstudio-ai/lms",
+   "licence": "LicenseRef-Proprietary",
+   "detect": {
+    "commands": [
+     "lms"
+    ]
+   },
+   "permissions": [
+    "network"
+   ],
+   "cost": {
+    "kind": "unknown",
+    "note": "Check the current terms on its site."
+   },
+   "needs": [
+    "memory"
+   ],
+   "limits": [
+    "Its command line tool is MIT; the app itself is not open source."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "source": "https://github.com/lmstudio-ai/lms"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "mlx",
+   "name": "MLX",
+   "kind": "model-runtime",
+   "interface": "sdk",
+   "does": [
+    "run-local-models"
+   ],
+   "summary": "Runs and trains models on Apple silicon.",
+   "homepage": "https://github.com/ml-explore/mlx",
+   "repository": "https://github.com/ml-explore/mlx",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "mlx_lm.generate"
+    ],
+    "packages": [
+     "mlx",
+     "mlx-lm"
+    ]
+   },
+   "permissions": [],
+   "cost": {
+    "kind": "free"
+   },
+   "needs": [
+    "memory"
+   ],
+   "limits": [
+    "Meant for Apple silicon."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.33.0",
+    "released": "2026-12-18",
+    "source": "https://github.com/ml-explore/mlx"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "motion",
+   "name": "Motion",
+   "kind": "design-system",
+   "interface": "sdk",
+   "does": [
+    "animation"
+   ],
+   "summary": "Animation for React and plain JavaScript.",
+   "homepage": "https://motion.dev",
+   "repository": "https://github.com/motiondivision/motion",
+   "licence": "MIT",
+   "detect": {
+    "packages": [
+     "motion",
+     "framer-motion"
+    ]
+   },
+   "permissions": [],
+   "cost": {
+    "kind": "free",
+    "note": "The library is free. Extra examples and tools are sold separately."
+   },
+   "limits": [
+    "Respect the reduced motion setting."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "15.0.3",
+    "source": "https://github.com/motiondivision/motion"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "ollama",
+   "name": "Ollama",
+   "kind": "model-runtime",
+   "interface": "http",
+   "does": [
+    "run-local-models"
+   ],
+   "summary": "Runs open models on this computer.",
+   "homepage": "https://github.com/ollama/ollama",
+   "repository": "https://github.com/ollama/ollama",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "ollama"
+    ]
+   },
+   "permissions": [
+    "network"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "needs": [
+    "memory"
+   ],
+   "verify": [
+    "ollama",
+    "--version"
+   ],
+   "limits": [
+    "Models need several gigabytes of memory and disk, and each has its own licence."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.40.26",
+    "released": "2026-12-24",
+    "source": "https://github.com/ollama/ollama"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "opa",
+   "name": "Open Policy Agent",
+   "kind": "service",
+   "interface": "cli",
+   "does": [
+    "policy"
+   ],
+   "summary": "Decides whether something is allowed, from rules you write.",
+   "homepage": "https://github.com/open-policy-agent/opa",
+   "repository": "https://github.com/open-policy-agent/opa",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "opa"
+    ]
+   },
+   "permissions": [],
+   "cost": {
+    "kind": "free"
+   },
+   "verify": [
+    "opa",
+    "version"
+   ],
+   "limits": [
+    "Needs policies written in its own language."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.23.3",
+    "released": "2026-12-16",
+    "source": "https://github.com/open-policy-agent/opa"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "opengrep",
+   "name": "Opengrep",
+   "kind": "scanner",
+   "interface": "cli",
+   "does": [
+    "static-scan"
+   ],
+   "summary": "Open-source fork of Semgrep that runs the same rules.",
+   "homepage": "https://github.com/opengrep/opengrep",
+   "repository": "https://github.com/opengrep/opengrep",
+   "licence": "LGPL-2.1",
+   "detect": {
+    "commands": [
+     "opengrep"
+    ]
+   },
+   "permissions": [
+    "read-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "reports": "sarif",
+   "verify": [
+    "opengrep",
+    "--version"
+   ],
+   "limits": [
+    "Suspects, does not prove. You supply the rules."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "2.2.0",
+    "released": "2026-12-16",
+    "source": "https://github.com/opengrep/opengrep"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "openhands",
+   "name": "OpenHands",
+   "kind": "agent",
+   "interface": "process",
+   "does": [
+    "write-code"
+   ],
+   "summary": "Agent platform that works in a container.",
+   "homepage": "https://github.com/OpenHands/OpenHands",
+   "repository": "https://github.com/OpenHands/OpenHands",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "openhands"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source",
+    "execute",
+    "network",
+    "send-source"
+   ],
+   "cost": {
+    "kind": "usage",
+    "note": "Free with a local model, otherwise billed by the model provider."
+   },
+   "needs": [
+    "container"
+   ],
+   "limits": [
+    "Needs a container runtime for its sandbox."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.60.0",
+    "released": "2026-12-24",
+    "source": "https://github.com/OpenHands/OpenHands"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "openlineage",
+   "name": "OpenLineage",
+   "kind": "library",
+   "interface": "http",
+   "does": [
+    "observe-running"
+   ],
+   "summary": "A standard for recording which job made which data.",
+   "homepage": "https://github.com/OpenLineage/OpenLineage",
+   "repository": "https://github.com/OpenLineage/OpenLineage",
+   "licence": "Apache-2.0",
+   "detect": {
+    "packages": [
+     "openlineage-python"
+    ]
+   },
+   "permissions": [
+    "network"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "For data pipelines."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.56.0",
+    "released": "2026-12-14",
+    "source": "https://github.com/OpenLineage/OpenLineage"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "openrewrite",
+   "name": "OpenRewrite",
+   "kind": "quality",
+   "interface": "process",
+   "does": [
+    "edit-code",
+    "upgrade-dependencies"
+   ],
+   "summary": "Applies large, repeatable refactorings, mostly for Java.",
+   "homepage": "https://github.com/openrewrite/rewrite",
+   "repository": "https://github.com/openrewrite/rewrite",
+   "licence": "Apache-2.0",
+   "detect": {
+    "files": [
+     "rewrite.yml"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source",
+    "execute"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "Some recipes have a different licence from the engine. Check each one."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "8.144.0",
+    "released": "2026-12-26",
+    "source": "https://github.com/openrewrite/rewrite"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "opentelemetry",
+   "name": "OpenTelemetry Collector",
+   "kind": "service",
+   "interface": "process",
+   "does": [
+    "observe-running"
+   ],
+   "summary": "Receives traces, metrics and logs from running programs and passes them on.",
+   "homepage": "https://github.com/open-telemetry/opentelemetry-collector",
+   "repository": "https://github.com/open-telemetry/opentelemetry-collector",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "otelcol"
+    ],
+    "packages": [
+     "@opentelemetry/sdk-node",
+     "@opentelemetry/api",
+     "opentelemetry-sdk"
+    ]
+   },
+   "permissions": [
+    "network"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "The program must be set up to send data. Traces can hold personal data."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.167.0",
+    "released": "2026-12-09",
+    "source": "https://github.com/open-telemetry/opentelemetry-collector"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "osv-scanner",
+   "name": "OSV-Scanner",
+   "kind": "scanner",
+   "interface": "cli",
+   "does": [
+    "dependency-scan"
+   ],
+   "summary": "Checks dependencies against the OSV vulnerability database.",
+   "homepage": "https://github.com/google/osv-scanner",
+   "repository": "https://github.com/google/osv-scanner",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "osv-scanner"
+    ],
+    "files": [
+     "osv-scanner.toml"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "network"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "reports": "sarif",
+   "verify": [
+    "osv-scanner",
+    "--version"
+   ],
+   "limits": [
+    "Sends package names and versions to osv.dev unless used offline."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "2.8.1",
+    "released": "2026-12-22",
+    "source": "https://github.com/google/osv-scanner"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "oxlint",
+   "name": "Oxlint",
+   "kind": "quality",
+   "interface": "cli",
+   "does": [
+    "lint"
+   ],
+   "summary": "Very fast checks for JavaScript and TypeScript.",
+   "homepage": "https://github.com/oxc-project/oxc",
+   "repository": "https://github.com/oxc-project/oxc",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "oxlint"
+    ],
+    "packages": [
+     "oxlint"
+    ],
+    "files": [
+     ".oxlintrc.json"
+    ]
+   },
+   "permissions": [
+    "read-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "Does not cover every ESLint plug-in."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.99.0",
+    "released": "2026-12-21",
+    "source": "https://github.com/oxc-project/oxc"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "ponytail",
+   "name": "Ponytail",
+   "kind": "instructions",
+   "interface": "instructions",
+   "does": [
+    "keep-changes-small",
+    "review"
+   ],
+   "summary": "A skill that tells an agent to reuse what exists and write only what the task needs. It is text the agent reads, not a program that runs.",
+   "homepage": "https://github.com/DietrichGebert/ponytail",
+   "repository": "https://github.com/DietrichGebert/ponytail",
+   "licence": "MIT",
+   "detect": {
+    "skills": [
+     "ponytail"
+    ]
+   },
+   "permissions": [],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "Its published savings come from its own authors. Revim has not repeated the measurement."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "5.4.0",
+    "released": "2026-12-12",
+    "source": "https://github.com/DietrichGebert/ponytail"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "pydantic-ai",
+   "name": "Pydantic AI",
+   "kind": "library",
+   "interface": "sdk",
+   "does": [
+    "build-agents"
+   ],
+   "summary": "Typed agents in Python.",
+   "homepage": "https://github.com/pydantic/pydantic-ai",
+   "repository": "https://github.com/pydantic/pydantic-ai",
+   "licence": "MIT",
+   "detect": {
+    "packages": [
+     "pydantic-ai"
+    ]
+   },
+   "permissions": [
+    "network"
+   ],
+   "cost": {
+    "kind": "usage",
+    "note": "Free software. Model calls are billed by the provider."
+   },
+   "limits": [
+    "For agents inside your product."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "2.84.0",
+    "released": "2026-12-22",
+    "source": "https://github.com/pydantic/pydantic-ai"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "radix-ui",
+   "name": "Radix Primitives",
+   "kind": "design-system",
+   "interface": "sdk",
+   "does": [
+    "interface-parts"
+   ],
+   "summary": "Unstyled, accessible building blocks.",
+   "homepage": "https://www.radix-ui.com",
+   "repository": "https://github.com/radix-ui/primitives",
+   "licence": "MIT",
+   "detect": {
+    "packages": [
+     "radix-ui",
+     "@radix-ui/react-dialog",
+     "@radix-ui/react-slot"
+    ]
+   },
+   "permissions": [],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "For React.",
+    "Brings no styling."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.10.0",
+    "source": "https://github.com/radix-ui/primitives"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "react-aria",
+   "name": "React Aria",
+   "kind": "design-system",
+   "interface": "sdk",
+   "does": [
+    "interface-parts"
+   ],
+   "summary": "Unstyled components with strong keyboard, touch and screen reader support.",
+   "homepage": "https://react-aria.adobe.com",
+   "repository": "https://github.com/adobe/react-spectrum",
+   "licence": "Apache-2.0",
+   "detect": {
+    "packages": [
+     "react-aria-components",
+     "react-aria"
+    ]
+   },
+   "permissions": [],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "For React.",
+    "Brings no styling."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.23.0",
+    "released": "2026-12-02",
+    "source": "https://github.com/adobe/react-spectrum"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "renovate",
+   "name": "Renovate",
+   "kind": "service",
+   "interface": "process",
+   "does": [
+    "upgrade-dependencies"
+   ],
+   "summary": "Opens pull requests that update dependencies.",
+   "homepage": "https://github.com/renovatebot/renovate",
+   "repository": "https://github.com/renovatebot/renovate",
+   "licence": "AGPL-3.0",
+   "detect": {
+    "commands": [
+     "renovate"
+    ],
+    "files": [
+     "renovate.json",
+     ".github/renovate.json",
+     ".renovaterc"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source",
+    "network",
+    "credentials"
+   ],
+   "cost": {
+    "kind": "free",
+    "note": "The software is free. Hosted plans are separate."
+   },
+   "limits": [
+    "Needs a token that can open pull requests."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "45.54.4",
+    "released": "2026-12-26",
+    "source": "https://github.com/renovatebot/renovate"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "ruff",
+   "name": "Ruff",
+   "kind": "quality",
+   "interface": "cli",
+   "does": [
+    "lint",
+    "format"
+   ],
+   "summary": "Formats and checks Python.",
+   "homepage": "https://github.com/astral-sh/ruff",
+   "repository": "https://github.com/astral-sh/ruff",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "ruff"
+    ],
+    "packages": [
+     "ruff"
+    ],
+    "files": [
+     "ruff.toml",
+     ".ruff.toml"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "reports": "sarif",
+   "verify": [
+    "ruff",
+    "--version"
+   ],
+   "limits": [
+    "Does not check types."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.17.8",
+    "released": "2026-12-17",
+    "source": "https://github.com/astral-sh/ruff"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "scip",
+   "name": "SCIP",
+   "kind": "library",
+   "interface": "cli",
+   "does": [
+    "find-code"
+   ],
+   "summary": "A file format, with indexers, for exact definitions and references.",
+   "homepage": "https://github.com/scip-code/scip",
+   "repository": "https://github.com/scip-code/scip",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "scip"
+    ]
+   },
+   "permissions": [
+    "read-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "Each language needs its own indexer, and some must build the project first."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.10.0",
+    "released": "2026-09-03",
+    "source": "https://github.com/scip-code/scip"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "semgrep",
+   "name": "Semgrep",
+   "kind": "scanner",
+   "interface": "cli",
+   "does": [
+    "static-scan"
+   ],
+   "summary": "Finds patterns that often mean a security problem.",
+   "homepage": "https://github.com/semgrep/semgrep",
+   "repository": "https://github.com/semgrep/semgrep",
+   "licence": "LGPL-2.1",
+   "detect": {
+    "commands": [
+     "semgrep"
+    ],
+    "files": [
+     ".semgrep.yml",
+     ".semgrep"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "network"
+   ],
+   "cost": {
+    "kind": "free",
+    "note": "The engine is free. Some rules and features need an account."
+   },
+   "reports": "sarif",
+   "verify": [
+    "semgrep",
+    "--version"
+   ],
+   "limits": [
+    "Suspects, does not prove. Downloads rules unless given local ones.",
+    "Usage reports can be switched off with --metrics=off."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.190.0",
+    "released": "2026-12-17",
+    "source": "https://github.com/semgrep/semgrep"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "serena",
+   "name": "Serena",
+   "kind": "mcp-server",
+   "interface": "mcp",
+   "does": [
+    "find-code",
+    "edit-code"
+   ],
+   "summary": "Finds and edits code by symbol through language servers.",
+   "homepage": "https://github.com/oraios/serena",
+   "repository": "https://github.com/oraios/serena",
+   "licence": "GPL-3.0-or-later",
+   "detect": {
+    "mcp": [
+     "serena"
+    ],
+    "commands": [
+     "serena"
+    ],
+    "files": [
+     ".serena"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source",
+    "execute"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "Its language server library is MIT, the application is GPL. That matters if you ship it, not if you only use it.",
+    "Starts language servers, which may read project configuration."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "2.1.0",
+    "released": "2026-10-19",
+    "source": "https://github.com/oraios/serena"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "shadcn-ui",
+   "name": "shadcn/ui",
+   "kind": "design-system",
+   "interface": "script",
+   "does": [
+    "interface-parts"
+   ],
+   "summary": "Accessible components copied into your project, where you own and change them.",
+   "homepage": "https://ui.shadcn.com",
+   "repository": "https://github.com/shadcn-ui/ui",
+   "licence": "MIT",
+   "detect": {
+    "files": [
+     "components.json"
+    ]
+   },
+   "permissions": [
+    "write-source",
+    "network"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "For React.",
+    "Copies do not update by themselves."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "4.24.1",
+    "released": "2026-12-04",
+    "source": "https://github.com/shadcn-ui/ui"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "spec-kit",
+   "name": "Spec Kit",
+   "kind": "instructions",
+   "interface": "instructions",
+   "does": [
+    "plan-from-spec"
+   ],
+   "summary": "Templates and commands that make an agent write a specification before code.",
+   "homepage": "https://github.com/github/spec-kit",
+   "repository": "https://github.com/github/spec-kit",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "specify"
+    ],
+    "files": [
+     ".specify"
+    ]
+   },
+   "permissions": [
+    "write-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "Overlaps with requirements kept in Revim. Decide which one holds the truth."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.5.1",
+    "released": "2026-12-15",
+    "source": "https://github.com/github/spec-kit"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "stryker",
+   "name": "Stryker",
+   "kind": "quality",
+   "interface": "cli",
+   "does": [
+    "test-the-tests"
+   ],
+   "summary": "Changes code on purpose to see whether tests notice.",
+   "homepage": "https://github.com/stryker-mutator/stryker-js",
+   "repository": "https://github.com/stryker-mutator/stryker-js",
+   "licence": "Apache-2.0",
+   "detect": {
+    "packages": [
+     "@stryker-mutator/core"
+    ],
+    "files": [
+     "stryker.config.json",
+     "stryker.config.mjs",
+     "stryker.conf.json"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "write-source",
+    "execute"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "Runs the test suite many times, so it is slow."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "10.2.0",
+    "released": "2026-12-18",
+    "source": "https://github.com/stryker-mutator/stryker-js"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "syft",
+   "name": "Syft",
+   "kind": "scanner",
+   "interface": "cli",
+   "does": [
+    "list-dependencies"
+   ],
+   "summary": "Lists everything a project or image contains, as SPDX or CycloneDX.",
+   "homepage": "https://github.com/anchore/syft",
+   "repository": "https://github.com/anchore/syft",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "syft"
+    ],
+    "files": [
+     ".syft.yaml"
+    ]
+   },
+   "permissions": [
+    "read-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "verify": [
+    "syft",
+    "version"
+   ],
+   "limits": [
+    "A list, not a judgement."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "1.58.0",
+    "released": "2026-12-16",
+    "source": "https://github.com/anchore/syft"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "tree-sitter",
+   "name": "Tree-sitter",
+   "kind": "library",
+   "interface": "sdk",
+   "does": [
+    "parse-code"
+   ],
+   "summary": "Parsers for many languages that keep working while code is incomplete.",
+   "homepage": "https://github.com/tree-sitter/tree-sitter",
+   "repository": "https://github.com/tree-sitter/tree-sitter",
+   "licence": "MIT",
+   "detect": {
+    "commands": [
+     "tree-sitter"
+    ],
+    "packages": [
+     "tree-sitter",
+     "web-tree-sitter"
+    ]
+   },
+   "permissions": [
+    "read-source"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "limits": [
+    "Knows syntax, not which file an import leads to."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.27.3",
+    "released": "2026-12-14",
+    "source": "https://github.com/tree-sitter/tree-sitter"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "trivy",
+   "name": "Trivy",
+   "kind": "scanner",
+   "interface": "cli",
+   "does": [
+    "dependency-scan",
+    "config-scan",
+    "secret-scan"
+   ],
+   "summary": "Finds known vulnerabilities, misconfiguration and secrets in projects and images.",
+   "homepage": "https://github.com/aquasecurity/trivy",
+   "repository": "https://github.com/aquasecurity/trivy",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "trivy"
+    ],
+    "files": [
+     "trivy.yaml",
+     ".trivyignore"
+    ]
+   },
+   "permissions": [
+    "read-source",
+    "network"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "reports": "sarif",
+   "verify": [
+    "trivy",
+    "--version"
+   ],
+   "limits": [
+    "Knows only published vulnerabilities. Downloads its database."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.77.0",
+    "released": "2026-12-01",
+    "source": "https://github.com/aquasecurity/trivy"
+   }
+  },
+  {
+   "manifest": "revim.tool/1",
+   "id": "vllm",
+   "name": "vLLM",
+   "kind": "model-runtime",
+   "interface": "http",
+   "does": [
+    "run-local-models"
+   ],
+   "summary": "Serves models to many users at once.",
+   "homepage": "https://github.com/vllm-project/vllm",
+   "repository": "https://github.com/vllm-project/vllm",
+   "licence": "Apache-2.0",
+   "detect": {
+    "commands": [
+     "vllm"
+    ],
+    "packages": [
+     "vllm"
+    ]
+   },
+   "permissions": [
+    "network"
+   ],
+   "cost": {
+    "kind": "free"
+   },
+   "needs": [
+    "gpu"
+   ],
+   "limits": [
+    "Built for servers with a graphics processor."
+   ],
+   "checked": {
+    "date": "2026-12-26",
+    "version": "0.36.0",
+    "released": "2026-12-25",
+    "source": "https://github.com/vllm-project/vllm"
+   }
+  }
+ ]
+}

@@ -1,0 +1,35 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "dspy",
+  "name": "DSPy",
+  "kind": "library",
+  "interface": "sdk",
+  "does": [
+    "build-agents"
+  ],
+  "summary": "Writes model steps as code and tunes the prompts against examples.",
+  "homepage": "https://github.com/stanfordnlp/dspy",
+  "repository": "https://github.com/stanfordnlp/dspy",
+  "licence": "MIT",
+  "detect": {
+    "packages": [
+      "dspy"
+    ]
+  },
+  "permissions": [
+    "network"
+  ],
+  "cost": {
+    "kind": "usage",
+    "note": "Free software. Tuning makes many model calls."
+  },
+  "limits": [
+    "Needs examples with known good answers."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "3.5.1",
+    "released": "2026-12-18",
+    "source": "https://github.com/stanfordnlp/dspy"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "syft",
+  "name": "Syft",
+  "kind": "scanner",
+  "interface": "cli",
+  "does": [
+    "list-dependencies"
+  ],
+  "summary": "Lists everything a project or image contains, as SPDX or CycloneDX.",
+  "homepage": "https://github.com/anchore/syft",
+  "repository": "https://github.com/anchore/syft",
+  "licence": "Apache-2.0",
+  "detect": {
+    "commands": [
+      "syft"
+    ],
+    "files": [
+      ".syft.yaml"
+    ]
+  },
+  "permissions": [
+    "read-source"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "verify": [
+    "syft",
+    "version"
+  ],
+  "limits": [
+    "A list, not a judgement."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "1.58.0",
+    "released": "2026-12-16",
+    "source": "https://github.com/anchore/syft"
+  }
+}

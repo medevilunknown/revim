@@ -1,0 +1,40 @@
+{
+  "manifest": "revim.tool/1",
+  "id": "knip",
+  "name": "Knip",
+  "kind": "quality",
+  "interface": "cli",
+  "does": [
+    "find-unused"
+  ],
+  "summary": "Finds unused files, exports and dependencies in JavaScript projects.",
+  "homepage": "https://github.com/webpro-nl/knip",
+  "repository": "https://github.com/webpro-nl/knip",
+  "licence": "ISC",
+  "detect": {
+    "packages": [
+      "knip"
+    ],
+    "files": [
+      "knip.json",
+      "knip.jsonc",
+      "knip.ts"
+    ]
+  },
+  "permissions": [
+    "read-source",
+    "execute"
+  ],
+  "cost": {
+    "kind": "free"
+  },
+  "limits": [
+    "Can be wrong about code that is loaded by name. Check before deleting."
+  ],
+  "checked": {
+    "date": "2026-12-26",
+    "version": "6.58.0",
+    "released": "2026-12-23",
+    "source": "https://github.com/webpro-nl/knip"
+  }
+}

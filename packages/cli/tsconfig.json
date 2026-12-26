@@ -6,7 +6,9 @@
     "strict": true,
     "declaration": true,
     "outDir": "out",
-    "rootDir": "src"
+    "resolveJsonModule": true
   },
-  "include": ["src/**/*.ts"]
+  "include": [
+    "src/**/*.ts"
+  ]
 }
