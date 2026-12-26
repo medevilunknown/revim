@@ -31,8 +31,8 @@ export function writeNotices(metafiles) {
     }
     for (const item of copied) if (input.includes(item.path)) add(item.name, "", name, item.text(folder));
     // Bundlers leave a marker such as "#region ../node_modules/.pnpm/ajv@8.18.0/node_modules/ajv/..." for each library they compile in.
-    for (const [, inner, id] of readFileSync(resolve(root, input), "utf8").matchAll(/#region \S*node_modules\/((?:@[^/\s]+\/)?[^/\s]+)\/\S*/g).map(match => [match[0], match[1], /\.pnpm\/([^/\s]+)/.exec(match[0])?.[1] ?? ""])) {
-      add(inner, /^@?[^@]+@([^_(]+)/.exec(id)?.[1] ?? "", name, kept(inner));
+    for (const [marker, inner] of readFileSync(resolve(root, input), "utf8").matchAll(/#region \S*node_modules\/((?:@[^/\s]+\/)?[^/\s]+)\/\S*/g)) {
+      add(inner, /\.pnpm\/@?[^@/\s]+@([^_(/\s]+)/.exec(marker)?.[1] ?? "", name, kept(inner));
     }
   }
   const items = [...found.values()].sort((a, b) => a.title < b.title ? -1 : 1);

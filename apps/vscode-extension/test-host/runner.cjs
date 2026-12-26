@@ -40,6 +40,8 @@ async function canvas(use) {
         const press = async (selector, dx = 0, dy = 0) => {
           const at = await centre(selector);
           assert.ok(at, `${selector} is on the canvas`);
+          const cover = await evaluate(`const item = document.querySelector(${JSON.stringify(selector)}), top = document.elementFromPoint(${at.x}, ${at.y}); return item.contains(top) ? '' : (top?.className || top?.tagName || 'nothing') + ' in a view ' + innerWidth + ' px wide';`);
+          assert.equal(cover, '', `${selector} can be clicked, but something is on top of it`);
           await mouse('mouseMoved', at.x, at.y, false); await mouse('mousePressed', at.x, at.y);
           for (let step = 1; dx || dy ? step <= 5 : false; step += 1) await mouse('mouseMoved', at.x + dx * step / 5, at.y + dy * step / 5);
           await mouse('mouseReleased', at.x + dx, at.y + dy); await delay(150);
@@ -64,6 +66,7 @@ exports.run = async () => {
     assert.ok(extension, 'Development extension is installed');
     await extension.activate();
     assert.ok(vscode.workspace.isTrusted, 'Isolated fixture must be trusted');
+    await vscode.commands.executeCommand('workbench.action.closeSidebar');
     await vscode.commands.executeCommand('revim.analyzeWorkspace');
     const architectureUri = vscode.Uri.joinPath(folder.uri, 'architecture.revim');
     const document = await vscode.workspace.openTextDocument(architectureUri);

@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -40,6 +41,6 @@ jobs:
       - run: sudo snap install code --classic
       - run: npm ci
       - run: npm run build
-      - run: xvfb-run -a npm run test:host
+      - run: xvfb-run -a -s "-screen 0 1600x1000x24" npm run test:host
         env:
           REVIM_VSCODE_PATH: /snap/bin/code
