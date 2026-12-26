@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { RevimClaim, RevimDocument, RevimEvidence, RevimNode as CoreNode, RevimRelationship, RevimView } from "@revim/core";
 
+import type { LanguagePack } from "./packs.js";
+
 export interface SourceInput { path: string; content: string }
 export type RevimNode = CoreNode & { tags: string[]; claims?: RevimClaim[] };
 export interface GeneratedDocument extends Omit<RevimDocument, "nodes"> {
@@ -16,6 +18,8 @@ export interface ImportReference {
   line: number;
   /** Names taken from the module, where the language states them. */
   names?: string[];
+  /** Which of a language pack's import rules matched. */
+  rule?: number;
 }
 export interface RouteReference { method: string; path: string; line: number }
 /** A request to a path on the project's own server. */
@@ -44,6 +48,8 @@ export interface SourceFacts {
   requests?: RequestReference[];
   tables?: TableReference[];
   dataAccess?: DataAccessReference[];
+  /** Things particular to the language, recognised by their keywords. */
+  concepts?: Array<{ name: string; line: number }>;
   /** Package or module name the file declares. */
   package?: string;
   /** Identifiers used in the file, for languages whose imports name a package rather than a file. */
@@ -61,16 +67,18 @@ export interface Project {
   readonly facts: Map<string, SourceFacts>;
   readonly configFiles: SourceInput[];
 }
-/** Adding a language means implementing this and listing it in `languages.ts`. */
+/** Most languages are described as a `LanguagePack` instead, and need no code. */
 export interface LanguageAdapter {
   readonly id: string;
   readonly name: string;
   readonly extensions: readonly string[];
   /** Project files, other than source, that `prepare` needs. */
   readonly configFiles?: RegExp;
+  /** The description this reader was made from. */
+  readonly pack?: LanguagePack;
   inspect(path: string, content: string): SourceFacts;
-  /** Called once per analysis; returns a resolver for this project's imports. Unknown local imports resolve to nothing, and what is left out on purpose to "skip". */
-  prepare(project: Project): (importer: string, reference: ImportReference) => ImportTarget[] | "skip";
+  /** Called once per analysis, with the files of this language; returns a resolver for this project's imports. Unknown local imports resolve to nothing, and what is left out on purpose to "skip". */
+  prepare(project: Project, own?: Set<string>): (importer: string, reference: ImportReference) => ImportTarget[] | "skip";
 }
 
 export function normalizeSourcePath(sourcePath: string): string {

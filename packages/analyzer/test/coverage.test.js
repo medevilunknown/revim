@@ -10,9 +10,9 @@ const file = (document, path) => document.nodes.find(node => node.id === `file:$
 const links = (document, path) => document.relationships.filter(edge => edge.source === `file:${path}` && !edge.id.startsWith("group-")).map(edge => `${edge.kind} ${edge.target}`).sort();
 
 test("the map says which code it could not read", () => {
-  const document = scan({ "a.ts": "export const a = 1;" }, {}, ["core/x.rs", "core/y.rs", "legacy/z.rb", "notes.txt"]);
-  assert.deepEqual(document.coverage.notRead, [{ language: "Rust", files: 2 }, { language: "Ruby", files: 1 }]);
-  assert.equal(coverageWarning(document.coverage), "This map is incomplete. 3 files are missing because Revim cannot read Rust (2) and Ruby (1).");
+  const document = scan({ "a.ts": "export const a = 1;" }, {}, ["core/x.jai", "core/y.jai", "legacy/z.elm", "notes.txt"]);
+  assert.deepEqual(document.coverage.notRead, [{ language: "Jai", files: 2 }, { language: "Elm", files: 1 }]);
+  assert.equal(coverageWarning(document.coverage), "This map is incomplete. 3 files are missing because Revim cannot read Jai (2) and Elm (1).");
   assert.deepEqual(parseRevim(serializeRevim(document)).coverage, document.coverage);
   assert.equal(coverageWarning(scan({ "a.ts": "" }).coverage), undefined, "nothing to warn about when all code was read");
   const later = mergeGeneratedDocument(scan({ "a.ts": "" }), document);
@@ -89,9 +89,9 @@ test("a file without connections says why", () => {
 });
 
 test("the outline is short, complete and marks what is inferred", () => {
-  const document = scan({ "schema.sql": "create table posts (id int);", "src/feed.ts": "import React from 'react';\nimport './util';\nexport const feed = () => client.from('posts').select();", "src/util.ts": "export {}" }, {}, ["x.rs"]);
+  const document = scan({ "schema.sql": "create table posts (id int);", "src/feed.ts": "import React from 'react';\nimport './util';\nexport const feed = () => client.from('posts').select();", "src/util.ts": "export {}" }, {}, ["x.jai"]);
   const text = outlineMap(document);
-  for (const part of [/incomplete.*Rust \(1\)/, /imports: react, src\/util\.ts/, /reads\?: posts/, /- src\/feed\.ts/]) assert.match(text, part);
+  for (const part of [/incomplete.*Jai \(1\)/, /imports: react, src\/util\.ts/, /reads\?: posts/, /- src\/feed\.ts/]) assert.match(text, part);
   assert.ok(text.length * 4 < serializeRevim(document).length);
   assert.throws(() => outlineMap(document, { scopeId: "nope" }), /No part/);
 });

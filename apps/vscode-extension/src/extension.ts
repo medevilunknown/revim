@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import * as path from "path";
 import { parseRevim, serializeRevim, validateRevim } from "@revim/format";
 import { ENGINEERING, applyEdits, coverageWarning, proposedChanges, formatReference, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
-import { CONFIG_GLOB, LANGUAGE_NAMES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
+import { CONFIG_GLOB, LANGUAGE_FOLDER, LANGUAGE_NAMES, MAX_FORMAT_FILES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
 import type { Snapshot } from "@revim/editor";
 import { randomBytes, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
@@ -12,7 +12,7 @@ import { Assistant, isReadable } from "./ai";
 import { Conversation } from "./conversation";
 import { Voice } from "./voice";
 import { Project, isProjectMessage, projectFolder } from "./project";
-import { FolderAnalyzer, isInside } from "./sources";
+import { projectLanguages, FolderAnalyzer, isInside } from "./sources";
 import { Connections, ConnectionsView } from "./connections";
 import { ArchitectureOutline } from "./tree";
 import { Updater } from "./update";
@@ -415,7 +415,8 @@ function watchArchitecture(document: vscode.TextDocument, panel: vscode.WebviewP
       if (!validation.valid) throw new Error(validation.errors[0]);
       if (!(await replaceDocument(document, serializeRevim(analysis.document)))) throw new Error("Document changed during refresh; retry on the next source save.");
       const { problems } = analysis;
-      if (problems.length) status("error", `${problems[0].path}:${problems[0].line} has a syntax error${problems.length > 1 ? `, and ${problems.length - 1} more` : ""}. ${problems.every(item => item.usedEarlierVersion) ? "Showing the last complete version." : "Showing what could be read."}`);
+      if (problems[0]?.path.startsWith(`${LANGUAGE_FOLDER}/`)) status("error", `${problems[0].path}: ${problems[0].message}`);
+      else if (problems.length) status("error", `${problems[0].path}:${problems[0].line} has a syntax error${problems.length > 1 ? `, and ${problems.length - 1} more` : ""}. ${problems.every(item => item.usedEarlierVersion) ? "Showing the last complete version." : "Showing what could be read."}`);
       else status("current", `Up to date with ${analysis.files} files, ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
     } catch (error) {
       if (ticket === generation) status("error", `Showing the last valid graph. ${errorMessage(error)}`);
@@ -429,7 +430,7 @@ function watchArchitecture(document: vscode.TextDocument, panel: vscode.WebviewP
     status("pending", "Reading your changes…");
     timer = setTimeout(() => { void refresh(ticket); }, 650);
   };
-  const watchers = folder ? [SOURCE_GLOB, CONFIG_GLOB].map(pattern => {
+  const watch = (folder: vscode.WorkspaceFolder, pattern: string) => {
     const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, pattern));
     const changed = (uri: vscode.Uri) => {
       if (!isIgnoredPath(path.posix.relative(folder.uri.path, uri.path))) schedule();
@@ -438,7 +439,18 @@ function watchArchitecture(document: vscode.TextDocument, panel: vscode.WebviewP
     watcher.onDidCreate(changed);
     watcher.onDidDelete(changed);
     return watcher;
-  }) : [];
+  };
+  const watchers = folder ? [SOURCE_GLOB, CONFIG_GLOB, `${LANGUAGE_FOLDER}/*.json`].map(pattern => watch(folder, pattern)) : [];
+  if (folder) void projectLanguages(folder.uri).then(set => { if (set.version && !disposed) watchers.push(watch(folder, set.sourceGlob)); });
+  // A deleted or renamed folder is one event for the folder, and none for the files in it.
+  if (folder) {
+    const removed = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, "**"), true, true, false);
+    removed.onDidDelete(uri => {
+      const relative = path.posix.relative(folder.uri.path, uri.path);
+      if (!isIgnoredPath(relative) && document.getText().includes(JSON.stringify(`file:${relative}/`).slice(0, -1))) schedule();
+    });
+    watchers.push(removed);
+  }
   // VS Code keeps unsaved text when the file changes underneath it, so say so instead of silently ignoring an agent.
   if (folder) {
     const own = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.joinPath(document.uri, ".."), path.posix.basename(document.uri.path)));
@@ -629,6 +641,7 @@ async function analyzeWorkspace(): Promise<void> {
       warning,
       analysis.truncated && `Only the first ${MAX_SOURCE_FILES.toLocaleString()} files were read.`,
       analysis.skipped && `${analysis.skipped} files were skipped because they are larger than 2 MB or outside the folder.`,
+      analysis.unlisted && `${analysis.unlisted} layout and settings files were left out, because a map holds at most ${MAX_FORMAT_FILES} of them.`,
       analysis.problems.length && `${analysis.problems.length} files with syntax errors were partly read.`
     ].filter(Boolean).join(" ");
     void vscode.window[warning ? "showWarningMessage" : "showInformationMessage"](`Revim read ${analysis.files} files and found ${analysis.imports} imports. ${notes}`.trim());

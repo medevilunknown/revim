@@ -1,11 +1,11 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { CONFIG_GLOB, IGNORED_GLOB, MAX_CONFIG_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, SOURCE_GLOB, UNREAD_GLOB, analyzeSources, mergeGeneratedDocument, type AnalysisCache, type AnalysisProblem, type GeneratedDocument, type SourceInput } from "@revim/analyzer";
+import { CONFIG_GLOB, IGNORED_GLOB, LANGUAGE_FOLDER, MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD_GLOB, analyzeSources, isFormat, languageSet, mergeGeneratedDocument, type AnalysisCache, type AnalysisProblem, type GeneratedDocument, type LanguageSet, type SourceInput } from "@revim/analyzer";
 
 /** Only counted, never opened. */
 const MAX_UNREAD = 20_000;
-export interface Analysis { document: GeneratedDocument; files: number; imports: number; truncated: boolean; skipped: number; problems: AnalysisProblem[] }
+export interface Analysis { document: GeneratedDocument; files: number; imports: number; truncated: boolean; skipped: number; /** Layout and settings files beyond the limit. */ unlisted: number; problems: AnalysisProblem[] }
 
 /** Resolves links before comparing, so that a link cannot lead a reader out of the folder. */
 export async function isInside(root: vscode.Uri, uri: vscode.Uri): Promise<boolean> {
@@ -15,6 +15,18 @@ export async function isInside(root: vscode.Uri, uri: vscode.Uri): Promise<boole
     const [rootPath, filePath] = await Promise.all([fs.realpath(root.fsPath), fs.realpath(uri.fsPath)]);
     return filePath === rootPath || filePath.startsWith(`${rootPath}${path.sep}`);
   } catch { return false; }
+}
+
+/** Descriptions of languages that the project brings itself. They are data, and are checked before use. */
+export async function projectLanguages(root: vscode.Uri): Promise<LanguageSet> {
+  const folder = vscode.Uri.joinPath(root, LANGUAGE_FOLDER), files: SourceInput[] = [];
+  let names: string[] = [];
+  try { names = (await vscode.workspace.fs.readDirectory(folder)).filter(([name, type]) => type === vscode.FileType.File && name.endsWith(".json")).map(([name]) => name).sort().slice(0, MAX_LANGUAGE_FILES); } catch { /* Most projects have none. */ }
+  for (const name of names) {
+    const file = vscode.Uri.joinPath(folder, name);
+    try { if ((await vscode.workspace.fs.stat(file)).size <= 64 * 1024 && await isInside(root, file)) files.push({ path: `${LANGUAGE_FOLDER}/${name}`, content: new TextDecoder().decode(await vscode.workspace.fs.readFile(file)) }); } catch { /* Removed meanwhile. */ }
+  }
+  return languageSet(files);
 }
 
 /** Reads and analyses one workspace folder, keeping what did not change since the last run. */
@@ -32,11 +44,15 @@ export class FolderAnalyzer {
 
   async run(previous: unknown, cancelled: () => boolean = () => false, progress?: (done: number, total: number) => void): Promise<Analysis | undefined> {
     const find = (glob: string, limit: number) => vscode.workspace.findFiles(new vscode.RelativePattern(this.folder, glob), IGNORED_GLOB, limit + 1);
-    const [files, configs, unread] = await Promise.all([find(SOURCE_GLOB, MAX_SOURCE_FILES), find(CONFIG_GLOB, MAX_CONFIG_FILES), find(UNREAD_GLOB, MAX_UNREAD)]);
+    const languages = await projectLanguages(this.folder.uri);
+    const [found, configs, unread] = await Promise.all([find(languages.sourceGlob, MAX_SOURCE_FILES + MAX_FORMAT_FILES + MAX_UNREAD), find(CONFIG_GLOB, MAX_CONFIG_FILES), find(UNREAD_GLOB, MAX_UNREAD)]);
+    const place = (uri: vscode.Uri) => path.posix.relative(this.folder.uri.path, uri.path), formats = found.filter(uri => isFormat(languages.of(place(uri))));
+    const files = found.filter(uri => !isFormat(languages.of(place(uri))));
     const truncated = files.length > MAX_SOURCE_FILES;
     const ordered = (uris: vscode.Uri[], limit: number) => uris.sort((a, b) => a.path.localeCompare(b.path)).slice(0, limit);
-    const sources = ordered(files, MAX_SOURCE_FILES), configFiles = ordered(configs, MAX_CONFIG_FILES);
+    const sources = [...ordered(files, MAX_SOURCE_FILES), ...ordered(formats, MAX_FORMAT_FILES)], configFiles = ordered(configs, MAX_CONFIG_FILES);
     let done = 0, skipped = 0;
+    const unlisted = Math.max(0, formats.length - MAX_FORMAT_FILES);
     const read = async (uri: vscode.Uri): Promise<SourceInput | undefined> => {
       if (cancelled()) return undefined;
       const relative = path.posix.relative(this.folder.uri.path, uri.path);
@@ -62,10 +78,10 @@ export class FolderAnalyzer {
     const present = new Set([...sourceInputs, ...configInputs].map(item => item.path));
     for (const file of this.texts.keys()) if (!present.has(file)) this.texts.delete(file);
     const problems: AnalysisProblem[] = [];
-    const generated = analyzeSources(this.folder.name, sourceInputs, configInputs, { cache: this.cache, problems, unread: unread.map(uri => path.posix.relative(this.folder.uri.path, uri.path)) });
+    const generated = analyzeSources(this.folder.name, sourceInputs, configInputs, { cache: this.cache, problems, languages, unread: unread.map(uri => path.posix.relative(this.folder.uri.path, uri.path)) });
     return {
       document: mergeGeneratedDocument(generated, previous as Partial<GeneratedDocument> | undefined), files: sourceInputs.length,
-      imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length, truncated, skipped, problems
+      imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length, truncated, skipped, unlisted, problems
     };
   }
 }

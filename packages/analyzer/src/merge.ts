@@ -77,7 +77,8 @@ export function mergeGeneratedDocument(
     .filter(node => !generatedIds.has(node.id))
     .filter(node => typeof node.id === "string");
   const retainedIds = new Set(retainedNodes.map(node => node.id));
-  const isGeneratedEvidence = (id: string) => /^(?:import-site|doc|route-site|table-site|query-site|request-site|setup-file):/.test(id);
+  // Every place the analyzer notes in the code is "<what>-site:", so a new kind needs no change here.
+  const isGeneratedEvidence = (id: string) => /^(?:[a-z]+-site|doc|setup-file):/.test(id);
   const manualEvidence = (Array.isArray(previous.evidence) ? previous.evidence : [])
     .filter(item => typeof item?.id === "string" && !isGeneratedEvidence(item.id));
   const evidence = [...generated.evidence, ...manualEvidence];

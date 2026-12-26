@@ -12,7 +12,7 @@ interfaces and research opportunities until concrete integrations are validated.
 | Semantic types and adapter contracts | `packages/core/src/index.ts` | Nodes, typed edges, hierarchy, scoped claims, evidence, host/domain interfaces; not a graph database |
 | Explanation protocol | `packages/core/src/explanation.ts` | Bounded declarative actions and identity validation; no mandatory model/provider |
 | Native format | `packages/format/src/index.ts`, `specifications/revim.schema.json` | Parse, validate, deterministic object-key serialization; format 1.0 only |
-| Software analysis | `packages/analyzer/` | One `LanguageAdapter` per language: TypeScript/JavaScript (compiler), Python, Go, Java/Kotlin, Dart, Swift (lexical), SQL. Browser requests matched to routes, and queries to tables. Inferred navigation groups, routes, rename following, per-file cache |
+| Software analysis | `packages/analyzer/` | One `LanguageAdapter` per language. TypeScript/JavaScript (compiler), Python, Go, Java/Kotlin, Dart, Swift (lexical) and SQL have their own; about 100 more are descriptions (`library/`) read by one engine (`packs.ts`). A project can add its own in `revim-languages/`. Browser requests matched to routes, and queries to tables. Inferred navigation groups, routes, rename following, per-file cache |
 | Vision and requirements | `packages/core/src/vision.ts` | Computes the state of each requirement from links, results and evidence. Stores no state |
 | Computer inventory | `packages/cli/src/resources.ts` | Hardware and tool names on request. Starts nothing, sends nothing |
 | Map edits | `packages/core/src/edit.ts`, `patch.ts` | The only way an AI or agent changes a map: sixteen operations, validated together, attributed, undoable |

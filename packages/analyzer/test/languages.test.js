@@ -127,7 +127,7 @@ test("a README describes its folder when no manifest does", () => {
 
 test("file rules agree across hosts", () => {
   assert.equal(languageOf("a/b.PY").id, "python");
-  assert.equal(languageOf("a/b.rs"), undefined);
+  assert.equal(languageOf("a/b.rs").id, "rust"); assert.equal(languageOf("a/b.jai"), undefined); assert.equal(languageOf("data.json"), undefined);
   assert.ok(["tsconfig.app.json", "package.json", "go.mod", "README.md"].every(isConfigFile));
   assert.equal(isConfigFile("data.json"), false);
 });

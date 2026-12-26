@@ -19,6 +19,7 @@ export function coverageSummary(document: RevimDocument): string[] {
   const parts = [[of("expected"), "as expected"], [of("unresolved"), "because something they name was not found"], [of("unclear"), "for no clear reason, so they may be unused"]].filter(([count]) => count).map(([count, why]) => `${count} ${why}`);
   return [
     ...(coverage ? [`Read ${list(coverage.read.map(item => `${item.files.toLocaleString("en")} ${item.language}`))} ${coverage.read.length === 1 && coverage.read[0].files === 1 ? "file" : "files"}.`] : []),
+    ...(coverage?.read.some(item => item.links === false) ? [`Links between files are not followed for ${list(coverage.read.filter(item => item.links === false).map(item => item.language))}.`] : []),
     ...(coverage?.generated ? [`Left out ${files(coverage.generated)} written by tools, such as minified or generated code.`] : []),
     ...(alone.length ? [`${files(alone.length)} ${alone.length === 1 ? "has" : "have"} no connections: ${list(parts)}.`] : [])
   ];
