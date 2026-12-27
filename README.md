@@ -15,7 +15,7 @@
   <a href="#install">Install</a> &nbsp; <a href="#how-it-works">How it works</a> &nbsp; <a href="#connect-your-coding-agent">Connect your agent</a> &nbsp; <a href="#what-is-done-so-far">What is done</a> &nbsp; <a href="#learn-more">Documents</a>
 </p>
 
-![A tour in five steps: the map of a small social app, one part selected, the files inside it, what could break if a file changes, and a failing requirement](docs/images/tour.gif)
+![A tour in five steps: the map of a small social app, one part selected, the files inside it, what could break if a file changes with the lines of code behind the answer, and a failing requirement](docs/images/tour.gif)
 
 ## Why Revim
 
@@ -80,7 +80,7 @@ $project = $PWD.Path; if (!(Test-Path $HOME/revim)) { git clone https://github.c
 
 Select any part and pick a question. Revim answers from the map itself, without an AI. The answer says what is at risk and which tests to run, and lists the lines of code behind it. Click one to open it.
 
-![Asking what could break if posts.ts changes. app.ts and the tests light up, and the answer is marked Confirmed](docs/images/impact.png)
+![Asking what could break if posts.ts changes. The parts at risk light up. The answer names three files and the test to run, and lists the lines of code it follows from](docs/images/impact.png)
 
 ### Compare the goal with the code
 
