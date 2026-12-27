@@ -148,6 +148,10 @@ export function createComposer(host: EditorHost) {
   function begin(): void {
     if (state.canStartAgent && !isAgent(mode)) { mode = "manual"; modeChosen = true; host.post({ type: "setMode", mode }); drawControls(); }
     question.scrollIntoView({ block: "nearest" }); question.focus();
+    // VS Code gives a panel it has just shown the keyboard a moment later, which takes the cursor out again.
+    const again = () => { if (document.activeElement === document.body) question.focus({ preventScroll: true }); };
+    addEventListener("focus", again);
+    setTimeout(() => removeEventListener("focus", again), 3000);
   }
   return { show, begin, isShown: () => element.isConnected, showWork, setAssistant, setConnections, setVoice, attach };
 }

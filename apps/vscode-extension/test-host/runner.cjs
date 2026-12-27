@@ -283,6 +283,8 @@ exports.run = async () => {
       await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); });
       await vscode.commands.executeCommand('revim.openChat');
       try { await ready(); } catch (error) { throw new Error(`${error.message}: ${await canvas(({ evaluate }) => evaluate(`return JSON.stringify({ active: document.activeElement?.outerHTML.slice(0, 200), focus: document.hasFocus(), mode: document.querySelector('.composer .picker')?.textContent, hidden: document.querySelector('.inspector').hidden, text: document.querySelector('.inspector').innerText.slice(0, 300) })`))}`); }
+      // VS Code may take the focus away and give it back after the chat was opened. Here that order is certain.
+      assert.equal(await canvas(({ evaluate }) => evaluate(`window.dispatchEvent(new MessageEvent('message', { data: { type: 'openChat' } })); const box = document.querySelector('.composer textarea'), before = document.activeElement === box; box.blur(); const lost = document.activeElement === document.body; window.dispatchEvent(new Event('focus')); return [before, lost, document.activeElement === box].join()`)), 'true,true,true', 'the cursor returns to the question box');
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
       await vscode.commands.executeCommand('revim.openChat');
       await eventually(async () => { try { await canvas(() => true); return true; } catch { return false; } }, 'the map opens again');
