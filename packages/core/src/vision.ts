@@ -163,10 +163,11 @@ export function visionReport(document: RevimDocument, index = new GraphIndex(doc
   return { ...(document.vision ? { vision: document.vision } : {}), requirements, counts, unexplained };
 }
 
+/** True when one of the linked parts is this node, or lies inside or around it. */
+export const concerns = (index: GraphIndex, linked: string[] | undefined, nodeId: string): boolean => (linked ?? []).some(id => index.lineage(nodeId).includes(id) || index.lineage(id).includes(nodeId));
 /** Requirements that name this node or something inside or around it. */
 export function requirementsFor(document: RevimDocument, index: GraphIndex, nodeId: string): RevimRequirement[] {
-  const around = new Set(index.lineage(nodeId));
-  return (document.requirements ?? []).filter(item => (item.nodeIds ?? []).some(id => around.has(id) || index.lineage(id).includes(nodeId)));
+  return (document.requirements ?? []).filter(item => concerns(index, item.nodeIds, nodeId));
 }
 
 const titles = (items: RevimRequirement[], limit = 5) => `${items.slice(0, limit).map(item => item.title).join("; ")}${items.length > limit ? `; and ${items.length - limit} more` : ""}`;

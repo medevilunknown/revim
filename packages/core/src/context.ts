@@ -4,6 +4,7 @@ import { CELL, follow, isCellEdge } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimDocument, RevimNode, RevimRelationship } from "./index.js";
 import { formatReference, type Reference } from "./references.js";
+import { COST_MAX_AGE, costLine, costsFor } from "./costs.js";
 import { REQUIREMENT_STATES, requirementStatus, requirementsFor } from "./vision.js";
 
 /** What people most often ask of a selection. Each is only wording: Revim changes nothing by itself. */
@@ -21,7 +22,7 @@ export const INTENTS = {
 } as const;
 export type Intent = keyof typeof INTENTS;
 
-export type ContextSectionId = "parts" | "connections" | "requirements" | "tests" | "changes" | "issues" | "notes" | "limits";
+export type ContextSectionId = "parts" | "connections" | "requirements" | "costs" | "tests" | "changes" | "issues" | "notes" | "limits";
 export interface ContextSection {
   id: ContextSectionId;
   label: string;
@@ -67,7 +68,7 @@ const nameOf = (node: RevimNode) => node.presentation?.title || node.title;
 const oneLine = (text: string, limit = 400) => { const flat = text.replace(/\s+/g, " ").trim(); return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat; };
 const partsOf = (area: ChangeArea): PartChange[] => [...area.parts, ...area.areas.flatMap(partsOf)];
 /** Least useful first: these give way when the text is too long. */
-const YIELD: ContextSectionId[] = ["notes", "tests", "connections", "changes", "issues", "parts"];
+const YIELD: ContextSectionId[] = ["notes", "tests", "connections", "changes", "issues", "costs", "parts"];
 
 /** The same map, selection and options always give the same text. */
 export function compileContext(document: RevimDocument, selection: Reference[], objective: string, options: ContextOptions = {}): CompiledContext {
@@ -123,6 +124,11 @@ export function compileContext(document: RevimDocument, selection: Reference[], 
   });
   if (document.vision && (wanted.length || ids.length)) wanted.unshift(`- Goal of the product (${document.vision.approval}): ${oneLine(document.vision.statement)}`, ...(document.vision.budget ? [`- Budget: ${oneLine(document.vision.budget)}`] : []), ...(document.vision.resources?.length ? [`- The person already has: ${oneLine(document.vision.resources.join(", "))}`] : []));
 
+  // Without a selection the request is about the whole project.
+  const costs = ids.length || edges.length ? new Set(ids.flatMap(id => costsFor(document, index, id))) : new Set(document.costs ?? []);
+  const priced = [...costs].map(cost => `- ${costLine(cost)} [${cost.id}]`);
+  if (priced.length) priced.push(`- An amount holds for its date. After ${COST_MAX_AGE} days, look at the source again. These amounts must not be added together unless kind, currency and unit are the same.`);
+
   const reaching = new Set<string>();
   for (const id of inside.size ? inside : new Set(edges.flatMap(edge => [edge.source, edge.target]))) for (const other of follow(index, id, "in").keys()) if (index.nodes.get(other)?.kind === "software:test") reaching.add(other);
   const tests = [...reaching].sort().map(id => `- ${place(index.nodes.get(id)!) ?? id}`);
@@ -136,8 +142,8 @@ export function compileContext(document: RevimDocument, selection: Reference[], 
     ...(tests.length ? ["- Tests were found by following imports. Revim has not run them."] : inside.size ? ["- No test on the map reaches this."] : [])
   ];
 
-  const labels: Record<ContextSectionId, string> = { parts: "Selected parts", connections: "Connections to the rest", requirements: "Goal and requirements", tests: "Tests that reach it", changes: "What changed here recently", issues: "Known problems", notes: "Notes and decisions", limits: "What this does not say" };
-  const content: Record<ContextSectionId, string[]> = { parts, connections, requirements: wanted, tests, changes, issues, notes, limits };
+  const labels: Record<ContextSectionId, string> = { parts: "Selected parts", connections: "Connections to the rest", requirements: "Goal and requirements", costs: "Recorded costs", tests: "Tests that reach it", changes: "What changed here recently", issues: "Known problems", notes: "Notes and decisions", limits: "What this does not say" };
+  const content: Record<ContextSectionId, string[]> = { parts, connections, requirements: wanted, costs: priced, tests, changes, issues, notes, limits };
   let redactions = 0;
   const clean = (line: string) => { const result = redact(line); redactions += result.count; return result.text; };
   const sections = (Object.keys(labels) as ContextSectionId[]).filter(id => content[id].length).map((id): ContextSection => ({ id, label: labels[id], lines: content[id].map(clean), dropped: 0, included: !options.exclude?.includes(id) }));

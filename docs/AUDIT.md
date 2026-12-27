@@ -37,7 +37,8 @@ Nothing under `packages/` imports VS Code.
 | Hardware and tool inventory | Implemented | Test, and one run on this computer |
 | Visual history | Implemented | Editor tests |
 | HTML export | Implemented | CLI test, viewed in Chrome |
-| Cost records and scenarios | Not implemented | A calculator in the master artifact shows the idea |
+| Cost records with source and date | Implemented | Core, format, CLI and MCP tests, and a test in a real VS Code window |
+| Cost scenarios and totals | Not implemented | A calculator in the master artifact shows the idea |
 | Workflow engine, policies, sandbox for agents | Not implemented. Checks can run in a sandbox | Designed in [AGENT-HARNESS.md](AGENT-HARNESS.md) |
 | Quality, security and cryptography findings | Not implemented | Designed, tools compared |
 | Cells of Python notebooks | Implemented, without running them | Analyzer tests |

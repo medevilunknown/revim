@@ -13,6 +13,7 @@ Last updated 2026-12-26.
 | SQL, browser requests and table access | Seven analyzer tests, partly on `examples/social-app` |
 | Computer inventory | CLI and MCP tests; run on one Mac |
 | Goal and gaps for agents | MCP tests; `revim gaps` |
+| Costs with source and date | Core, format and MCP tests; `revim costs`; a VS Code window test |
 | Master specification and portal | `npm run docs:check`; opened in Chrome without network |
 
 ## First milestone: feature-first exploration

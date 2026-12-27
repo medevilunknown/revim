@@ -1,6 +1,6 @@
 # Resources and budget
 
-Specification deliverable 12, for parts 11 to 13. The inventory and the free-text budget exist. Everything marked **proposed** does not.
+Specification deliverable 12, for parts 11 to 13. The inventory, the free-text budget and cost records exist. Everything marked **proposed** does not.
 
 ## Use what is there first
 
@@ -19,21 +19,29 @@ This order is a starting point. A managed service often beats self-hosting for a
 - It starts no program, reads no account and sends nothing.
 - It cannot see graphics memory, subscriptions, usage limits or cloud credits. People write those down in the Vision panel themselves.
 
-## Cost records (proposed)
+## Cost records (implemented)
 
-A price is only useful with its origin, so each record carries: provider, service, region, currency, unit, price, free allowance, minimum charge, source address, date checked, and who entered it.
+An amount is only useful with its origin. A record names what is paid for, the amount, the currency, what one amount buys, **the source and the date it was read there**, and who entered it. Provider, region, free allowance, minimum charge and the parts of the map it pays for are optional.
 
-Every amount shown has one of these labels, and amounts with different labels are never added without saying so:
+- Add one under **Costs** in the Vision panel, or let your agent suggest one. An agent's record is marked as suggested until a person approves it.
+- `revim costs` and the agent tool `revim_costs` show the same records.
+- Revim refuses an amount without a source or date, also when it reads a map file. Changing an amount asks for its new source and date.
+- Revim cannot check that a source is right. Open it before you approve.
+- Amounts are kept as exact text and never added together or converted.
+- Records are saved in `architecture.revim`, so everyone who can read that file, or an exported page, can read them.
+
+Every amount shown has one of these labels:
 
 | Label | Meaning |
 |---|---|
 | Recorded | From an invoice or billing export |
+| Price | What a provider asks for one unit. It is not spending |
 | Allocated | A share of a recorded cost, with the rule used |
 | Estimated | Price multiplied by an assumed amount |
 | Forecast | An estimate for a future month |
 | Unknown | Known to cost something. Shown as unknown, not as zero |
 
-Records older than 90 days are shown as out of date. Revim will not fetch prices by itself.
+Allocated, estimated and forecast amounts must say how they were worked out. Records older than 90 days are shown as possibly out of date. Revim will not fetch prices by itself.
 
 ## Worked example: live streaming
 

@@ -52,7 +52,7 @@ for (const modern of [false, true]) test(`an agent using the ${modern ? "2026-07
   const hello = await start();
   assert.ok(hello.result, JSON.stringify(hello));
   const { result: { tools } } = await request("tools/list");
-  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_changes", "revim_context", "revim_edit", "revim_explain", "revim_find", "revim_node", "revim_outline", "revim_overview", "revim_problems", "revim_refresh", "revim_resources", "revim_selection", "revim_show", "revim_task", "revim_tools", "revim_undo", "revim_vision"]);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_changes", "revim_context", "revim_costs", "revim_edit", "revim_explain", "revim_find", "revim_node", "revim_outline", "revim_overview", "revim_problems", "revim_refresh", "revim_resources", "revim_selection", "revim_show", "revim_task", "revim_tools", "revim_undo", "revim_vision"]);
   assert.match((await call("revim_overview")).text, /revim_refresh/);
   assert.equal((await call("revim_refresh")).files, 2);
   assert.equal((await call("revim_refresh")).changed, false, "refreshing twice changes nothing");
@@ -236,4 +236,24 @@ test("an open editor can see which agent is connected, only while it is", async 
   const gone = new Promise(resolve => early.child.on("exit", resolve));
   early.child.stdin.end(); await gone;
   assert.equal(fs.existsSync(note(early.child)), false);
+});
+
+test("an agent reads costs with their source and date, and can only suggest one", async t => {
+  const folder = project(t);
+  const { start, call } = connect(t, folder);
+  await start();
+  await call("revim_refresh");
+  const costs = () => spawnSync(process.execPath, [server, "costs", folder], { encoding: "utf8" });
+  assert.match(costs().stdout, /No costs are recorded/);
+  assert.match((await call("revim_costs")).note, /not.*free/i);
+  const cost = { op: "add_cost", id: "c", title: "Card fees", kind: "price", amount: "0.25", currency: "EUR", per: "payment", nodeIds: ["file:src/pay.ts"] };
+  const edit = edits => call("revim_edit", { edits, reason: "Record the price" });
+  assert.match((await edit([cost])).text, /source[^]*date/);
+  const checkedAt = new Date().toISOString().slice(0, 10);
+  assert.equal((await edit([{ ...cost, source: "https://example.com/fees", checkedAt }])).applied, true);
+  const [item] = (await call("revim_costs")).costs;
+  assert.deepEqual([item.amount, item.source, item.checkedAt, item.approval, item.statedBy], ["0.25", "https://example.com/fees", checkedAt, "suggested", "Test Agent"]);
+  assert.match((await edit([{ op: "update_cost", id: "c", approved: true }])).text, /only a person/);
+  assert.equal((await call("revim_node", { id: "file:src/pay.ts" })).costs[0].source, "https://example.com/fees");
+  assert.match(costs().stdout, new RegExp(`Card fees: EUR 0\\.25 per payment\\. Price\\. Source: https://example\\.com/fees, ${checkedAt}\\. Suggested by Test Agent, not approved`));
 });

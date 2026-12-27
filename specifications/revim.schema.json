@@ -100,6 +100,12 @@
       "items": {
         "$ref": "#/$defs/requirement"
       }
+    },
+    "costs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/cost"
+      }
     }
   },
   "$defs": {
@@ -549,6 +555,138 @@
           }
         }
       }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "approval",
+        "statedBy"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "recorded",
+            "price",
+            "allocated",
+            "estimated",
+            "forecast",
+            "unknown"
+          ]
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "amount": {
+          "type": "string",
+          "pattern": "^\\d{1,12}(\\.\\d{1,8})?$",
+          "description": "An exact decimal, kept as text."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "per": {
+          "type": "string",
+          "minLength": 1
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1
+        },
+        "allowance": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minimum": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workedOut": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Web address or named document the amount was read from."
+        },
+        "checkedAt": {
+          "type": "string",
+          "format": "date",
+          "description": "Day the amount was read from its source."
+        },
+        "approval": {
+          "enum": [
+            "approved",
+            "suggested"
+          ]
+        },
+        "statedBy": {
+          "type": "string"
+        },
+        "nodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "unknown"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "amount"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "amount",
+          "currency",
+          "per",
+          "source",
+          "checkedAt"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "allocated",
+                  "estimated",
+                  "forecast"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "workedOut"
+            ]
+          }
+        }
+      ]
     },
     "requirement": {
       "type": "object",

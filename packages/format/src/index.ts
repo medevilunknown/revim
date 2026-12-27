@@ -1,4 +1,4 @@
-import type { RevimDocument } from "@revim/core";
+import { costProblems, type RevimDocument } from "@revim/core";
 
 export interface ValidationResult {
   valid: boolean;
@@ -168,6 +168,16 @@ export function validateRevim(value: unknown): ValidationResult {
         if (criterion.result !== undefined && (!["passed", "failed"].includes(String(criterion.result)) || typeof criterion.checkedBy !== "string" || typeof criterion.checkedAt !== "string")) errors.push(`${at}.result must be passed or failed and say who checked it and when`);
         if (criterion.basis !== undefined && typeof criterion.basis !== "string") errors.push(`${at}.basis must be a string`);
       });
+    });
+  }
+  if (value.costs !== undefined && !Array.isArray(value.costs)) errors.push("costs must be an array");
+  if (Array.isArray(value.costs)) {
+    const seen = new Set<unknown>();
+    value.costs.forEach((cost, index) => {
+      errors.push(...costProblems(cost).map(problem => `costs[${index}]: ${problem}`));
+      if (!isRecord(cost)) return;
+      if (typeof cost.id !== "string" || !cost.id || seen.has(cost.id)) errors.push(`costs[${index}].id must be non-empty and unique`);
+      seen.add(cost.id);
     });
   }
   if (value.views !== undefined && !Array.isArray(value.views)) errors.push("views must be an array");

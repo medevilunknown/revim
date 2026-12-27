@@ -81,3 +81,16 @@ test("validates the vision and requirements, and tolerates links to parts that a
   assert.match(errors({ requirements: [{ ...requirement, criteria: [{ ...criterion, result: "passed" }] }] }), /who checked it/);
   assert.match(errors({ requirements: [{ ...requirement, criteria: [{ ...criterion, evidenceRefs: ["none"] }] }] }), /known evidence/);
 });
+
+test("a cost with an amount but no source or date is not a valid document", () => {
+  const cost = { id: "c", title: "Database", kind: "recorded", amount: "25.00", currency: "USD", per: "month", source: "Invoice 2026-12", checkedAt: "2026-12-01", approval: "approved", statedBy: "Ada", nodeIds: ["gone"] };
+  const document = { ...createEmptyRevim("Sample"), costs: [cost] };
+  assert.deepEqual(parseRevim(serializeRevim(document)).costs, [cost]);
+  const errors = costs => validateRevim({ ...document, costs }).errors.join("\n");
+  const { source: _source, ...unsourced } = cost, { checkedAt: _date, ...undated } = cost;
+  assert.match(errors([unsourced]), /costs\[0\][^]*source/);
+  assert.match(errors([undated]), /costs\[0\][^]*date/);
+  assert.match(errors([cost, cost]), /unique/);
+  assert.match(errors([{ ...cost, approval: "maybe" }]), /approval/);
+  assert.match(errors({}), /array/);
+});
