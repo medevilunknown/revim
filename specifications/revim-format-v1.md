@@ -104,8 +104,10 @@ changes require a new `formatVersion` and an explicit migration.
 Optional `parentId` establishes nested containment without turning dependency
 edges into hierarchy. Parents must exist and containment must be acyclic.
 Built-in kinds now also include application, system, subfeature, logic and source;
-adapters may use namespaced identifiers such as `notebook:cell`. No notebook
-adapter is implied by accepting its domain type.
+adapters may use namespaced identifiers such as `notebook:cell`.
+Revim itself writes `notebook:cell` for the cells of a Python notebook, as children of the
+notebook's file. Their relationships start with `cell-import:` or `cell-use:` and repeat in
+detail what the file's own relationships say, so count one or the other, not both.
 
 Optional document `evidence` entries have stable IDs, a kind, summary, and optional
 source, revision and capture timestamp. Node and relationship `evidenceRefs`

@@ -136,7 +136,7 @@ export function mergeGeneratedDocument(
         typeof relationship?.id === "string" &&
         typeof relationship.source === "string" &&
         typeof relationship.target === "string" &&
-        !/^(?:import|source-ref|group-dependency|request|data-access|table-reference|table-definition|setup):/.test(relationship.id) &&
+        !/^(?:import|source-ref|group-dependency|request|data-access|table-reference|table-definition|setup|cell-import|cell-use):/.test(relationship.id) &&
         validNodeIds.has(relationship.source) &&
         validNodeIds.has(relationship.target)
       )

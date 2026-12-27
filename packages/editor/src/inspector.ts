@@ -1,5 +1,5 @@
 // Inspector panels: overview, node, connection and history.
-import { QUESTIONS, coverageSummary, coverageWarning, follow, insideOf, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
+import { CELL, QUESTIONS, coverageSummary, coverageWarning, connectionsOf, follow, insideOf, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
 import { CERTAINTY, PLANES, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { describeDiff, type History } from "./history.js";
@@ -107,8 +107,8 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
     const evidence = new Map((ctx.document().evidence ?? []).map(item => [item.id, item]));
     const claims = node.claims ?? [];
     const documented = claims.filter(claim => claim.plane === "documented" || claim.plane === "desired");
-    const outgoing = index.outgoing(id);
-    const incoming = index.incoming(id);
+    const outgoing = connectionsOf(index, id, "out");
+    const incoming = connectionsOf(index, id, "in");
     const children = index.children(id);
     const sources = node.sources ?? [];
     const symbols = sources.filter(source => source.symbol);
@@ -217,7 +217,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
     const scope = scopeId ? index.nodes.get(scopeId) : undefined;
     const nodes = index.children(scopeId);
     const inside = new Set(nodes.map(node => node.id));
-    const entries = nodes.filter(node => node.kind !== "external" && node.id !== "group:external" && node.kind !== "software:test" && !index.incoming(node.id).some(edge => inside.has(edge.source))).slice(0, 5);
+    const entries = nodes.filter(node => node.kind !== "external" && node.id !== "group:external" && node.kind !== "software:test" && node.kind !== CELL && !index.incoming(node.id).some(edge => inside.has(edge.source))).slice(0, 5);
     const shown = document.relationships.filter(edge => inside.has(edge.source) || inside.has(edge.target));
     const kinds = [...new Set(shown.map(edge => edge.kind))];
     const views = document.views ?? [];

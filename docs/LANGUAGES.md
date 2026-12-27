@@ -189,7 +189,7 @@ Revim reads 97 programming languages and 33 formats for layout, interfaces, infr
 - **HTML templates:** Partials named by a helper are not linked.
 - **Idris:** Revim does not check proofs.
 - **Java and Kotlin:** Injected services, and files of one package that use each other, are not linked.
-- **Jupyter notebooks:** Cells written in Python are read. They are never run, and their outputs are never opened. The order in which someone ran them is not known.
+- **Jupyter notebooks:** Cells written in Python are read. They are never run, and their outputs are never opened. The order in which someone ran them is not known. Cells are linked by the names they share, so a table changed by a method such as `append` is not seen as changed.
 - **Kubernetes and Helm:** Only files in folders named k8s, kubernetes, manifests, helm or charts are recognised. Values of secrets are never copied.
 - **Lean:** Revim does not check proofs.
 - **Lua:** Roblox requires that name an instance, not a file, are not linked.

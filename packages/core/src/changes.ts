@@ -1,4 +1,5 @@
 // Turns the difference between two maps into a few statements about the product, instead of a list of files.
+import { CELL, isCellEdge } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
 import { fileFingerprint, findRenames } from "./renames.js";
@@ -74,6 +75,8 @@ export function comparable<T extends Graph>(before: T, after: T): [T, T] {
   return [plain(before), plain(after)];
 }
 
+const withoutCells = (graph: Graph): Graph => graph.nodes.some(node => node.kind === CELL) ? { nodes: graph.nodes.filter(node => node.kind !== CELL), relationships: graph.relationships.filter(edge => !isCellEdge(edge)) } : graph;
+
 function describe(old: RevimNode | undefined, now: RevimNode | undefined, links: { gained: string[]; lost: string[] }): ChangeFact[] {
   const node = (now ?? old)!;
   const facts: ChangeFact[] = [];
@@ -139,7 +142,8 @@ const kindsOf = (parts: PartChange[]) => [...new Set(parts.flatMap(part => part.
  * confirmations no longer hold. Everything stated comes from the two maps; nothing here says why a change was made.
  */
 export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>): Changeset {
-  const [old, now] = comparable<Graph>(before, after);
+  // A cell is a detail of its notebook, whose own entry already says what changed in it.
+  const [old, now] = comparable<Graph>(before, after).map(withoutCells);
   const oldIndex = new GraphIndex(old as RevimDocument), index = new GraphIndex(now as RevimDocument);
   const renames = findRenames(old, now);
   const origin = new Map([...renames].map(([from, to]) => [to, from]));
@@ -201,7 +205,7 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
 
   const full = { ...after, relationships: after.relationships } as RevimDocument;
   const fullIndex = new GraphIndex(full);
-  const inside = (id: string, ids: Set<string>) => { const found = (at: string): boolean => ids.has(at) || index.children(at).some(child => found(child.id)); return found(id); };
+  const inside = (part: string, ids: Set<string>) => { const cell = fullIndex.nodes.get(part), id = cell?.kind === CELL ? cell.parentId ?? part : part, found = (at: string): boolean => ids.has(at) || index.children(at).some(child => found(child.id)); return found(id); };
   const reachedSet = new Set(affected);
   const requirements: RequirementEffect[] = (after.requirements ?? []).flatMap(requirement => {
     const { state, criteria, lostNodeIds } = requirementStatus(fullIndex, requirement);

@@ -50,4 +50,4 @@ protocol: unknown identities are dropped and unsupported certainty is lowered.
 
 Core host/domain interfaces describe asynchronous host I/O and analysis input with
 optional cancellation and a previous document. They establish a boundary rather
-than claiming every current analyzer has migrated to that boundary. Notebook and ML host adapters remain future work.
+than claiming every current analyzer has migrated to that boundary. ML host adapters remain future work.

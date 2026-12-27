@@ -1,5 +1,5 @@
 // Turns a document and a scope into what one canvas shows.
-import { GraphIndex, divergence, type RevimCertainty, type RevimNode, type RevimRelationship } from "@revim/core";
+import { GraphIndex, divergence, isCellEdge, type RevimCertainty, type RevimNode, type RevimRelationship } from "@revim/core";
 
 export interface ViewEdge {
   id: string;
@@ -34,6 +34,8 @@ export function buildView(index: GraphIndex, scopeId: string | null): ScopeView 
   }
   for (const edge of index.document.relationships) {
     if (inside.has(edge.source) && inside.has(edge.target)) continue;
+    // Seen from outside, a notebook is one file, and its file has these connections too.
+    if (isCellEdge(edge) && !inside.has(edge.source)) continue;
     let source = visible(edge.source);
     let target = visible(edge.target);
     if (!source && !target) continue;

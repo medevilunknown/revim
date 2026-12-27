@@ -33,7 +33,7 @@ The phases of the [master specification](REVIM-MASTER-SPECIFICATION.md#part-43-d
 | 5. Agent workflow and sandbox | Started: checks run in Docker, with a test for each limit | A limit on disk space, a sandbox for agents, Podman |
 | 6. Continuous quality | Not started | Import results of existing linters |
 | 7. Security and evolution | Threat model only | Import results of existing scanners |
-| 8. Runtime and other hosts | HTML viewer only | Notebooks, then recorded traces |
+| 8. Runtime and other hosts | HTML viewer, cells of Python notebooks | Recorded traces |
 | 9. Advanced intelligence | Not started | Maps across repositories |
 | 10. Research and ecosystem | Test plan only | Publish the accuracy test |
 

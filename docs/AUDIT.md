@@ -40,7 +40,8 @@ Nothing under `packages/` imports VS Code.
 | Cost records and scenarios | Not implemented | A calculator in the master artifact shows the idea |
 | Workflow engine, policies, sandbox for agents | Not implemented. Checks can run in a sandbox | Designed in [AGENT-HARNESS.md](AGENT-HARNESS.md) |
 | Quality, security and cryptography findings | Not implemented | Designed, tools compared |
-| Notebooks, machine learning, runtime traces | Not implemented | Illustrations only |
+| Cells of Python notebooks | Implemented, without running them | Analyzer tests |
+| Machine learning, runtime traces | Not implemented | Illustrations only |
 
 ## Weaknesses found
 

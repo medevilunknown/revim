@@ -109,6 +109,7 @@ define("control", {
   pause: ["Pause", "neutral", "M8.5 5V19M15.5 5V19"],
   evidence: ["Evidence", "neutral", "M10 14L14 10M8.6 10.6L5.4 13.8A3.7 3.7 0 0 0 10.6 19L13.4 16.2M15.4 13.4L18.6 10.2A3.7 3.7 0 0 0 13.4 5L10.6 7.8"],
   check: ["Verified", "neutral", "M5 12.6L10 17.4L19.4 7"],
+  cell: ["Notebook cell", "cyan", "M5.5 4H18.5Q20 4 20 5.5V18.5Q20 20 18.5 20H5.5Q4 20 4 18.5V5.5Q4 4 5.5 4ZM8 9L11 12L8 15M13 15H16.5"],
   unknown: ["Unknown", "neutral", "M9 9.2A3 3 0 1 1 13.4 11.8Q12 12.6 12 14.2M12 17.6V17.7"],
   copy: ["Copy", "neutral", "M9.5 8H18.5Q20 8 20 9.5V18.5Q20 20 18.5 20H9.5Q8 20 8 18.5V9.5Q8 8 9.5 8ZM16 8V5.5Q16 4 14.5 4H5.5Q4 4 4 5.5V14.5Q4 16 5.5 16H8"]
 });
@@ -118,7 +119,7 @@ const kindIcons: Record<string, string> = {
   product: "project", application: "module", system: "system", feature: "feature", subfeature: "feature",
   component: "component", logic: "logic", source: "file", service: "service", data: "data", event: "event", external: "external",
   "software:test": "test", "software:screen": "screen", "software:api": "api", "software:config": "config",
-  "software:command": "command", "software:auth": "auth", "software:module": "module", "software:table": "table",
+  "software:command": "command", "software:auth": "auth", "software:module": "module", "software:table": "table", "notebook:cell": "cell",
   "tool:agent": "agent", "tool:model-runtime": "model", "tool:instructions": "instructions", "tool:mcp-server": "plug", "tool:scanner": "scanner", "tool:quality": "quality", "tool:library": "dependency",
   "tool:service": "service", "tool:design-system": "design", "tool:cli": "command", "tool:script": "command", "tool:hook": "hook", "tool:workflow": "workflow", "harness:flow": "harness", "harness:step": "run"
 };

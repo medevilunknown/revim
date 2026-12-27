@@ -119,6 +119,8 @@ Open **What this map covers** to see what was read, what is missing because Revi
 
 **Languages:** more than 100 languages and formats, among them TypeScript, JavaScript, Python, Go, Java, Kotlin, Dart, Swift, SQL, C, C++, C#, Rust, PHP, Ruby, Elixir, Haskell, Solidity, CUDA, shaders, Verilog, Terraform, Docker and Jupyter notebooks. For most of them Revim finds definitions and the links between files. It does not follow calls or run anything. The [language page](docs/LANGUAGES.md) says how far each one goes, and you can [describe your own](docs/EXTENDING.md#add-a-language) in a small file.
 
+Open a Python notebook on the map to see its cells, what each one needs from the others, and which project files and packages it uses. Revim never runs a notebook and never opens its outputs, so it cannot know in which order you ran the cells.
+
 Revim also finds the routes of Express, Next.js, Flutter (go_router and `MaterialApp`), ASP.NET, Laravel, Symfony, Rails, Sinatra, Actix, Rocket and Axum, and shows which page calls which route and which code uses which table.
 
 ## Connect your coding agent

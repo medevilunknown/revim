@@ -1,4 +1,5 @@
 // Recognises files that moved or were renamed between two versions of a map.
+import { CELL } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimDocument, RevimNode } from "./index.js";
 
@@ -71,6 +72,11 @@ export function findRenames(previous: Graph, generated: Graph): Map<string, stri
   for (const [oldGroup, group] of votes) {
     const [newGroup, count] = [...group].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
     if (count * 2 > members.get(oldGroup)! && !taken.has(newGroup)) { renames.set(oldGroup, newGroup); taken.add(newGroup); }
+  }
+  // The cells of a notebook go where the notebook goes.
+  for (const node of previous.nodes) {
+    const to = node.kind === CELL && node.parentId ? renames.get(node.parentId) : undefined, moved = to && `cell:${to.slice("file:".length)}${node.id.slice(node.id.lastIndexOf("#"))}`;
+    if (moved && after.has(moved) && !before.has(moved)) renames.set(node.id, moved);
   }
   return renames;
 }

@@ -1,5 +1,5 @@
 import type { ExplanationStep, RevimExplanation, VisualAction, WorkItem, WorkSection } from "./explanation.js";
-import { exactConnections, follow, insideOf } from "./follow.js";
+import { CELL, connectionsOf, exactConnections, follow, insideOf, isCellEdge } from "./follow.js";
 import { GraphIndex, divergence } from "./graph.js";
 import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
 
@@ -44,7 +44,8 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
     });
   };
   const focus: VisualAction = { type: "focus", nodeIds: [nodeId] };
-  const connected = (edges: RevimRelationship[], planned: boolean) => edges.filter(edge => edge.kind !== "contains" && (edge.certainty === "proposed") === planned);
+  const asksCell = node.kind === CELL;
+  const connected = (edges: RevimRelationship[], planned: boolean) => edges.filter(edge => edge.kind !== "contains" && (asksCell || !isCellEdge(edge)) && (edge.certainty === "proposed") === planned);
   // Planned connections do not exist yet, so they never count as dependencies.
   // A group without connections of its own has those of its parts that leave it.
   const inside = insideOf(index, nodeId);
@@ -61,7 +62,7 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
 
   const purpose = (): { text: string; certainty: RevimCertainty; refs: string[] } => {
     const documented = (node.claims ?? []).find(claim => claim.plane === "documented");
-    if (documented) return { text: `${title}: ${documented.text}`, certainty: documented.certainty, refs: documented.evidenceRefs };
+    if (documented) return { text: title.endsWith(documented.text.replace(/\.$/, "")) ? `${title}. ${node.summary ?? ""}`.trim() : `${title}: ${documented.text}`, certainty: documented.certainty, refs: documented.evidenceRefs };
     if (node.summary) return { text: `${title}. ${node.summary}\nNo documented purpose was found, so this describes it and does not say why it exists.`, certainty: "inferred", refs: node.evidenceRefs ?? [] };
     return { text: `${title} has no recorded purpose.`, certainty: "unknown", refs: [] };
   };
@@ -81,7 +82,7 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
       what.text,
       whole && children.length && `Inside: ${list(children.map(child => nameOf(child, child.id)), 6)}.`,
       whole && (targets.length ? `Relies directly on: ${list(names(targets), 8)}.` : "No outgoing dependencies are recorded."),
-      users.length ? `Used directly by: ${list(names(users), 8)}.` : "Nothing on this map uses it. It may be an entry point, or its callers may not be analysed.",
+      users.length ? `Used directly by: ${list(names(users), 8)}.` : asksCell ? "No other cell of this notebook uses what it makes." : "Nothing on this map uses it. It may be an entry point, or its callers may not be analysed.",
       plans.length && `Planned connections, not built yet: ${list(names(plans))}.`
     ].filter(Boolean).join("\n"), what.certainty === "unknown" ? "unknown" : sure ? "confirmed" : "inferred", refs, light([...(whole ? targets : []), ...users, ...plans], edges),
     [...(whole ? uses("out", "What it relies on") : []), ...uses("in", "Where it is used")]);
@@ -91,8 +92,9 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
   const isTest = (id: string) => index.nodes.get(id)?.kind === "software:test", nameById = (id: string) => nameOf(index.nodes.get(id), id);
   // What only the tests of a part need says nothing about the part, unless tests are all it has.
   const code = inside.filter(id => !isTest(id)), outStarts = follow(index, nodeId, "out", code).size ? code : inside;
-  const isFile = (id: string) => Boolean(index.nodes.get(id)?.sources?.length) && !index.children(id).length;
-  const things = (ids: string[]) => count(ids.length, ids.every(isFile) ? "file" : "part");
+  const isCell = (id: string) => index.nodes.get(id)?.kind === CELL;
+  const isFile = (id: string) => index.nodes.get(id)?.tags?.includes("source-file") || Boolean(index.nodes.get(id)?.sources?.length) && !index.children(id).length && !isCell(id);
+  const things = (ids: string[]) => count(ids.length, ids.every(isFile) ? "file" : ids.every(isCell) ? "cell" : "part");
   /** The box a reader sees for a part. A file next to the one asked about is shown under the group both are in. */
   const areaOf = (id: string): string => { const area = divergence(index, id, nodeId)?.source ?? id; return area === id ? index.nodes.get(id)?.parentId ?? id : area; };
   const byArea = (ids: string[]) => { const areas = new Map<string, string[]>(); for (const id of ids) areas.set(areaOf(id), [...(areas.get(areaOf(id)) ?? []), id]); return [...areas].sort((a, b) => b[1].length - a[1].length || nameById(a[0]).localeCompare(nameById(b[0]))); };
@@ -105,14 +107,14 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
     if (!records.length) return [{ text: `${link}: ${edge.label ?? edge.kind}. The map has no line of code for this.` }];
     return records.map(({ summary, source }) => {
       // The place already names the file that uses the other, so only the other one is left to say.
-      const says = source && index.nodes.get(edge.source)?.sources?.[0]?.path === source.path ? far === nodeId && direction === "in" ? "" : `${nameById(edge.target)}: ` : `${link}: `;
+      const says = source && index.nodes.get(edge.source)?.sources?.[0]?.path === source.path ? far === nodeId && direction === "in" ? asksCell ? `${nameById(edge.source)}: ` : "" : `${nameById(edge.target)}: ` : `${link}: `;
       return { text: `${says}${summary}`, ...(source ? { source: { path: source.path, ...(source.line ? { line: source.line } : {}) } } : {}) };
     });
   };
   /** Connections that cross the border of the part, by the box at the other end. */
   const crossing = (direction: "in" | "out", keep: (id: string) => boolean) => {
     const exact = exactConnections(index), other = (edge: RevimRelationship) => direction === "in" ? edge.source : edge.target;
-    return (direction === "in" ? inside : outStarts).flatMap(id => direction === "in" ? index.incoming(id) : index.outgoing(id)).filter(edge => exact.has(edge) && !within.has(other(edge)) && !index.lineage(nodeId).includes(other(edge)) && keep(other(edge)));
+    return (direction === "in" ? inside : outStarts).flatMap(id => connected(direction === "in" ? index.incoming(id) : index.outgoing(id), false)).filter(edge => exact.has(edge) && !within.has(other(edge)) && !index.lineage(nodeId).includes(other(edge)) && keep(other(edge)));
   };
   const uses = (direction: "in" | "out", heading: string, keep: (id: string) => boolean = () => true): WorkSection[] => {
     const edges = crossing(direction, keep), other = (edge: RevimRelationship) => direction === "in" ? edge.source : edge.target;
@@ -148,14 +150,14 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
 
     const lines: Array<string | false> = [];
     if (inward) {
-      if (!parts.length) lines.push(near.length + far.length && all.length ? `Only tests use ${title}, so a change can break those and nothing else on this map.` : `Nothing on this map depends on ${title}. It may be an entry point, or its callers may not be analysed.`);
+      if (!parts.length) lines.push(near.length + far.length && all.length ? `Only tests use ${title}, so a change can break those and nothing else on this map.` : asksCell ? `No other cell of this notebook uses what ${title} makes.` : `Nothing on this map depends on ${title}. It may be an entry point, or its callers may not be analysed.`);
       else {
         lines.push(`A change to ${title} can break ${things(parts)}${where}. ${!indirect.length ? parts.length === 1 ? "It uses it directly." : "All of them use it directly." : `${direct.length} ${direct.length === 1 ? "uses" : "use"} it directly, and the effect reaches ${indirect.length} more through those.`}`);
         const [first, second] = users;
         if (first && second && first[1].length > second[1].length && first[1].length > 1) lines.push(`Most at risk: ${nameById(first[0])}, where ${things(first[1])} ${first[1].length === 1 ? "uses" : "use"} it.`);
         if (doors.length > 1 && doors[0].size > doors[1].size) lines.push(`Take most care with ${nameById(doors[0].id)}: ${doors[0].size} of those ${direct.length} use it.`);
       }
-      lines.push(near.length ? `Run ${list(names(near))} after a change${far.length ? `, and ${list(names(far))}, which ${far.length === 1 ? "reaches" : "reach"} it through other files` : ""}.` : far.length ? `Run ${list(names(far))} after a change. No test uses it directly.` : "No test imports it or anything that uses it, so a problem may go unnoticed.");
+      if (!asksCell) lines.push(near.length ? `Run ${list(names(near))} after a change${far.length ? `, and ${list(names(far))}, which ${far.length === 1 ? "reaches" : "reach"} it through other files` : ""}.` : far.length ? `Run ${list(names(far))} after a change. No test uses it directly.` : "No test imports it or anything that uses it, so a problem may go unnoticed.");
     } else if (!all.length) lines.push(`${title} has no recorded outgoing dependencies.`);
     else {
       lines.push(parts.length ? `${title} needs ${things(parts)}${where}${packages.length ? `${where && mixed ? "," : ""} and ${count(packages.length, "package")}` : ""}. If one of them changes, ${title} can break.` : `${title} needs ${count(packages.length, "package")} and no other part of this project.`);
@@ -166,11 +168,24 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
     lines.push(planned.length > 0 && `Planned, not built yet: ${list(names([...new Set(planned.map(end))]))}.`);
 
     const through = (ids: string[], heading: string): WorkSection[] => byArea(ids).slice(0, 12).map(([area, members]) => ({ title: `${heading}: ${areaName(area)}`, items: capped(members.map(id => { const source = lineOf(id); return { text: chainText(id), ...(source ? { source: { path: source.path, ...(source.line ? { line: source.line } : {}) } } : {}) }; })) }));
+    /** Which cells a change gets to first, where the notebook as a file is all that the answer counts. */
+    const notebookCells = (): WorkSection[] => {
+      const found = new Map<string, WorkItem[]>();
+      if (inward && !asksCell) for (const edge of inside.flatMap(id => index.incoming(id))) {
+        const book = index.nodes.get(edge.source)?.parentId;
+        if (!isCellEdge(edge) || !book || within.has(edge.source)) continue;
+        const source = (edge.evidenceRefs ?? []).map(ref => evidenceById.get(ref)?.source).find(Boolean), items = found.get(book) ?? [], text = nameById(edge.source);
+        if (!items.some(item => item.text === text)) items.push({ text, ...(source ? { source: { path: source.path, ...(source.line ? { line: source.line } : {}) } } : {}) });
+        found.set(book, items);
+      }
+      return [...found].slice(0, 12).map(([book, items]) => ({ title: `Cells of ${nameById(book)} that use it`, items: capped(items) }));
+    };
     const testItem = (id: string): WorkItem => { const source = index.nodes.get(id)?.sources?.[0]; return { text: within.has(id) ? `${nameById(id)} is part of ${title}` : chainText(id), ...(source ? { source: { path: source.path } } : {}) }; };
     const limits = [
       inward && all.length > 0 && "This follows the connections Revim read from the code. It shows what can break, not that it will.",
-      indirect.length > 0 && "What is reached through another file may use only part of what that file passes on.",
-      inward && "A test that starts the finished program instead of importing its files is not counted.",
+      indirect.length > 0 && `What is reached through another ${asksCell ? "cell or file" : "file"} may use only part of what that ${asksCell ? "one" : "file"} passes on.`,
+      asksCell && "Cells are linked by the names they share. They can be run in any order, and a running notebook still knows names from cells that were changed or deleted since.",
+      inward && !asksCell && "A test that starts the finished program instead of importing its files is not counted.",
       !inward && outStarts.length < inside.length && "What only its tests need is left out."
     ].filter((item): item is string => Boolean(item));
     const work: WorkSection[] = [
@@ -178,6 +193,7 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
       ...through(indirect, inward ? "Reached through those" : "Needed by those"),
       ...(doors.length > 1 ? [{ title: `Files of ${title} that others use`, items: capped(doors.map(({ id, size }) => { const source = index.nodes.get(id)?.sources?.[0]; return { text: `${nameById(id)} is used by ${things([...named.get(id)!])}`, ...(source ? { source: { path: source.path } } : {}) }; }), 8) }] : []),
       ...uses("out", "Packages", external).filter(() => !inward),
+      ...notebookCells(),
       ...(near.length + far.length ? [{ title: "Tests", items: capped([...near, ...far].map(testItem)) }] : []),
       ...(all.length || own.length ? [{ title: "What this cannot tell", items: limits.map(text => ({ text })) }] : [])
     ].filter(section => section.items.length);
@@ -232,7 +248,7 @@ export function agentPrompt(document: RevimDocument, nodeId: string): string {
   const index = new GraphIndex(document);
   const node = index.nodes.get(nodeId);
   if (!node) throw new Error(`Unknown node ${nodeId}`);
-  const edges = [...index.outgoing(nodeId), ...index.incoming(nodeId)].slice(0, 40);
+  const edges = [...connectionsOf(index, nodeId, "out"), ...connectionsOf(index, nodeId, "in")].slice(0, 40);
   const ids = new Set([nodeId, ...edges.flatMap(edge => [edge.source, edge.target]), ...index.children(nodeId).slice(0, 40).map(child => child.id)]);
   const refs = new Set([...(node.evidenceRefs ?? []), ...edges.flatMap(edge => edge.evidenceRefs ?? [])].slice(0, 60));
   const context = {

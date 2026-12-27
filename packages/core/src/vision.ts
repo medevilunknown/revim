@@ -1,4 +1,5 @@
 // What the product should become, and how far recorded evidence shows it has got.
+import { CELL } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { ExplanationStep, RevimExplanation } from "./explanation.js";
 import type { RevimDocument, RevimNode } from "./index.js";
@@ -91,13 +92,14 @@ export function requirementBasis(index: GraphIndex, nodeIds: string[], testPaths
     if (!node || parts.has(`node ${id}`)) return;
     parts.add(`node ${id}`);
     for (const source of node.sources ?? []) if (source.symbol) parts.add(`symbol ${id} ${source.symbol}`);
-    if (node.tags?.includes("source-file")) {
+    if (node.tags?.includes("source-file") || node.kind === CELL) {
       const print = node.sources?.find(source => !source.symbol)?.fingerprint;
       if (print) code.add(`code ${id} ${print}`); else complete = false;
     }
     for (const tag of node.tags ?? []) if (/^(?:route|column|policy):|^row-security$/.test(tag)) code.add(`fact ${id} ${tag}`);
     for (const edge of index.outgoing(id)) if (!edge.id.startsWith("group-dependency:")) parts.add(`edge ${edge.id}`);
-    index.children(id).forEach(child => visit(child.id));
+    // The notebook file already stands for the code of its cells.
+    index.children(id).forEach(child => { if (child.kind !== CELL) visit(child.id); });
   };
   nodeIds.forEach(visit);
   const shape = [...parts].sort().join("\n");

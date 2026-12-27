@@ -1887,7 +1887,8 @@ Prioritize established libraries, compatibility, independent review and safe mig
 
 <!-- status -->
 
-- **Proposed:** Import of ONNX or Netron graphs first, then static reading of notebooks. An illustration exists.
+- **Implemented:** Cells of Python notebooks, the names they define and use, and cells that need a name only a later cell defines. Nothing is run.
+- **Proposed:** Import of ONNX or Netron graphs. An illustration exists.
 - **Research pending:** All named tools, beyond licence and activity.
 
 <!-- /status -->
