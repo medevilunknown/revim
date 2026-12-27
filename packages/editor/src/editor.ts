@@ -1,6 +1,6 @@
 // The Revim canvas: rendering, navigation, live updates and the chrome around them.
 import { route, type Box, type End } from "./routing.js";
-import { GraphIndex, findContradictions, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
+import { GraphIndex, connectionsOf, findContradictions, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
 import { el, glyph, icon, iconButton, svg } from "./dom.js";
 import { CERTAINTY, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { History, compareGraphs, describeDiff } from "./history.js";
@@ -324,7 +324,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     const children = index.children(node.id);
     const state = nodeStatus(node);
     const summary = nodeSummary(node);
-    const refs = new Set([...(node.evidenceRefs ?? []), ...(node.claims ?? []).flatMap(claim => claim.evidenceRefs), ...[...index.outgoing(node.id), ...index.incoming(node.id)].flatMap(edge => edge.evidenceRefs ?? [])]).size;
+    const refs = new Set([...(node.evidenceRefs ?? []), ...(node.claims ?? []).flatMap(claim => claim.evidenceRefs), ...[...connectionsOf(index, node.id, "out"), ...connectionsOf(index, node.id, "in")].flatMap(edge => edge.evidenceRefs ?? [])]).size;
     const certainty = node.tags?.includes("inferred") ? "Inferred group" : state.label;
     const change = changed.get(node.id);
     const known = problems.length ? problems.filter(item => item.nodeId && index.lineage(item.nodeId).includes(node.id)) : [];

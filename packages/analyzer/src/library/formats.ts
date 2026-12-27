@@ -1,6 +1,7 @@
 // Languages for layout, interfaces between programs, infrastructure, builds, policies and documents.
 import type { ImportTarget, SourceFacts } from "../facts.js";
 import type { LanguagePack, Resolution } from "../packs.js";
+import { isBrokenNotebook, notebookCells, notebookCode } from "../notebook.js";
 import { python } from "../python.js";
 import { typescript } from "../typescript.js";
 import { HASH, SLASHES } from "./systems.js";
@@ -20,23 +21,6 @@ const LINKS: Resolution = { by: "path", missing: "ignore" };
 const component = { ...typescript, id: "component", inspect: (file: string, content: string): SourceFacts => { const facts = typescript.inspect(`${file}.tsx`, content); return facts.problem ? typescript.inspect(`${file}.ts`, content) : facts; } };
 const SCRIPT = /<script\b(?![^>]*\bsrc=)[^>]*>(?<keep>[\s\S]*?)<\/script>/gi;
 
-/** Code cells of a notebook, one line of code on the line of the file that holds it. Outputs are never read. */
-export function notebookCode(content: string): string {
-  let cells: Array<{ cell_type?: string; source?: string | string[] }>, language: string;
-  try { const book = JSON.parse(content); cells = Array.isArray(book.cells) ? book.cells : []; language = String(book.metadata?.kernelspec?.language ?? book.metadata?.language_info?.name ?? "python"); } catch { return ""; }
-  if (!/python/i.test(language)) return "";
-  const wanted = cells.filter(cell => cell?.cell_type === "code").flatMap(cell => { const lines = Array.isArray(cell.source) ? cell.source.join("").split("\n") : String(cell.source ?? "").split("\n"); return /^%%(?!time|capture)/.test(lines[0] ?? "") ? [] : lines; }).map(line => /^\s*[%!?]/.test(line) ? "" : line);
-  const lines = content.split("\n"), result = lines.map(() => "");
-  let at = 0;
-  for (const code of wanted.filter(line => line.trim())) for (let index = at; index < lines.length; index += 1) {
-    const text = /^\s*("(?:[^"\\]|\\.)*"),?\s*$/.exec(lines[index])?.[1];
-    if (!text) continue;
-    let value = ""; try { value = JSON.parse(text); } catch { continue; }
-    if (value.replace(/\n$/, "") === code) { result[index] = code; at = index + 1; break; }
-  }
-  // A notebook saved on one line has no lines to point at.
-  return result.some(Boolean) || !wanted.some(line => line.trim()) ? result.join("\n") : wanted.join("\n");
-}
 const notebook = { ...python, id: "notebook-python", inspect: (file: string, content: string): SourceFacts => python.inspect(`${file}.py`, content) };
 
 /** Images are named without their version, so that an update does not look like another service. */
@@ -51,7 +35,7 @@ export const FORMATS: LanguagePack[] = [
   { id: "vue", name: "Vue", files: ["*.vue"], extract: content => keepOnly(content, SCRIPT), readAs: component, limits: "The script is read in full. The template is not." },
   { id: "svelte", name: "Svelte", files: ["*.svelte"], extract: content => keepOnly(content, SCRIPT), readAs: component, limits: "The script is read in full. The template is not." },
   { id: "astro", name: "Astro", files: ["*.astro"], extract: content => { const head = /^\s*---\r?\n([\s\S]*?)\n---/.exec(content); return head ? blank(content.slice(0, head[0].indexOf(head[1]))) + head[1] + blank(content.slice(head[0].indexOf(head[1]) + head[1].length)) : blank(content); }, readAs: component, limits: "The part between the dashes is read in full. The template is not." },
-  { id: "notebook", name: "Jupyter notebooks", files: ["*.ipynb"], extract: notebookCode, readAs: notebook, implicit: "People run notebooks by hand.", about: { paradigms: ["exploratory"], runs: "Cell by cell, in any order" }, limits: "Cells written in Python are read. They are never run, and their outputs are never opened. The order in which someone ran them is not known." },
+  { id: "notebook", name: "Jupyter notebooks", files: ["*.ipynb"], extract: notebookCode, readAs: notebook, cells: notebookCells, broken: isBrokenNotebook, implicit: "People run notebooks by hand.", about: { paradigms: ["exploratory"], runs: "Cell by cell, in any order" }, limits: "Cells written in Python are read. They are never run, and their outputs are never opened. The order in which someone ran them is not known. Cells are linked by the names they share, so a table changed by a method such as `append` is not seen as changed." },
   // Interfaces between programs
   { id: "graphql", name: "GraphQL", files: ["*.graphql", "*.gql", "*.graphqls"], type: "format", comments: HASH, tripleQuotes: ['"""'], quotes: ['"'], symbols: ["(extend)? (type|interface|union|enum|input|scalar|directive|fragment|query|mutation|subscription) {name}"], imports: [{ match: /^#[ \t]*import[ \t]+["'](?<name>[^"'\n]+)["']/, resolve: { by: "path" }, comment: true }], implicit: "Tools collect schema files by pattern.", limits: "The code that answers a field is not linked." },
   { id: "protobuf", name: "Protocol Buffers", files: ["*.proto"], type: "format", comments: SLASHES, symbols: ["(message|service|enum|rpc) {name}"], imports: [{ match: /^import[ \t]+(?:public[ \t]+|weak[ \t]+)?["'](?<name>[^"'\n]+)["']/, resolve: { by: "path", roots: ["proto", "protos"], missing: "external" } }], standard: /^google\/protobuf\//, limits: "Code generated from these files is not linked to them." },

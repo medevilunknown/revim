@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { RevimClaim, RevimDocument, RevimEvidence, RevimNode as CoreNode, RevimRelationship, RevimView } from "@revim/core";
 
+import type { NotebookCell } from "./notebook.js";
 import type { LanguagePack } from "./packs.js";
 
 export interface SourceInput { path: string; content: string }
@@ -60,6 +61,8 @@ export interface SourceFacts {
   fingerprint?: string;
   /** Digests of functions and methods that are not exported themselves. */
   internals?: Record<string, string>;
+  /** The cells of a notebook that hold code. */
+  cells?: NotebookCell[];
   /** First syntax error, when the file could not be read completely. */
   problem?: { line: number; message: string };
 }

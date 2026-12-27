@@ -1,4 +1,5 @@
 // What a map lacks, in words, and the whole map as short text for people and language models.
+import { CELL } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimCoverage, RevimDocument, RevimNode } from "./index.js";
 
@@ -31,12 +32,12 @@ export function outlineMap(document: RevimDocument, options: OutlineOptions = {}
   const index = new GraphIndex(document), lines: string[] = [];
   const nameOf = (node: RevimNode) => node.presentation?.title || node.title;
   const clean = (text: string) => text.replace(/\s+/g, " ").trim();
-  const place = (id: string) => { const node = index.nodes.get(id)!; return node.kind === "external" || node.tags?.includes("table") ? nameOf(node) : node.sources?.[0]?.path ?? nameOf(node); };
+  const place = (id: string) => { const node = index.nodes.get(id)!; return node.kind === "external" || node.kind === CELL || node.tags?.includes("table") ? nameOf(node) : node.sources?.[0]?.path ?? nameOf(node); };
   const visit = (node: RevimNode, depth: number): void => {
     const children = index.children(node.id), indent = "  ".repeat(depth);
     if (node.id === "group:external") return; // Named where they are used.
-    const summary = clean(node.presentation?.summary ?? node.summary ?? ""), file = node.sources?.[0]?.path, title = nameOf(node);
-    lines.push(`${indent}${children.length ? "# " : "- "}${children.length || !file || node.tags?.includes("table") ? title : file}${!children.length && file && !node.tags?.includes("table") && !file.endsWith(title) ? ` [${title}]` : ""}${summary ? `: ${summary}` : ""}`);
+    const summary = clean(node.presentation?.summary ?? node.summary ?? ""), file = node.kind === CELL ? undefined : node.sources?.[0]?.path, title = nameOf(node), group = children.length > 0 && !node.tags?.includes("source-file");
+    lines.push(`${indent}${group ? "# " : "- "}${group || !file || node.tags?.includes("table") ? title : file}${!group && file && !node.tags?.includes("table") && !file.endsWith(title) ? ` [${title}]` : ""}${summary ? `: ${summary}` : ""}`);
     const links = new Map<string, string[]>();
     for (const edge of index.outgoing(node.id)) if (!edge.id.startsWith("group-dependency:")) { const kind = `${edge.kind.replace(/^\w+:/, "")}${edge.certainty === "confirmed" ? "" : "?"}`; links.set(kind, [...(links.get(kind) ?? []), place(edge.target)]); }
     for (const [kind, targets] of links) lines.push(`${indent}  ${kind}: ${[...new Set(targets)].join(", ")}`);

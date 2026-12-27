@@ -2,6 +2,7 @@ import * as path from "node:path";
 import { UNCONNECTED, type RevimClaim, type RevimEvidence, type RevimRelationship } from "@revim/core";
 import { digest, normalizeSourcePath, type GeneratedDocument, type LanguageAdapter, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
 import { coverageOf, isCodeImport, standsAlone } from "./coverage.js";
+import { addCells } from "./cells.js";
 import { addFeatureHierarchy, displayName, fileRole } from "./hierarchy.js";
 import { languageSet as makeSet, isGeneratedCode, type LanguageSet } from "./languages.js";
 import { fileRoute, nextRoots, workspacePackages } from "./typescript.js";
@@ -174,6 +175,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
   }
   const named = (name: string) => configFiles.filter(file => path.posix.basename(file.path).toLowerCase() === name);
   addFeatureHierarchy(nodes, relationships, workspacePackages(named("package.json")), named("readme.md"), evidence);
+  addCells(facts, nodes, relationships, file => resolvers.get(languages.get(file)!.id)!, (id, summary, file, line) => evidence.has(id) ? id : record(id, summary, file, line));
   return {
     schema: "https://revim.dev/schemas/revim.schema.json", formatVersion: "1.0", project: { name: projectName }, nodes, relationships,
     evidence: [...evidence.values()].sort((a, b) => a.id.localeCompare(b.id)), views: [], annotations: [],

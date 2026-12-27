@@ -108,11 +108,11 @@ Two hosts exist. `hosts/vscode.ts` is the full editor. `hosts/static.ts` is 30 l
 Icons are single paths on a 24-unit grid, drawn with a 1.7-unit round stroke.
 
 ```ts
-registerIcon("notebook:cell", { path: "M4 5h16v14H4z", tone: "cyan", category: "source", label: "Notebook cell" });
-registerKindIcon("notebook:cell", "notebook:cell");
+registerIcon("ml:layer", { path: "M4 5h16v14H4z", tone: "cyan", category: "source", label: "Model layer" });
+registerKindIcon("ml:layer", "ml:layer");
 ```
 
-Use a namespaced kind such as `notebook:cell`. The format accepts it, and hosts that don't know it show the default icon. Run `npm run assets` to add the icon to the catalog.
+Use a namespaced kind such as `ml:layer`. The format accepts it, and hosts that don't know it show the default icon. Run `npm run assets` to add the icon to the catalog.
 
 ## Produce a document from another tool
 

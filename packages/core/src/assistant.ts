@@ -3,7 +3,7 @@ import { coverageWarning } from "./outline.js";
 import { applyEdits, GRAPH_EDIT_SCHEMA, MAX_EDITS, type EditResult } from "./edit.js";
 import { findContradictions } from "./contradictions.js";
 import { validateExplanation, type ExplanationStep, type RevimExplanation, type VisualAction } from "./explanation.js";
-import { follow } from "./follow.js";
+import { connectionsOf, follow } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import { REQUIREMENT_STATES, requirementsFor, visionReport } from "./vision.js";
 import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
@@ -80,7 +80,7 @@ export function describeNode(document: RevimDocument, id: string) {
   return {
     ...brief(index, node), summary: summaryOf(node), lineage: index.lineage(id).slice(1), detected: node.tags?.includes("auto-generated") ?? false,
     sources: node.sources?.slice(0, 20), claims: node.claims, children: index.children(id).slice(0, 100).map(child => brief(index, child)),
-    reliesOn: index.outgoing(id).slice(0, 60).map(edge => link(edge, edge.target)), usedBy: index.incoming(id).slice(0, 60).map(edge => link(edge, edge.source)),
+    reliesOn: connectionsOf(index, id, "out").slice(0, 60).map(edge => link(edge, edge.target)), usedBy: connectionsOf(index, id, "in").slice(0, 60).map(edge => link(edge, edge.source)),
     couldAffect: { direct: affected.filter(distance => distance === 1).length, indirect: affected.filter(distance => distance > 1).length, note: "Reachability through recorded connections, not proof of breakage" },
     requirements: requirementsFor(document, index, id).map(({ id: requirement, title, approval }) => ({ id: requirement, title, approval })),
     notes: (document.annotations ?? []).filter(item => item.nodeId === id), evidence: (document.evidence ?? []).filter(item => refs.has(item.id)).slice(0, 40)

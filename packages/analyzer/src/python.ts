@@ -22,7 +22,8 @@ export const python: LanguageAdapter = {
     const routes: RouteReference[] = [...content.matchAll(/^[ \t]*@[\w.]+\.(get|post|put|patch|delete|route|websocket)\(\s*(?:path\s*=\s*)?["'](\/[^"'\n]*)["']([^\n]*)/gm)]
       .filter(match => code[match.index + match[0].indexOf("@")] === "@")
       .map(match => ({ method: match[1] === "route" ? /methods\s*=\s*\[([^\]]*)\]/.exec(match[3])?.[1].replace(/["'\s]/g, "").replace(/,/g, "/") || "GET" : match[1].toUpperCase(), path: match[2], line: lineAt(match.index) }));
-    const docstring = /^(?:\s*#[^\n]*\n|\s*\n)*\s*[rRuU]?("""|''')([\s\S]*?)\1/.exec(content);
+    // Each step takes one whole line and in one way only. With two ways to read a blank line, the many blank lines of a notebook never end.
+    const docstring = /^(?:[^\S\n]*(?:#[^\n]*)?\n)*[^\S\n]*[rRuU]?("""|''')([\s\S]*?)\1/.exec(content);
     const text = docstring && purposeSentence(docstring[2]);
     return withFingerprints({ imports, symbols, reexports: [], routes, ...(text ? { documentation: { text, line: lineAt(docstring!.index + docstring![0].indexOf(docstring![1])) } } : {}) }, content, STYLE);
   },

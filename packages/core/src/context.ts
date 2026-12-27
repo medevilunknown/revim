@@ -1,6 +1,6 @@
 // Turns a selection on the map and an objective into the small amount of context an agent needs to start.
 import type { Changeset, PartChange, ChangeArea } from "./changes.js";
-import { follow } from "./follow.js";
+import { CELL, follow, isCellEdge } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimDocument, RevimNode, RevimRelationship } from "./index.js";
 import { formatReference, type Reference } from "./references.js";
@@ -109,7 +109,9 @@ export function compileContext(document: RevimDocument, selection: Reference[], 
     if (at) files.add(at.path);
     return `- ${[edge.source, edge.target].map(id => nameOf(index.nodes.get(id)!)).join(` ${edge.label ?? edge.kind} `)} [${edge.source} -> ${edge.target}] ${edge.certainty ?? "unknown"}${at ? `, ${at.path}:${at.line ?? 1}` : ""}`;
   };
-  const crossing = document.relationships.filter(edge => edge.kind !== "contains" && !edge.id.startsWith("group-dependency:") && inside.has(edge.source) !== inside.has(edge.target));
+  /** A cell chosen without the rest of its notebook. */
+  const picked = (id: string) => { const node = index.nodes.get(id); return node?.kind === CELL && inside.has(id) && !inside.has(node.parentId ?? ""); };
+  const crossing = document.relationships.filter(edge => edge.kind !== "contains" && !edge.id.startsWith("group-dependency:") && (!isCellEdge(edge) || [edge.source, edge.target].some(picked)) && inside.has(edge.source) !== inside.has(edge.target));
   const connections = [...edges.map(link), ...(edges.length && !ids.length ? [] : crossing.filter(edge => !edges.includes(edge)).map(link))];
   if (edges.length && !ids.length) for (const id of new Set(edges.flatMap(edge => [edge.source, edge.target]))) describe(id, 3);
 

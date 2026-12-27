@@ -2,6 +2,7 @@
 import * as path from "node:path";
 import { lineCounter, mask, purposeSentence, withFingerprints, type DataAccessReference, type ImportReference, type ImportTarget, type LanguageAdapter, type Masking, type Project, type RouteReference, type SourceFacts, type SymbolReference } from "./facts.js";
 import { isGeneratedName } from "./languages.js";
+import type { NotebookCell } from "./notebook.js";
 import { tablesInQuery } from "./sql.js";
 
 /**
@@ -58,6 +59,10 @@ export interface LanguagePack {
   limits?: string;
   /** Replaces the text before it is read, keeping every line where it was. */
   extract?: (content: string) => string;
+  /** Parts of the file that people work with one by one. */
+  cells?: (content: string) => NotebookCell[];
+  /** True for text that is not a complete file of this kind, as while it is being written. */
+  broken?: (content: string) => boolean;
   /** A program that reads definitions, imports and routes better than patterns can. The description adds file names and concepts. */
   reader?: LanguageAdapter;
   /** Another reader for the text. */
@@ -261,7 +266,10 @@ export function adapterFor(pack: LanguagePack): LanguageAdapter {
     inspect(file, original) {
       const whole = pack.extract ? pack.extract(original) : original;
       const content = pack.untrusted ? whole.replace(/^.{500,}$/gm, line => " ".repeat(line.length)) : whole;
-      if (pack.readAs) return pack.readAs.inspect(file, content);
+      if (pack.readAs) {
+        const facts = pack.readAs.inspect(file, content), cells = pack.cells?.(original);
+        return { ...facts, ...(cells?.length ? { cells } : {}), ...(pack.broken?.(original) ? { problem: { line: 1, message: `This is not a complete ${pack.name.replace(/s$/, "")} file` } } : {}) };
+      }
       const code = mask(content, style), lineAt = lineCounter(content);
       if (pack.reader) {
         const read = pack.reader.inspect(file, content), queries = pack.queries ? queriesIn(content, style) : [], noted = conceptsIn(content, code, lineAt);
