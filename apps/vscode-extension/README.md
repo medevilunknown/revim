@@ -14,7 +14,7 @@ The Revim icon in the Activity Bar lists the same parts as text.
 
 - **Solid** wires are backed by a recorded import. **Dashed** wires are worked out from structure. **Dotted** wires are planned.
 - Select a part to see why it exists, what it connects to, what could be affected by a change, and its source.
-- The questions under **Ask Revim** are answered from the map itself, with no AI and no network.
+- The questions under **Ask Revim** are answered from the map itself, with no AI and no network. Each answer starts with a conclusion, such as what could break and which tests to run, and lists the lines of code behind it. Click one to open it.
 - Drag parts to arrange them, or press `A` to arrange the current view. Changes are saved for you, unless you turn off `revim.saveAutomatically`.
 - Press `/` to search, `F` to fit, `H` for history and `I` to hide the inspector.
 
@@ -26,11 +26,22 @@ Only you can approve a requirement or confirm that it works. An agent can sugges
 
 ## Use your coding agent
 
-Run **Revim: Connect Your Coding Agent**. Claude Code, Codex, Gemini CLI, Copilot, Cursor and other MCP agents can then read the map and change it while you watch. Try "Group the payment files in Revim" or "Plan refunds on the map first". An agent cannot change your code through Revim.
+Run **Revim: Connect Your Coding Agent**. Claude Code, Codex, Gemini CLI, Copilot, Cursor and other MCP agents can then read the map and change it while you watch. Try "Group the payment files in Revim" or "Plan refunds on the map first". These connections change the map, never your code.
 
 ## Use your own AI
 
-Type a question under **Ask Revim** and choose a model: one from VS Code, Ollama on your computer, Claude, or any service that speaks the OpenAI chat format. Revim asks before sending anything and lists suggested map changes with an **Apply** button. It remembers your latest questions, its suggestions and what you applied, until you choose **Start a new conversation** in the **+** menu. Keys are kept in your system's secret storage. Your provider may charge you. **Revim: Disconnect the AI and Delete Its Key** removes it.
+Type a question under **Ask Revim** and choose a model: Claude Code with your own plan, one from VS Code, Ollama on your computer, Claude, or any service that speaks the OpenAI chat format. Revim asks before sending anything.
+
+- **Follow it as it works.** The panel shows the thinking when the AI shares it, each step and the answer.
+- **Contradictions are flagged.** If an answer contradicts itself, the map or an earlier answer, Revim asks the AI to check it once and shows what still does not fit. It compares fixed sentence patterns, so it can miss some.
+- **You approve map changes.** Suggestions are listed with an **Apply** button, and you can undo them.
+- **It remembers.** Your latest questions, its suggestions and what you applied are kept until you choose **Start a new conversation** in the **+** menu.
+
+Keys are kept in your system's secret storage. Your provider may charge you. **Revim: Disconnect the AI and Delete Its Key** removes it.
+
+## Let Claude Code do the work
+
+With Claude Code installed, choose **Manual**, **Accept edits**, **Plan** or **Auto** beside the question box and describe the task. Claude Code then works on your code in the chat, not in a terminal. You see each step, and its questions, plans and permission requests have buttons there. Your next message continues the same session. Closing the map stops it.
 
 ## Live updates
 

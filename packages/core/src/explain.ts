@@ -131,7 +131,9 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
     const parts = all.filter(id => !(inward && isTest(id)) && !(!inward && external(id))), packages = inward ? [] : all.filter(external);
     const direct = parts.filter(id => reached.get(id)!.distance === 1), indirect = parts.filter(id => reached.get(id)!.distance > 1);
     const areas = byArea(parts), outer = areas.filter(([area]) => !index.lineage(nodeId).includes(area)), users = byArea(direct);
-    const placed = (found: typeof outer) => !found.some(([area, ids]) => ids.some(id => id !== area)) ? "" : found.length > 1 ? ` in ${found.length} other parts` : ` in ${nameById(found[0][0])}`;
+    // Files next to the one asked about are counted too, so the place is said only of the files that are there.
+    const away = outer.reduce((sum, [, ids]) => sum + ids.length, 0), mixed = away < parts.length;
+    const where = !outer.some(([area, ids]) => ids.some(id => id !== area)) ? "" : `${mixed ? `, ${away} of them` : ""} in ${outer.length > 1 ? `${outer.length} other parts` : nameById(outer[0][0])}`;
     const path = (id: string) => { const chain = [id]; for (let hop = reached.get(id); hop; hop = reached.get(hop.from)) chain.push(hop.from); return chain; };
     const chainText = (id: string) => (inward ? path(id) : path(id).reverse()).map(nameById).join(" → ");
     const lineOf = (id: string) => reached.get(id)!.edge.evidenceRefs?.map(ref => evidenceById.get(ref)?.source).find(Boolean);
@@ -148,7 +150,6 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
     if (inward) {
       if (!parts.length) lines.push(near.length + far.length && all.length ? `Only tests use ${title}, so a change can break those and nothing else on this map.` : `Nothing on this map depends on ${title}. It may be an entry point, or its callers may not be analysed.`);
       else {
-const where = placed(outer);
         lines.push(`A change to ${title} can break ${things(parts)}${where}. ${!indirect.length ? parts.length === 1 ? "It uses it directly." : "All of them use it directly." : `${direct.length} ${direct.length === 1 ? "uses" : "use"} it directly, and the effect reaches ${indirect.length} more through those.`}`);
         const [first, second] = users;
         if (first && second && first[1].length > second[1].length && first[1].length > 1) lines.push(`Most at risk: ${nameById(first[0])}, where ${things(first[1])} ${first[1].length === 1 ? "uses" : "use"} it.`);
@@ -157,7 +158,7 @@ const where = placed(outer);
       lines.push(near.length ? `Run ${list(names(near))} after a change${far.length ? `, and ${list(names(far))}, which ${far.length === 1 ? "reaches" : "reach"} it through other files` : ""}.` : far.length ? `Run ${list(names(far))} after a change. No test uses it directly.` : "No test imports it or anything that uses it, so a problem may go unnoticed.");
     } else if (!all.length) lines.push(`${title} has no recorded outgoing dependencies.`);
     else {
-      lines.push(parts.length ? `${title} needs ${things(parts)}${placed(outer)}${packages.length ? ` and ${count(packages.length, "package")}` : ""}. If one of them changes, ${title} can break.` : `${title} needs ${count(packages.length, "package")} and no other part of this project.`);
+      lines.push(parts.length ? `${title} needs ${things(parts)}${where}${packages.length ? `${where && mixed ? "," : ""} and ${count(packages.length, "package")}` : ""}. If one of them changes, ${title} can break.` : `${title} needs ${count(packages.length, "package")} and no other part of this project.`);
       if (indirect.length && direct.length) lines.push(`It uses ${direct.length} of them directly. The other ${indirect.length} ${indirect.length === 1 ? "is" : "are"} needed by those.`);
       const [first, second] = byArea([...new Set(crossing("out", id => !external(id)).map(edge => edge.target))]).map(([area]) => ({ area, lines: crossing("out", id => areaOf(id) === area).length })).sort((a, b) => b.lines - a.lines);
       if (first && second && first.lines > second.lines) lines.push(`It leans most on ${nameById(first.area)}, with ${count(first.lines, "connection")}.`);
