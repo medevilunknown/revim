@@ -20,6 +20,8 @@ export interface ImportReference {
   names?: string[];
   /** Which of a language pack's import rules matched. */
   rule?: number;
+  /** What the statement takes from the module, for a reader. */
+  takes?: string[];
 }
 export interface RouteReference { method: string; path: string; line: number }
 /** A request to a path on the project's own server. */
@@ -106,6 +108,26 @@ export function purposeSentence(raw: string): string | undefined {
   return sentence.length > 240 ? `${sentence.slice(0, 239)}…` : sentence;
 }
 
+/** The purpose stated right above a definition, or else at the top of the file. `between` matches lines that may stand in the gap, such as attributes. */
+export function statedPurpose(content: string, line: number | undefined, comment: RegExp, between = /^(?!)/): { text: string; line: number } | undefined {
+  const lines = content.split("\n");
+  const read = (first: number, last: number) => { const text = last >= first && purposeSentence(lines.slice(first, last + 1).join("\n").trim()); return text ? { text, line: first + 1 } : undefined; };
+  let above: { text: string; line: number } | undefined;
+  if (line) {
+    let end = line - 2;
+    while (end >= 0 && between.test(lines[end]) && !comment.test(lines[end])) end -= 1;
+    let start = end;
+    while (start >= 0 && comment.test(lines[start])) start -= 1;
+    above = read(start + 1, end);
+  }
+  if (above) return above;
+  let start = 0;
+  while (start < lines.length && /^\s*$|^<\?php\s*$|^#!/.test(lines[start])) start += 1;
+  let end = start;
+  while (end < lines.length && comment.test(lines[end])) end += 1;
+  return read(start, end - 1);
+}
+
 export interface Masking { line: string[]; block?: [string, string]; quotes: string[]; triple?: string[] }
 /**
  * Replaces comments and string contents with spaces. Offsets and line breaks are preserved, so a match in the
@@ -180,7 +202,7 @@ export function withFingerprints<T extends SourceFacts>(facts: T, content: strin
   const block = (line: number): string | undefined => {
     if (!/^\S/.test(lines[line - 1] ?? "")) return undefined;
     let end = line;
-    while (end < lines.length && (/^\s|^$/.test(lines[end]) || /^[)\]}]/.test(lines[end]))) { end += 1; if (/^}/.test(lines[end - 1])) break; }
+    while (end < lines.length && (/^\s|^$/.test(lines[end]) || /^[)\]}{]/.test(lines[end]))) { end += 1; if (/^}/.test(lines[end - 1])) break; }
     return digest(codeOnly(lines.slice(line - 1, end).join("\n"), style));
   };
   return { ...facts, fingerprint: digest(codeOnly(content, style)), symbols: facts.symbols.map(symbol => { const fingerprint = block(symbol.line); return fingerprint ? { ...symbol, fingerprint } : symbol; }) };

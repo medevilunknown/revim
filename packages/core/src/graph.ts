@@ -28,7 +28,7 @@ export class GraphIndex {
   }
   /** Nodes reachable against ("in") or along ("out") dependency direction, with their distance. Planned connections are skipped. */
   reach(id: string, direction: "in" | "out"): Map<string, number> {
-    const distance = new Map<string, number>([[id, 0]]);
+    const distance = new Map([[id, 0]]);
     const queue = [id];
     for (let index = 0; index < queue.length; index += 1) {
       const current = queue[index];

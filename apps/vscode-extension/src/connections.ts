@@ -71,6 +71,21 @@ export class Connections implements vscode.Disposable {
 }
 
 interface Row { label: string; description: string; tooltip: string; icon: string; color?: string; command: string }
+const CLAUDE = "Claude Code";
+/** Claude Code works in the question box, so its row leads there. Other agents still run in a terminal. */
+export function connectionRows({ agents, waiting, ai, canStartAgent }: ConnectionState): Row[] {
+  const clock = (value: string) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const inChat = (name: string) => Boolean(canStartAgent) && name === CLAUDE;
+  const chat = "Opens the chat beside the map, where Claude Code works and asks you. Nothing opens in a terminal.";
+  const known = agents.some(agent => agent.name === CLAUDE);
+  return [
+    ...(canStartAgent && !known ? [{ label: CLAUDE, description: "Works in the chat", tooltip: chat, icon: "comment", command: "revim.openChat" }] : []),
+    ...agents.map(agent => ({ label: agent.name, description: agent.lastUsedAt ? `Connected, last used ${clock(agent.lastUsedAt)}` : "Connected", tooltip: inChat(agent.name) ? chat : "This agent can read and change the map. Select to start it in a terminal with another model.", icon: "pass-filled", color: "testing.iconPassed", command: inChat(agent.name) ? "revim.openChat" : "revim.startAgent" })),
+    ...(waiting && !inChat(waiting) ? [{ label: waiting, description: "Waiting for a new session", tooltip: `Run the command in the terminal, then start a new ${waiting} session in this folder. Sessions that are already open do not see Revim. Select to start one.`, icon: "watch", command: "revim.startAgent" }] : []),
+    ...(!agents.length && !waiting ? [{ label: canStartAgent ? "Another agent" : "Coding agent", description: "Not connected", tooltip: "Let the agent you already use read and change the map", icon: "circle-outline", command: "revim.connectAgent" }] : []),
+    { label: "Model for questions", description: ai?.name ?? "Not chosen", tooltip: "Answers what you type in the Ask box in Revim. Select to change it.", icon: "comment-discussion", command: "revim.chooseAi" }
+  ];
+}
 /** The same facts in the side bar, where every row leads to what can be changed. */
 export class ConnectionsView implements vscode.TreeDataProvider<Row> {
   private readonly changed = new vscode.EventEmitter<void>();
@@ -86,13 +101,6 @@ export class ConnectionsView implements vscode.TreeDataProvider<Row> {
   }
   getChildren(parent?: Row): Row[] {
     if (parent) return [];
-    const { agents, waiting, ai } = this.connections.current;
-    const clock = (value: string) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    return [
-      ...agents.map(agent => ({ label: agent.name, description: agent.lastUsedAt ? `Connected, last used ${clock(agent.lastUsedAt)}` : "Connected", tooltip: "This agent can read and change the map. Select to start it with another model.", icon: "pass-filled", color: "testing.iconPassed", command: "revim.startAgent" })),
-      ...(waiting ? [{ label: waiting, description: "Waiting for a new session", tooltip: `Run the command in the terminal, then start a new ${waiting} session in this folder. Sessions that are already open do not see Revim. Select to start one.`, icon: "watch", command: "revim.startAgent" }] : []),
-      ...(!agents.length && !waiting ? [{ label: "Coding agent", description: "Not connected", tooltip: "Let the agent you already use read and change the map", icon: "circle-outline", command: "revim.connectAgent" }] : []),
-      { label: "Model for questions", description: ai?.name ?? "Not chosen", tooltip: "Answers what you type in the Ask box in Revim. Select to change it.", icon: "comment-discussion", command: "revim.chooseAi" }
-    ];
+    return connectionRows(this.connections.current);
   }
 }

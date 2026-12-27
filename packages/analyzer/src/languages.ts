@@ -82,13 +82,13 @@ export type Support = "yes" | "part" | "no";
 export interface LanguageSupport { id: string; name: string; files: string[]; format: boolean; levels: Record<"detect" | "syntax" | "symbols" | "links" | "flow" | "framework" | "semantics" | "crossLanguage" | "runtime" | "impact", Support>; limits?: string; about?: LanguagePack["about"] }
 export function supportOf(language: LanguageAdapter): LanguageSupport {
   const { pack } = language, native = NATIVE[language.id], script = pack?.readAs?.id;
-  const symbols = !pack || script || pack.symbols?.length, links = pack ? Boolean(script || pack.resolver || pack.imports?.some(rule => rule.resolve.by !== "library")) : language.id !== "sql" && language.id !== "swift";
+  const symbols = !pack || script || pack.reader || pack.symbols?.length, links = pack ? Boolean(script || pack.reader || pack.resolver || pack.imports?.some(rule => rule.resolve.by !== "library")) : language.id !== "sql" && language.id !== "swift";
   const part = (value: unknown): Support => value ? "part" : "no";
   return {
     id: language.id, name: language.name, files: [...language.extensions.map(extension => `*${extension}`), ...(pack?.files ?? [])], format: isFormat(language),
     levels: {
       detect: "yes", syntax: language.id === "typescript" || script === "component" ? "yes" : "no", symbols: part(symbols), links: part(links), flow: "no",
-      framework: part(script || pack?.routes || ["typescript", "python", "go", "jvm", "dart"].includes(language.id)), semantics: part(native || Object.keys(pack?.concepts ?? {}).length),
+      framework: part(script || pack?.routes || ["csharp", "php", "ruby", "rust", "typescript", "python", "go", "jvm", "dart"].includes(language.id)), semantics: part(native || Object.keys(pack?.concepts ?? {}).length),
       crossLanguage: part(!pack || script || pack.routes || pack.queries || ["html", "docker", "github-actions", "shell", "make", "gitlab-ci", "agent-instructions", "godot-scene"].includes(language.id)), runtime: "no", impact: part(links)
     },
     ...(pack?.limits ?? native?.limits ? { limits: pack?.limits ?? native?.limits } : {}), ...(pack?.about ?? native?.about ? { about: pack?.about ?? native?.about } : {})
@@ -100,7 +100,7 @@ export const unreadLanguage = (file: string): string | undefined => { const endi
 export const UNREAD_GLOB = `**/*.{${Object.keys(UNREAD).join(",")}}`;
 
 /** Written by a tool for a tool: build output, code generators and minifiers. */
-export const isGeneratedName = (file: string): boolean => /\.(?:min|bundle|chunk)\.[cm]?js$|\.(?:g|gr|freezed|mocks|pb|pbenum|pbjson|pbserver)\.dart$|\.pb(?:\.gw)?\.go$|_pb2(?:_grpc)?\.pyi?$|_pb\.[jt]s$|\.pb\.(?:cc|h)$|_pb\.rb$|\.min\.css$|\.(?:designer|g|g\.i)\.cs$|(?:^|\/)moc_[^/]+\.cpp$|(?:^|\/)(?:GeneratedPluginRegistrant|generated_plugin_registrant|dart_plugin_registrant)\.\w+$/i.test(file);
+export const isGeneratedName = (file: string): boolean => /\.(?:min|bundle|chunk)\.[cm]?js$|\.(?:g|gr|freezed|mocks|pb|pbenum|pbjson|pbserver)\.dart$|\.pb(?:\.gw)?\.go$|\.pb\.(?:h|cc)$|(?:^|\/)moc_[^/]+\.cpp$|\.(?:designer|g|g\.i)\.cs$|(?:^|\/)obj\/(?:.*\/)?[^/]+\.cs$|_pb2(?:_grpc)?\.pyi?$|_pb\.[jt]s$|_pb\.rb$|\.min\.css$|(?:^|\/)(?:GeneratedPluginRegistrant|generated_plugin_registrant|dart_plugin_registrant)\.\w+$/i.test(file);
 /** Minified code has very long lines throughout. A single long line of data in normal code does not count. */
 export const isGeneratedCode = (file: string, content: string): boolean => isGeneratedName(file) || /\.(?:[cm]?js|css|html?)$/i.test(file) && content.length > 5000 && content.length / content.split("\n").length > 400;
 
@@ -118,4 +118,5 @@ export const MAX_SOURCE_FILES = 5000;
 export const MAX_FORMAT_FILES = 2000;
 export const MAX_CONFIG_FILES = 1000;
 export const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
-export const LANGUAGE_NAMES = `TypeScript, JavaScript, Python, Go, Java, Kotlin, Dart, Swift, SQL and ${PACKS.length} other languages and formats`;
+const APART = new Set(["c", "cpp", "csharp", "php", "ruby", "rust"]);
+export const LANGUAGE_NAMES = `TypeScript, JavaScript, Python, Go, Java, Kotlin, C#, C, C++, PHP, Ruby, Rust, Dart, Swift, SQL and ${PACKS.filter(pack => !APART.has(pack.id)).length} other languages and formats`;

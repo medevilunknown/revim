@@ -1,5 +1,5 @@
 // Inspector panels: overview, node, connection and history.
-import { QUESTIONS, coverageSummary, coverageWarning, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
+import { QUESTIONS, coverageSummary, coverageWarning, follow, insideOf, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
 import { CERTAINTY, PLANES, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { describeDiff, type History } from "./history.js";
@@ -113,10 +113,10 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
     const sources = node.sources ?? [];
     const symbols = sources.filter(source => source.symbol);
     const status = nodeStatus(node);
-    const reaches = index.reach(id, "out");
-    const affected = index.reach(id, "in");
-    const tests = [...affected].filter(([other]) => index.nodes.get(other)?.kind === "software:test").map(([other]) => other);
-    const levels = (map: Map<string, number>, direct: boolean) => [...map].filter(([, distance]) => direct ? distance === 1 : distance > 1).map(([other]) => other);
+    const reaches = follow(index, id, "out");
+    const affected = follow(index, id, "in");
+    const tests = [...insideOf(index, id).slice(1), ...affected.keys()].filter(other => index.nodes.get(other)?.kind === "software:test");
+    const levels = (map: typeof affected, direct: boolean) => [...map].filter(([, { distance }]) => direct ? distance === 1 : distance > 1).map(([other]) => other);
     const refs = [...new Set([...(node.evidenceRefs ?? []), ...claims.flatMap(claim => claim.evidenceRefs), ...outgoing.flatMap(edge => edge.evidenceRefs ?? []), ...incoming.flatMap(edge => edge.evidenceRefs ?? [])])]
       .map(ref => evidence.get(ref)).filter((item): item is RevimEvidence => Boolean(item));
     const changes = ctx.history.snapshots.map((snapshot, position) => ({ snapshot, position, diff: ctx.history.change(position) }))
@@ -149,7 +149,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
         el("div", { class: "rows" }, ...capped(levels(reaches, false), 5, other => nodeRow(index.nodes.get(other), other, "indirect")))),
       section("impact", "Impact", String(affected.size),
         paragraph(affected.size ? `${plural(levels(affected, true).length, "node")} could be affected directly, ${levels(affected, false).length} indirectly. This is reachability, not proof of breakage.` : unconnectedReason(node) ?? "Nothing recorded depends on it.", affected.size ? "" : "quiet"),
-        el("div", { class: "rows" }, ...capped([...affected.keys()], 6, other => nodeRow(index.nodes.get(other), other, affected.get(other) === 1 ? "direct" : "indirect")))),
+        el("div", { class: "rows" }, ...capped([...affected.keys()], 6, other => nodeRow(index.nodes.get(other), other, affected.get(other)?.distance === 1 ? "direct" : "indirect")))),
       section("implementation", "Implementation", sources.length ? undefined : "No source",
         sources.length ? el("div", { class: "rows" }, ...capped([...new Map(sources.map(source => [source.path, source])).values()], 5, source => sourceRow({ path: source.path, line: source.line }))) : paragraph("No source reference recorded.", "quiet"), preview),
       section("evidence", "Evidence", String(refs.length),
@@ -160,7 +160,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
         })),
         el("div", { class: "rows" }, ...capped(refs, 5, evidenceRow))),
       section("verification", "Verification", tests.length ? plural(tests.length, "test") : "None found",
-        tests.length ? paragraph("These tests reach this node through imports. Revim has not run them or measured coverage.", "quiet") : paragraph("No analysed test reaches this node.", "quiet"),
+        tests.length ? paragraph("These tests are inside this node or reach it through imports. Revim has not run them or measured coverage.", "quiet") : paragraph("No analysed test reaches this node.", "quiet"),
         el("div", { class: "rows" }, ...capped(tests, 5, other => nodeRow(index.nodes.get(other), other)))),
       section("history", "History", changes.length ? plural(changes.length, "change") : undefined,
         changes.length ? el("div", { class: "rows" }, ...capped(changes, 5, ({ snapshot, position, diff }) => el("button", { type: "button", class: "row", onclick: () => ctx.showSnapshot(position) }, icon("history"),

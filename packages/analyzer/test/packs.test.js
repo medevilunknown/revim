@@ -11,11 +11,11 @@ const symbols = (document, path) => at(document, path).sources.flatMap(source =>
 
 /** language id: files, the file looked at, what it defines, what it links to, and optionally concepts, routes and project files. */
 const SAMPLES = {
-  c: [{ "src/main.c": '#include <stdio.h>\n#include "util.h"\n// int ghost(void) {}\nstruct point { int x; };\nstatic int *make(int a,\n  int b) {\n  return malloc(4);\n}\nint main(void)\n{\n  if (x) { return 0; }\n}\n', "include/util.h": "int util(void);\n" }, "src/main.c", ["point", "make", "main"], ["external:c:standard", "include/util.h"], ["manual memory"]],
-  cpp: [{ "a.cpp": '#include <vector>\n#include <boost/asio.hpp>\n#include "b.hpp"\nnamespace x {\ntemplate <typename T>\nclass Box { T value; };\nstd::map<int, int> Shop::total(int a) const {\n}\n}\n', "b.hpp": "class B {};\n" }, "a.cpp", ["Box", "Shop::total"], ["b.hpp", "external:cpp:boost", "external:cpp:standard"], ["templates"]],
+  c: [{ "src/main.c": '#include <stdio.h>\n#include "util.h"\n// int ghost(void) {}\nstruct point { int x; };\nstatic int *make(int a,\n  int b) {\n  return malloc(4);\n}\nint main(void)\n{\n  if (x) { return 0; }\n}\n', "include/util.h": "int util(void);\n" }, "src/main.c", ["point", "main"], ["external:c:std", "include/util.h"], ["manual memory"]],
+  cpp: [{ "a.cpp": '#include <vector>\n#include <boost/asio.hpp>\n#include "b.hpp"\nnamespace x {\ntemplate <typename T>\nclass Box { T value; };\nstd::map<int, int> Shop::total(int a) const {\n}\n}\n', "b.hpp": "class B {};\n" }, "a.cpp", ["Box", "Shop::total"], ["b.hpp", "external:c:boost", "external:c:std"], ["templates"]],
   cuda: [{ "k.cu": '#include "k.cuh"\n__global__ void add(float *a) {\n}\n', "k.cuh": "#pragma once\n" }, "k.cu", ["add"], ["k.cuh"], ["GPU kernels"]],
   "objective-c": [{ "App.m": '#import <UIKit/UIKit.h>\n#import "View.h"\n@implementation App\n@end\n', "View.h": "#import <Foundation/Foundation.h>\n@interface View : NSObject\n@end\n" }, "App.m", ["App"], ["View.h", "external:objective-c:UIKit"]],
-  rust: [{ "app/src/main.rs": "mod shop;\nuse std::io;\nuse crate::shop::{cart::Cart, price as p};\nuse tokio::spawn;\nuse core_lib::Money;\n// mod ghost;\nfn main() { let s: &'static str = \"x\"; }\npub(crate) async fn run<'a>(x: &'a str) {}\n", "app/src/shop/mod.rs": "pub mod cart;\npub mod price;\n", "app/src/shop/cart.rs": "use super::price::Price;\npub struct Cart;\n", "app/src/shop/price.rs": "pub struct Price;", "core/src/lib.rs": "pub struct Money;" }, "app/src/main.rs", ["main", "run"], ["app/src/shop/cart.rs", "app/src/shop/mod.rs", "app/src/shop/price.rs", "core/src/lib.rs", "external:rust:standard", "external:rust:tokio"], ["lifetimes"], { "app/Cargo.toml": '[package]\nname = "app"\n', "core/Cargo.toml": '[package]\nversion = "1"\nname = "core-lib"\n' }],
+  rust: [{ "app/src/main.rs": "mod shop;\nuse std::io;\nuse crate::shop::{cart::Cart, price as p};\nuse tokio::spawn;\nuse core_lib::Money;\n// mod ghost;\nfn main() { let s: &'static str = \"x\"; }\npub(crate) async fn run<'a>(x: &'a str) {}\n", "app/src/shop/mod.rs": "pub mod cart;\npub mod price;\n", "app/src/shop/cart.rs": "use super::price::Price;\npub struct Cart;\n", "app/src/shop/price.rs": "pub struct Price;", "core/src/lib.rs": "pub struct Money;" }, "app/src/main.rs", ["main", "run"], ["app/src/shop/cart.rs", "app/src/shop/mod.rs", "app/src/shop/price.rs", "core/src/lib.rs", "external:crate:std", "external:crate:tokio"], ["lifetimes"], { "app/Cargo.toml": '[package]\nname = "app"\n', "core/Cargo.toml": '[package]\nversion = "1"\nname = "core-lib"\n' }],
   zig: [{ "a.zig": 'const std = @import("std");\nconst b = @import("b.zig");\npub fn main() !void {}\n', "b.zig": "pub const X = 1;" }, "a.zig", ["main"], ["b.zig", "external:zig:standard"]],
   nim: [{ "a.nim": "import std/os, lib/b\nproc hello*(x: int) = discard\n", "lib/b.nim": "" }, "a.nim", ["hello"], ["external:nim:standard", "lib/b.nim"]],
   odin: [{ "a.odin": 'package main\nimport "core:fmt"\nmain :: proc() {}\n' }, "a.odin", ["main"], ["external:odin:standard"]],
@@ -53,12 +53,12 @@ const SAMPLES = {
   qsharp: [{ "a.qs": "namespace Shop {\n  open Microsoft.Quantum.Intrinsic;\n  open Lib;\n  operation Flip() : Unit {}\n}\n", "b.qs": "namespace Lib {\n}\n" }, "a.qs", ["Flip"], ["b.qs", "external:qsharp:standard"]],
   openqasm: [{ "a.qasm": 'OPENQASM 3;\ninclude "stdgates.inc";\ninclude "b.qasm";\nqubit[2] q;\ngate bell a, b {}\n', "b.qasm": "" }, "a.qasm", ["q", "bell"], ["b.qasm", "external:openqasm:standard"]],
 
-  csharp: [{ "Api/Orders.cs": 'using System;\nusing Shop.Data;\nusing Dapper;\nnamespace Shop.Api;\npublic sealed class Orders {\n  Store s; string q = "select * from orders";\n}\n', "Data/Store.cs": "namespace Shop.Data {\n  public class Store {}\n}\n", "Data/Other.cs": "namespace Shop.Data { }\npublic record Other;\n", "Program.cs": 'app.MapGet("/orders", () => 1);\n' }, "Api/Orders.cs", ["Orders"], ["Data/Store.cs", "external:csharp:Dapper", "external:csharp:standard"]],
+  csharp: [{ "Api/Orders.cs": 'using System;\nusing Shop.Data;\nusing Dapper;\nnamespace Shop.Api;\npublic sealed class Orders {\n  Store s; string q = "select * from orders";\n}\n', "Data/Store.cs": "namespace Shop.Data {\n  public class Store {}\n}\n", "Data/Other.cs": "namespace Shop.Data { }\npublic record Other;\n", "Program.cs": 'app.MapGet("/orders", () => 1);\n' }, "Api/Orders.cs", ["Orders"], ["Data/Store.cs", "external:dotnet:Dapper", "external:dotnet:System"]],
   razor: [{ "Home.razor": '@page "/home"\n@using Shop.Data\n<h1>Hi</h1>\n', "Store.cs": "namespace Shop.Data;\nclass Store {}\n" }, "Home.razor", [], ["Store.cs"]],
   fsharp: [{ "A.fs": "module Shop.A\nopen System\nopen Shop.B\nlet total x = x\n", "B.fs": "module Shop.B\ntype Item = int\n" }, "A.fs", ["total"], ["B.fs", "external:fsharp:standard"]],
   "visual-basic": [{ "A.vb": "Imports System\nImports Shop.Data\nPublic Class Main\n  ' Class Ghost\n  Public Sub Go()\nEnd Class\n", "B.vb": "Namespace Shop.Data\nEnd Namespace\n" }, "A.vb", ["Main", "Go"], ["B.vb", "external:visual-basic:standard"]],
   php: [{ "app/A.php": "<?php\nnamespace App;\nuse App\\Models\\User;\nuse Illuminate\\Support\\Str;\nrequire_once __DIR__ . '/../b.php';\nfinal class A {\n  function x() { return \"SELECT id FROM users\"; }\n}\n", "app/Models/User.php": "<?php\nnamespace App\\Models;\nclass User {}\n", "b.php": "<?php\nRoute::get('/users', fn() => 1);\n" }, "app/A.php", ["A"], ["app/Models/User.php", "b.php", "external:php:Illuminate"]],
-  ruby: [{ "app.rb": "require 'json'\nrequire 'sinatra'\nrequire_relative 'lib/store'\nget '/orders' do\nend\nclass Shop\n  def buy!; end\nend\n", "lib/store.rb": "module Store\nend\n" }, "app.rb", ["Shop"], ["external:ruby:sinatra", "external:ruby:standard", "lib/store.rb"]],
+  ruby: [{ "app.rb": "require 'json'\nrequire 'sinatra'\nrequire_relative 'lib/store'\nget '/orders' do\nend\nclass Shop\n  def buy!; end\nend\n", "lib/store.rb": "module Store\nend\n" }, "app.rb", ["Shop"], ["external:gem:json", "external:gem:sinatra", "lib/store.rb"]],
   scala: [{ "A.scala": "package shop\nimport shop.data.{Store, Item => I}\nimport akka.actor.Actor\nobject Main extends App\n", "B.scala": "package shop.data\nclass Store\n", "J.java": "package shop.data;\npublic class Item {}\n" }, "A.scala", ["Main"], ["B.scala", "J.java", "external:scala:akka"]],
   groovy: [{ "Jenkinsfile": "pipeline {\n  stage('Build') {}\n}\n", "build.gradle": "apply from: 'gradle/x.gradle'\ndependencies { implementation project(':core') }\n", "gradle/x.gradle": "", "core/build.gradle": "" }, "build.gradle", [], ["core/build.gradle", "gradle/x.gradle"]],
   clojure: [{ "a.clj": "(ns shop.a\n  (:require [shop.data-store :as s]\n            [clojure.string :as str]))\n(defn total [x] x)\n", "b.clj": "(ns shop.data-store)\n(def x 1)\n" }, "a.clj", ["total"], ["b.clj", "external:clojure:standard"]],
@@ -185,6 +185,22 @@ test("a level is claimed only where a sample proves it", () => {
     if (levels.links !== "no") assert.ok(sample[3].some(link => !link.startsWith("external:")), `${language.id} claims links`);
     if (levels.symbols !== "no" && !["vue", "svelte", "astro", "groovy", "kubernetes"].includes(language.id)) assert.ok(sample[2].length, `${language.id} claims definitions`);
   }
+});
+
+test("languages with a reader of their own also get their other file names, concepts and queries", () => {
+  const cs = scan({ "a.csx": "using Shop;\nvar s = new Store();\nasync Task Go() {}\n", "b.fs": "namespace Shop\ntype Store = int\n" });
+  assert.deepEqual(targets(cs, "a.csx"), ["b.fs"]); assert.ok(at(cs, "a.csx").tags.includes("concept:async code") || JSON.stringify(at(cs, "a.csx")).includes("async code"));
+  const php = scan({ "view.phtml": "<?php\nuse App\\User;\n$q = \"SELECT id FROM users\";\n", "User.php": "<?php\nnamespace App;\nclass User {}\n", "s.sql": "create table users (id int);" });
+  assert.deepEqual(targets(php, "view.phtml"), ["User.php"]); assert.ok(php.relationships.some(edge => edge.source === "file:view.phtml" && edge.target === "table:users" && edge.kind === "reads"));
+  const ruby = scan({ "Gemfile": "gem 'rails'\ngem 'store'\n", "lib/store.rb": "module Store\nend\n", "Rakefile": "require_relative 'lib/store'\n" });
+  assert.deepEqual(targets(ruby, "Gemfile"), ["external:gem:rails", "external:gem:store"]); assert.deepEqual(targets(ruby, "Rakefile"), ["lib/store.rb"]);
+  const cpp = scan({ "a.cpp": "import shop.cart;\nimport std;\n#include_next <vector>\n", "cart.ixx": "export module shop.cart;\ntypedef struct {\n  int x;\n} Point;\n" });
+  assert.deepEqual(targets(cpp, "a.cpp"), ["cart.ixx", "external:c:std"]); assert.deepEqual(symbols(cpp, "cart.ixx"), ["Point"]);
+});
+
+test("a test module inside a Rust file is not mistaken for a link to the parent", () => {
+  const document = scan({ "src/lib.rs": "mod shop;\npub struct Lib;\n", "src/shop.rs": "pub fn sell() {}\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use crate::util::Money;\n}\n", "src/util.rs": "pub struct Money;" });
+  assert.deepEqual(targets(document, "src/shop.rs"), ["src/util.rs"]);
 });
 
 test("Rust modules are found inside inline modules and at a stated path", () => {

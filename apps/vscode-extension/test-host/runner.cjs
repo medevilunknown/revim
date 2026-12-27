@@ -89,7 +89,7 @@ exports.run = async () => {
       await delay(300);
     }
     await eventually(async () => { try { return await canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.stage [data-node-id]') && document.querySelector('[aria-label^="Vision"]'))`)); } catch { return false; } }, 'the canvas is ready');
-    const checksOf = { live: liveChecks, vision: visionChecks, project: projectChecks, ask: askChecks };
+    const checksOf = { live: liveChecks, vision: visionChecks, project: projectChecks, ask: askChecks, work: workChecks };
     await checksOf[process.env.REVIM_HOST_PART]();
     const commands = await vscode.commands.getCommands(true);
     for (const name of ['connectAgent', 'chooseAi', 'forgetAi', 'showResources']) assert.ok(commands.includes(`revim.${name}`));
@@ -235,12 +235,30 @@ exports.run = async () => {
       await canvas(async ({ press, evaluate }) => {
         await evaluate(`window.frameElement.style.width = '600px'`); await delay(300);
         assert.equal(await evaluate(`return getComputedStyle(document.querySelector('.inspector')).position`), 'absolute', 'the narrow layout is in use');
-        await press('.ask .chip'); await press('[data-control="next"]'); await press('[data-control="previous"]'); await press('[data-control="dismiss"]');
+        await press('.ask .chip'); assert.match(await evaluate(`return document.querySelector('.player p').textContent`), /Nothing on this map uses it/); assert.equal(await evaluate(`return Boolean(document.querySelector('[data-control="next"]'))`), false, 'one conclusion needs no steps'); await press('[data-control="dismiss"]');
         await evaluate(`window.frameElement.style.width = '100%'`); await delay(300);
       });
       checks.push('A question button shows its answer on top, also in a narrow window');
+      await write('src/helper.ts', 'export const helper = 2;\n'); await write('src/main.ts', '// The entry.\nimport { helper } from "./helper";\nexport const main = helper;\n');
+      await eventually(() => graph().relationships.some(edge => edge.source === 'file:src/main.ts' && edge.target === 'file:src/helper.ts'), 'the new import is on the map');
+      const helper = '[data-node-id="file:src/helper.ts"]';
+      await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('${helper}'))`)), 'the canvas shows the new file');
+      await canvas(async tools => { await tools.press(helper); await pressText(tools, '.ask', 'What could break if it changes?');
+        assert.match(await tools.evaluate(`return document.querySelector('.player p').textContent`), /^A change to helper\.ts can break 1 file\. It uses it directly\./);
+        assert.match(await tools.evaluate(`return document.querySelector('.player-work').textContent`), /main\.ts:2imports helper from "\.\/helper"/);
+        await tools.press('.player-work button'); });
+      await eventually(() => { const editor = vscode.window.activeTextEditor; return editor?.document.uri.path.endsWith('/src/main.ts') && editor.selection.active.line === 1; }, 'the place behind the answer opens');
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      await canvas(async tools => { await tools.press('[data-control="dismiss"]'); await tools.press(main); });
+      checks.push('An answer shows the work behind it, and each place opens in the code');
       await ask('What is a better name?');
       await player('This is where it starts.');
+      const chat = () => canvas(({ evaluate }) => evaluate(`const log = document.querySelector('.work-log'), shown = item => Boolean(item?.getClientRects().length); return { request: log.querySelector('.request').textContent, steps: [...log.querySelectorAll('.steps .done')].map(item => item.textContent), text: log.textContent, working: Boolean(log.querySelector('.working')), title: shown(document.querySelector('.ask > h3')), chips: shown(document.querySelector('.ask > .chips')), box: document.querySelector('.composer textarea').value }`));
+      await eventually(async () => !(await chat()).working, 'the chat shows that the answer is complete');
+      const talk = await chat();
+      assert.equal(talk.request, 'What is a better name?'); assert.deepEqual(talk.steps, ['Read the map']); assert.match(talk.text, /This is where it starts\./);
+      assert.deepEqual([talk.title, talk.chips, talk.box], [false, false, ''], 'the conversation takes the place of the title and the question buttons');
+      checks.push('A question, its steps and its answer appear as a conversation in place of "Ask Revim"');
       await canvas(async ({ press, evaluate }) => {
         assert.equal(await evaluate(`return document.querySelector('[data-control="previous"]').disabled`), true, 'there is nothing before the first step');
         await press('[data-control="next"]');
@@ -271,6 +289,62 @@ exports.run = async () => {
       await eventually(() => title() === 'Entrance', 'the drafted change is applied');
       checks.push('A suggestion made in words becomes a change that the reader can apply');
     } finally { server.closeAllConnections(); server.close(); }
+    }
+    async function workChecks() {
+      const source = async () => String(await fs.readFile(path.join(folder.uri.fsPath, 'src/main.ts')));
+      const log = text => eventually(() => canvas(({ evaluate }) => evaluate(`return (document.querySelector('.work-log')?.textContent ?? '').includes(${JSON.stringify(text)})`)), `the chat shows ${text}`);
+      const start = text => canvas(async tools => { await tools.press('.composer textarea'); await tools.send('Input.insertText', { text }); await pressText(tools, '.composer', 'Start'); });
+      // What the Claude Code row in the side bar does: once with the panel hidden, once with the map closed.
+      const ready = () => eventually(() => canvas(({ evaluate }) => evaluate(`return document.activeElement === document.querySelector('.composer textarea') && document.querySelector('.composer .picker').textContent.includes('Manual')`)), 'the chat is open and ready to type in');
+      await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); });
+      await vscode.commands.executeCommand('revim.openChat');
+      try { await ready(); } catch (error) { throw new Error(`${error.message}: ${await canvas(({ evaluate }) => evaluate(`return JSON.stringify({ active: document.activeElement?.outerHTML.slice(0, 200), focus: document.hasFocus(), mode: document.querySelector('.composer .picker')?.textContent, hidden: document.querySelector('.inspector').hidden, text: document.querySelector('.inspector').innerText.slice(0, 300) })`))}`); }
+      // VS Code may take the focus away and give it back after the chat was opened. Here that order is certain.
+      assert.equal(await canvas(({ evaluate }) => evaluate(`window.dispatchEvent(new MessageEvent('message', { data: { type: 'openChat' } })); const box = document.querySelector('.composer textarea'), before = document.activeElement === box; box.blur(); const lost = document.activeElement === document.body; window.dispatchEvent(new Event('focus')); return [before, lost, document.activeElement === box].join()`)), 'true,true,true', 'the cursor returns to the question box');
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.commands.executeCommand('revim.openChat');
+      await eventually(async () => { try { await canvas(() => true); return true; } catch { return false; } }, 'the map opens again');
+      try { await ready(); } catch (error) { throw new Error(`${error.message}: ${await canvas(({ evaluate }) => evaluate(`return JSON.stringify({ active: document.activeElement?.outerHTML.slice(0, 200), focus: document.hasFocus(), mode: document.querySelector('.composer .picker')?.textContent, hidden: document.querySelector('.inspector').hidden, text: document.querySelector('.inspector').innerText.slice(0, 300) })`))}`); }
+      checks.push('The side bar opens the chat, ready to type in');
+      await canvas(({ send }) => send('Input.insertText', { text: 'half a sentence' }));
+      await write('src/other.ts', 'export const other = 1;\n');
+      await eventually(async () => String(await fs.readFile(architectureUri.fsPath)).includes('file:src/other.ts'), 'the map updates while someone types');
+      await delay(300);
+      await canvas(async ({ evaluate }) => { assert.equal(await evaluate(`const box = document.querySelector('.composer textarea'); const kept = document.activeElement === box && box.value; box.value = ''; return kept;`), 'half a sentence', 'the cursor stays in the question box'); });
+      checks.push('A live update leaves the cursor in the question box');
+      await canvas(async tools => { await reveal(tools); await tools.press(main); });
+      await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.composer.connected .picker'))`)), 'Claude Code is offered');
+      await canvas(async tools => { await tools.press('.composer .picker'); assert.match(await tools.evaluate(`return document.querySelector('.picker-list').textContent`), /Claude Code works here/); await tools.evaluate(`[...document.querySelectorAll('.picker-list button')].find(item => item.textContent.startsWith('Manual')).click()`); });
+      await start('Make main 2');
+      try { await log('Edit src/main.ts?'); } catch (error) { throw new Error(`${error.message}. The panel shows: ${await canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').innerText.slice(0, 1500)`))}`); }
+      const trace = () => canvas(({ evaluate }) => evaluate(`const log = document.querySelector('.work-log'), last = log.querySelectorAll('.thought'), thought = last[last.length - 1]; return { title: thought.querySelector('summary').textContent, thought: thought.querySelector('p').textContent, open: thought.open, steps: [...log.querySelectorAll('.steps li')].map(item => [item.className, item.textContent]), working: log.querySelector('.working')?.textContent }`));
+      const waiting = await trace();
+      assert.match(waiting.title, /^Thought for \d+s$/); assert.equal(waiting.thought, 'I should read the file first.'); assert.equal(waiting.open, false, 'a finished thought is folded');
+      assert.deepEqual(waiting.steps, [['done', 'Read src/main.ts'], ['running', 'Edit src/main.ts']]); assert.match(waiting.working, /^Waiting for your answer\d+s$/);
+      await delay(2000);
+      assert.equal(await source(), 'export const main = 1;\n', 'nothing changes while the question waits');
+      await canvas(async ({ evaluate }) => { assert.match(await evaluate(`return document.querySelector('.work-question pre').textContent`), /- main = 1\n\+ main = 2/); assert.equal(await evaluate(`return document.querySelector('.composer textarea').value`), ''); });
+      await canvas(tools => pressText(tools, '.work-question', "Don't allow"));
+      await log('I left it alone.'); await log('Done.');
+      const over = await trace();
+      assert.deepEqual(over.steps[1], ['failed', 'Edit src/main.ts did not work']); assert.equal(over.working, undefined, 'nothing says that it is still working');
+      checks.push('The chat shows the thinking, each step and how it ended');
+      assert.equal(await source(), 'export const main = 1;\n');
+      checks.push('Claude Code asks in the chat, and a no is respected');
+      await start('Make main 2 now');
+      await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.work-question'))`)), 'the second question');
+      if (process.env.REVIM_HOST_SHOT) await canvas(async ({ send }) => { const { result } = await send('Page.captureScreenshot'); if (result?.data) await fs.writeFile(process.env.REVIM_HOST_SHOT, Buffer.from(result.data, 'base64')); });
+      await canvas(tools => pressText(tools, '.work-question', 'Allow'));
+      await log('I changed main to 2.');
+      await eventually(async () => await source() === 'export const main = 2;\n', 'the allowed change is made');
+      checks.push('An allowed change is made, with every step in the chat');
+      await start('Please wait');
+      await log('Still here.');
+      await canvas(tools => pressText(tools, '.composer', 'Stop'));
+      await log('Stopped.');
+      checks.push('A follow-up continues the same session and can be stopped');
+      assert.equal(vscode.window.terminals.length, 0, 'no terminal was opened');
+      checks.push('No terminal is used');
     }
     async function projectChecks() {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: folder.uri.fsPath, stdio: 'pipe' });

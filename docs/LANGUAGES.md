@@ -167,9 +167,9 @@ Revim reads 97 programming languages and 33 formats for layout, interfaces, infr
 - **Alloy:** Revim does not check specifications.
 - **Assembly:** Instructions are not interpreted, and calls to labels in other files are not linked.
 - **Astro:** The part between the dashes is read in full. The template is not.
-- **C:** Code produced by macros is not seen. Headers are searched beside the file and in include, src, inc and lib, not in the paths a build sets.
-- **C#:** Addresses that a controller adds as a prefix are not included.
-- **C++:** Templates and macros are not expanded. Headers are searched beside the file and in include, src, inc and lib, not in the paths a build sets.
+- **C:** Code produced by macros is not seen. Headers are matched by name and folder, not by the paths a build sets. Two that fit equally well are left out.
+- **C#:** Files of one namespace that use each other without importing are not linked.
+- **C++:** Templates and macros are not expanded. Headers are matched by name and folder, not by the paths a build sets. Two that fit equally well are left out.
 - **Carbon:** Carbon is experimental and its syntax still changes. Links between its files are not drawn.
 - **Cedar:** Whether the policy is right was not checked.
 - **CMake:** The source files of a target are not linked.

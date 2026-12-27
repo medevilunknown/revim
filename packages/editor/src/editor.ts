@@ -1,6 +1,6 @@
 // The Revim canvas: rendering, navigation, live updates and the chrome around them.
 import { route, type Box, type End } from "./routing.js";
-import { GraphIndex, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
+import { GraphIndex, findContradictions, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
 import { el, glyph, icon, iconButton, svg } from "./dom.js";
 import { CERTAINTY, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { History, compareGraphs, describeDiff } from "./history.js";
@@ -131,7 +131,8 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     clear: () => { step = null; decorate(); shell.focus(); },
     approve: ({ id }) => host.post({ type: "applyProposal", id }),
     nodeName: id => { const node = index.nodes.get(id); return node ? nodeTitle(node) : id; },
-    evidenceName: id => documentModel?.evidence?.find(item => item.id === id)?.summary ?? id
+    evidenceName: id => documentModel?.evidence?.find(item => item.id === id)?.summary ?? id,
+    ...(host.capabilities.source ? { open: source => host.post({ type: "openSource", source }) } : {})
   });
   const inspector = createInspector(inspectorRoot, {
     host, history, closedSections, persist, readOnly,
@@ -273,10 +274,13 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     const rect = shell.getBoundingClientRect();
     const left = Math.min(...targets.map(box => box.x)) * scale + panX, right = Math.max(...targets.map(box => box.x + box.width)) * scale + panX;
     const top = Math.min(...targets.map(box => box.y)) * scale + panY, bottom = Math.max(...targets.map(box => box.y + box.height)) * scale + panY;
-    if (left >= 8 && top >= 8 && right <= rect.width - 8 && bottom <= rect.height - 48) return;
-    if (right - left > rect.width - 40 || bottom - top > rect.height - 90) { fit(); return; }
-    panX += rect.width / 2 - (left + right) / 2;
-    panY += (rect.height - 40) / 2 - (top + bottom) / 2;
+    // An open answer covers the bottom, so what it lights has to fit above it, unless that would leave no room at all.
+    const above = playerRoot.hidden ? Infinity : playerRoot.getBoundingClientRect().top - rect.top - 8, room = above >= 160 && above < rect.height - 48 ? above : rect.height - 48;
+    if (left >= 8 && top >= 8 && right <= rect.width - 8 && bottom <= room) return;
+    const narrower = Math.min(1, (rect.width - 40) / (right - left), (room - 24) / (bottom - top)), next = Math.max(MIN_SCALE, scale * narrower), ratio = next / scale;
+    // The middle of the targets, on the canvas, moves to the middle of the room.
+    const middleX = ((left + right) / 2 - panX) * ratio, middleY = ((top + bottom) / 2 - panY) * ratio;
+    scale = next; panX = rect.width / 2 - middleX; panY = room / 2 - middleY;
     applyTransform();
   }
 
@@ -716,13 +720,17 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     const lead = targetsOf(next, "reveal")[0] ?? targetsOf(next, "focus")[0] ?? targetsOf(next, "number-steps")[0] ?? targetsOf(next, "highlight-impact")[0] ?? targetsOf(next, "highlight-nodes")[0];
     const node = lead ? index.nodes.get(lead) : undefined;
     if (node) enter(node.parentId ?? null, { keepSelection: true });
+    // A part that this level cannot show would silently be missing from the answer, so the map steps out until all have a place.
+    const named = targetsOf(next, "number-steps").length ? [] : targetsOf(next, "dim-others").filter(id => index.nodes.has(id));
+    while (scopeId && named.some(id => !onCanvas(id))) enter(index.nodes.get(scopeId)?.parentId ?? null, { keepSelection: true });
     decorate();
     const { lit, impact } = visibleTargets(next);
     bringIntoView([...lit, ...impact]);
   }
   /** Explanations may name nodes outside the canvas; those map to the group or portal that stands for them. */
+  const onCanvas = (id: string) => index.lineage(id).flatMap(ancestor => [ancestor, portalId(ancestor)]).find(candidate => cards.has(candidate));
   function visibleTargets(current: ExplanationStep) {
-    const show = (id: string) => index.lineage(id).flatMap(ancestor => [ancestor, portalId(ancestor)]).find(candidate => cards.has(candidate));
+    const show = onCanvas;
     const map = (ids: string[]) => new Set(ids.map(show).filter((id): id is string => Boolean(id)));
     const lit = map(["focus", "highlight-nodes", "reveal", "number-steps", "dim-others"].flatMap(type => targetsOf(current, type)));
     const order = new Map<string, number>();
@@ -1060,12 +1068,14 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       case "history": if (!documentModel) history.snapshots = message.snapshots; break;
       case "document": receiveDocument(message); break;
       case "analysisStatus": setStatus(message.status, message.message); break;
-      case "explanation": if (past) leavePast(); player.play(message.explanation, message.proposal); inspector.composer.speak(message.explanation.steps.map(step => step.text).join(" ")); break;
+      case "explanation": if (past) leavePast(); player.play(message.explanation, message.proposal, message.contradictions ?? (documentModel ? findContradictions(documentModel, message.explanation.steps).map(item => item.text) : [])); break;
       case "proposal": player.settle(message.id, message.state, message.error); break;
       case "voice": inspector.composer.setVoice(message); break;
       case "attached": inspector.composer.attach(message.items); break;
       case "connections": inspector.composer.setConnections(message); break;
       case "assistant": inspector.composer.setAssistant(message.state, message.message); break;
+      case "openChat": if (past) leavePast(); panel = "auto"; setInspector(true); refreshInspector(); if (!inspector.composer.isShown()) { clearSelection(); refreshInspector(); } inspector.composer.begin(); break;
+      case "work": inspector.composer.showWork(message.event); break;
       case "reveal": if (past) leavePast(); reveal(message.nodeId); break;
       case "baseline": if (message.error === undefined) { if (documentModel) openBaseline(message.label, message); } else setStatus("error", message.error); break;
       case "tools": inspector.work.setTools(message); refreshInspector(); break;

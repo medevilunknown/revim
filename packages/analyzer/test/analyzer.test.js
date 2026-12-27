@@ -25,7 +25,7 @@ export { value } from "./data";`
       ["file:src/main.ts", "file:src/helper.ts"]
     ]
   );
-  assert.equal(document.evidence.find(item => item.id === document.relationships[0].evidenceRefs[0]).summary, 'imports "react"');
+  assert.equal(document.evidence.find(item => item.id === document.relationships[0].evidenceRefs[0]).summary, 'imports React from "react"');
   assert.equal(document.nodes.some(node => node.id === "external:not-a-real-dependency"), false);
 });
 
@@ -261,4 +261,14 @@ test("a claim loses its confirmation when its evidence disappears; manual eviden
   const node = merged.nodes.find(item => item.id === "m");
   assert.deepEqual(node.claims.map(claim => claim.certainty), ["unknown", "confirmed"]);
   assert.ok(!merged.nodes.find(item => item.id === "file:src/a.ts").claims?.some(claim => claim.plane === "documented"));
+});
+
+test("evidence names what an import takes, and a test of the built file counts for its source", () => {
+  const document = analyzeSources("T", [
+    { path: "pkg/src/pay.ts", content: "export const charge = 1;\nexport default 2;" },
+    { path: "pkg/test/pay.test.js", content: 'import pay, { charge as c } from "../out/pay.js";\nconst { refund } = require("../dist/pay");\nimport "../out/gone.js";' }
+  ]);
+  const edge = document.relationships.find(item => item.id === "import:file:pkg/test/pay.test.js->file:pkg/src/pay.ts"), texts = edge.evidenceRefs.map(id => document.evidence.find(item => item.id === id).summary);
+  assert.deepEqual(texts, ['imports pay, charge from "../out/pay.js"', 'imports refund from "../dist/pay"']);
+  assert.match(JSON.stringify(document.nodes.find(item => item.id === "file:pkg/test/pay.test.js").claims), /gone\.js/);
 });

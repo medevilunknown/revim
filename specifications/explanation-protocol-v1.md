@@ -13,6 +13,10 @@ edits. There are no scripts, URLs to fetch, source edits, commands or executable
 payloads. Unknown fields, actions and protocol versions are rejected. Confirmed
 steps require evidence, but validation does not verify the truth of a statement.
 
+A step may also carry `work`: up to 60 sections, each with a title and 1–100 items. An item
+is one fact behind the text, with an optional `source` (path and line). The path has to be a
+file the document already names. A receiver may open it, but only inside the workspace.
+
 Example:
 
 ```json

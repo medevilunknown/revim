@@ -58,6 +58,8 @@ export interface LanguagePack {
   limits?: string;
   /** Replaces the text before it is read, keeping every line where it was. */
   extract?: (content: string) => string;
+  /** A program that reads definitions, imports and routes better than patterns can. The description adds file names and concepts. */
+  reader?: LanguageAdapter;
   /** Another reader for the text. */
   readAs?: LanguageAdapter;
   resolver?: (project: Project, own: Set<string>) => ReturnType<LanguageAdapter["prepare"]>;
@@ -253,6 +255,7 @@ export function adapterFor(pack: LanguagePack): LanguageAdapter {
     }
     return found;
   };
+  const conceptsIn = (content: string, code: string, lineAt: (offset: number) => number) => concepts.flatMap(({ name, pattern }) => { const [first] = find(pattern, content, code); return first ? [{ name, line: lineAt(first.index) }] : []; });
   return {
     id: pack.id, name: pack.name, extensions: [], pack, ...(pack.configFiles ? { configFiles: pack.configFiles } : {}),
     inspect(file, original) {
@@ -260,11 +263,15 @@ export function adapterFor(pack: LanguagePack): LanguageAdapter {
       const content = pack.untrusted ? whole.replace(/^.{500,}$/gm, line => " ".repeat(line.length)) : whole;
       if (pack.readAs) return pack.readAs.inspect(file, content);
       const code = mask(content, style), lineAt = lineCounter(content);
+      if (pack.reader) {
+        const read = pack.reader.inspect(file, content), queries = pack.queries ? queriesIn(content, style) : [], noted = conceptsIn(content, code, lineAt);
+        return { ...read, ...(queries.length ? { dataAccess: [...(read.dataAccess ?? []), ...queries] } : {}), ...(noted.length ? { concepts: noted } : {}) };
+      }
       const seen = new Set<string>(), definitions: SymbolReference[] = [];
       for (const item of symbols.flatMap(pattern => find(pattern, content, code)).sort((a, b) => a.index - b.index)) if (item.name && !seen.has(item.name)) { seen.add(item.name); definitions.push({ name: item.name, line: lineAt(item.index) }); }
       const references: ImportReference[] = imports.flatMap((pattern, rule) => find(pattern, content, code, pack.imports![rule].comment).filter(item => item.name).map(item => ({ specifier: item.name.replace(/\s+/g, " "), line: lineAt(item.index), rule }))).sort((a, b) => a.line - b.line);
       const routes: RouteReference[] = (pack.routes ?? []).flatMap(({ match, page }) => find(compile(match), content, code).filter(item => item.groups.path).map(item => ({ method: page ? "PAGE" : (item.groups.method ?? "ANY").toUpperCase(), path: `/${item.groups.path!.replace(/^\//, "")}`, line: lineAt(item.index) })));
-      const found = concepts.flatMap(({ name, pattern }) => { const [first] = find(pattern, content, code); return first ? [{ name, line: lineAt(first.index) }] : []; });
+      const found = conceptsIn(content, code, lineAt);
       const dataAccess = pack.queries ? queriesIn(content, style) : [];
       const documentation = opening(content, pack);
       const facts: SourceFacts = {
@@ -275,6 +282,7 @@ export function adapterFor(pack: LanguagePack): LanguageAdapter {
     },
     prepare(project, own = new Set()) {
       if (pack.resolver) return pack.resolver(project, own);
+      if (pack.reader) return pack.reader.prepare(project, own);
       if (pack.readAs) return pack.readAs.prepare(project, own);
       const rules = (pack.imports ?? []).map(rule => resolverFor(rule.resolve, pack, project, own));
       return (importer, reference) => rules[reference.rule ?? 0]?.(importer, reference) ?? [];

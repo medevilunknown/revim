@@ -2,13 +2,31 @@
 
 Each entry says what was chosen, why, and what would change it. Newest first.
 
-## 28. Languages are descriptions, read by one engine (2026-12-26)
+## 31. Languages are descriptions, read by one engine (2026-12-26)
 
-More than 100 languages and formats are data: file names, comments, and patterns for definitions and imports. One engine reads them. A project can add its own in `revim-languages/`, without a change to Revim. Those files are untrusted, so they may only use simple patterns that turn into expressions whose cost is bounded, and they cannot replace a language that Revim already reads.
+About 100 languages and formats are data: file names, comments, and patterns for definitions and imports. One engine reads them. A project can add its own in `revim-languages/`, without a change to Revim. Those files are untrusted, so they may only use simple patterns that turn into expressions whose cost is bounded, and they cannot replace a language that Revim already reads.
 
 A language counts as read only to the level that a sample proves, and the [language page](LANGUAGES.md) is written from the code. Files that hold only data are not drawn, because they would hide the code.
 
 **Alternative:** Tree-sitter, language servers or SCIP for each language. They are more exact, but each adds a download or a tool that must be installed, and most need the project to build. **Revisit** for languages where reading as text proves wrong often: the reader of one language can be replaced without touching the others.
+
+C#, C/C++, PHP, Ruby and Rust keep the readers of decision 28, which know more about their frameworks and modules. Their descriptions add file names, concepts and the tables named in queries.
+
+## 30. One conclusion per question, and contradictions are shown
+
+An answer in several cards, each with its own certainty, read like several conclusions. Every ready-made question now has one answer that lights all it names and dims the rest. It is as certain as its least certain part. Only tracing the flow has steps, because distance is what it shows. A group without connections of its own answers with those of its parts.
+
+One conclusion is not enough without the work behind it. An answer starts with what is at risk in plain words. Below it are the lines of code it follows from, the way an effect takes to a part that is reached through others, the tests, and what Revim cannot tell. Every place opens in the code. The effect is followed from file to file. "A uses B" and "B uses C" as groups had blamed parts whose files never meet, so a summary between groups counts only where the map has nothing more exact. Evidence names what an import takes. A test that imports a built file (`../out/pay.js`) counts for its source. What a file passes on is not told apart by name, so an index file still makes the reach look wider than it is, and the answer says so. **Revisit** when connections record which exports they use.
+
+An AI can contradict itself, the map or an earlier answer. Revim compares fixed sentence patterns with exact names, without another model. A reply that fails goes back once with both statements. What still contradicts is shown next to the answer and never called confirmed. Only confirmed connections of the map count, and sentences about what might or should be are left alone, so a warning is rarely wrong. It reads English only and misses contradictions in other words. After Claude Code changed files, its reply is compared only with itself, because the map may lag behind. **Revisit** when a model on the reader's computer can do this check.
+
+## 29. Claude Code works in the chat, not in a terminal
+
+Handing work over used to open a terminal, which split one conversation over two places. Revim now runs Claude Code itself and shows its steps, replies, plans and questions above the question box. Everything it would ask in a terminal is asked there, with the full command or change, and nothing goes on until the person answers. Only reading the map is allowed beforehand. "Allow for this task" lasts until the task ends and is never written to settings. An approved plan continues in the mode that asks. The request travels over the program's input, so no shell reads it. Closing the map stops the work, because nobody could answer its questions. This replaces the last part of decision 22. In the side bar, Claude Code leads to the chat. Every mode shows its work in the same conversation: the thoughts the AI shares, each step and how it ended, and the answer. It takes the place of the title and the ready-made questions, which stay in the right-click menu. Codex and Gemini CLI still start in a terminal. **Revisit** when they offer the same permission messages.
+
+## 28. Five more languages, read as text
+
+C#, C/C++, PHP, Ruby and Rust follow the approach of decision 13's Python, Go and Java adapters: no native code, no download, imports and top-level names only. A link that cannot be decided, such as two headers with the same name, is left out and reported. **Revisit** Tree-sitter when names used without an import matter more than installation size.
 
 ## 27. Revim updates itself from GitHub releases
 
@@ -32,7 +50,7 @@ VS Code gives extension panels no microphone. Revim records with ffmpeg and tran
 
 ## 22. Claude Code can answer questions, without tools
 
-People who have Claude Code already have a sign-in and a plan. Revim starts it with no tools, no project folder and no extensions, so an answer cannot change anything. Work that changes code runs in a visible terminal instead. Codex and Gemini CLI are left out until the same limits can be set for them.
+People who have Claude Code already have a sign-in and a plan. Revim starts it with no tools, no project folder and no extensions, so an answer cannot change anything. Work that changes code is separate (decision 29). Codex and Gemini CLI are left out until the same limits can be set for them.
 
 ## 21. A running agent leaves a note, and the editor checks the process
 

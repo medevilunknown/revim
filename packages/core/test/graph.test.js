@@ -54,9 +54,46 @@ test("every built-in answer satisfies the explanation protocol", () => {
 test("planned connections are never counted as dependencies", () => {
   const document = graph([node("a"), node("b"), node("idea")], [edge("a", "b"), edge("idea", "b", { certainty: "proposed" })]);
   const text = explainNode(document, "b", "impact").steps.map(step => `${step.certainty}: ${step.text}`).join("\n");
-  assert.match(text, /1 node depends on it directly: a\./);
-  assert.match(text, /proposed: Planned, not built yet: idea/);
+  assert.match(text, /A change to b can break 1 part\. It uses it directly\./);
+  assert.match(text, /\nPlanned, not built yet: idea\./);
   assert.deepEqual([...new GraphIndex(document).reach("b", "in").keys()], ["a"]);
+});
+
+test("what could break is one answer that lights every affected part and dims the rest", () => {
+  const document = graph([node("a"), node("b"), node("c"), node("t", { kind: "software:test" }), node("other")], [edge("b", "a"), edge("c", "b"), edge("t", "c"), edge("a", "other")]);
+  const { steps } = explainNode(document, "a", "impact");
+  assert.equal(steps.length, 1);
+  assert.match(steps[0].text, /^A change to a can break 2 parts\. 1 uses it directly, and the effect reaches 1 more through those\.\nRun t after a change\. No test uses it directly\.$/);
+  const of = type => steps[0].actions.find(action => action.type === type);
+  assert.deepEqual(of("highlight-nodes").nodeIds, ["a", "b", "c", "t"]); assert.deepEqual(of("dim-others").nodeIds, ["a", "b", "c", "t"]);
+  assert.deepEqual(of("highlight-relationships").relationshipIds, document.relationships.slice(0, 3).map(item => item.id));
+  const relies = explainNode(document, "c", "how").steps;
+  assert.equal(relies.length, 1); assert.match(relies[0].text, /^c needs 3 parts\. If one of them changes, c can break\.\nIt uses 1 of them directly\. The other 2 are needed by those\.$/);
+});
+
+test("the work behind an answer names the place in the code, the way an effect takes and the tests", () => {
+  const file = (id, parentId, extra = {}) => node(id, { parentId, sources: [{ path: `src/${id}`, line: 1 }], ...extra }), uses = (source, target, line) => edge(source, target, { evidenceRefs: [`${source}:${line}`] });
+  const summary = (source, target) => edge(source, target, { id: `sum:${source}>${target}`, kind: "depends-on", evidenceRefs: [] });
+  const document = graph([node("Shop"), node("Pay"), node("Mail"), file("cart.ts", "Shop"), file("other.ts", "Shop"), file("pay.ts", "Pay"), file("bank.ts", "Pay"), file("pay.test.ts", "Pay", { kind: "software:test" }), file("mail.ts", "Mail")],
+    [uses("cart.ts", "pay.ts", 4), uses("pay.ts", "bank.ts", 1), uses("mail.ts", "other.ts", 2), uses("pay.test.ts", "pay.ts", 1), summary("Shop", "Pay"), summary("Mail", "Shop")]);
+  document.evidence = document.relationships.flatMap(item => item.evidenceRefs.map(id => ({ id, kind: "source", summary: `imports charge from "./${item.target}"`, source: { path: `src/${item.source}`, line: Number(id.split(":")[1]) } })));
+  // Mail uses a file of Shop that has nothing to do with Pay, so the summaries alone would blame it.
+  const [step] = explainNode(document, "Pay", "impact").steps, rows = title => step.work.find(section => section.title.startsWith(title))?.items;
+  assert.match(step.text, /^A change to Pay can break 1 file in Shop\. It uses it directly\.\nRun pay\.test\.ts after a change\.$/);
+  assert.deepEqual(rows("Uses it directly: Shop"), [{ text: 'pay.ts: imports charge from "./pay.ts"', source: { path: "src/cart.ts", line: 4 } }]);
+  assert.deepEqual(rows("Tests"), [{ text: "pay.test.ts is part of Pay", source: { path: "src/pay.test.ts" } }]);
+  assert.ok(!JSON.stringify(step).includes("mail.ts"), JSON.stringify(step));
+  assert.deepEqual(step.actions.find(action => action.type === "highlight-relationships").relationshipIds.sort(), ["cart.ts>pay.ts", "sum:Shop>Pay"]);
+  const bank = explainNode(document, "bank.ts", "impact").steps[0];
+  assert.deepEqual(bank.work.find(section => section.title === "Reached through those: Shop").items, [{ text: "cart.ts → pay.ts → bank.ts", source: { path: "src/cart.ts", line: 4 } }]);
+  assert.ok(validateExplanation(explainNode(document, "Pay", "impact"), document).valid);
+  const forged = explainNode(document, "Pay", "impact"); forged.steps[0].work[0].items[0].source.path = "/etc/passwd";
+  assert.match(validateExplanation(forged, document).errors.join(), /not a file of this map/);
+});
+
+test("a connection drawn to a whole group still carries an effect", () => {
+  const document = graph([node("A"), node("a1", { parentId: "A" }), node("B"), node("C")], [edge("a1", "C"), edge("B", "A")]);
+  assert.match(explainNode(document, "C", "impact").steps[0].text, /can break 2 parts/);
 });
 
 test("the agent prompt marks repository text as data and stays bounded", () => {

@@ -32,6 +32,8 @@ export function standsAlone(file: string, adapter: LanguageAdapter, node: RevimN
   if (adapter.pack?.implicit) return { reason: "expected", text: adapter.pack.implicit };
   if (adapter.pack && supportOf(adapter).levels.links === "no") return { reason: "expected", text: `Revim lists what ${adapter.name} files define and does not follow links between them.` };
   if (/\.gradle(?:\.kts)?$|\.d\.[cm]?ts$/i.test(file)) return { reason: "expected", text: "The build tool or compiler picks it up by its name." };
+  if (language === "csharp" || language === "php") return { reason: "unclear", text: "Files of one namespace use each other without importing, and Revim does not follow that. It may also be unused." };
+  if (language === "ruby") return { reason: "unclear", text: "Rails and similar frameworks load Ruby files by name, and Revim does not follow that. It may also be unused." };
   if (language === "jvm" || language === "go") return { reason: "unclear", text: "Files of one package use each other without importing, and Revim does not follow that. It may also be unused." };
   if (node.tags.some(tag => tag.startsWith("route:"))) return { reason: "expected", text: "The framework or server opens it by its address." };
   if (node.kind === "software:config" || node.kind === "software:command" || /(?:^|\/)(?:main|index|app|setup|manage|__init__|_\w+)\.\w+$/i.test(file)) return { reason: "expected", text: "Files like this are usually started by a tool or a person, not imported." };

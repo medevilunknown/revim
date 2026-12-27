@@ -6,6 +6,17 @@ export interface KnownModel { id: string; label: string; detail?: string; effort
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 /** It answers only: no tools, no project extensions, and no record of a session. */
 export const ANSWER_ONLY = ["--tools", "", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"];
+/** Reports progress while it works. The setting asks for thoughts in readable form; a version that does not know it goes on without. */
+export const LIVE = ["--output-format", "stream-json", "--verbose", "--include-partial-messages", "--settings", JSON.stringify({ showThinkingSummaries: true })];
+/** The next piece of a thought or an answer, if this message carries one. A thought may stay without words. */
+export function pieceOf(message: Record<string, unknown>): { kind: "thinking" | "writing"; text: string } | undefined {
+  if (message.type !== "stream_event" || message.parent_tool_use_id) return undefined;
+  const event = message.event as { type?: string; content_block?: { type?: string }; delta?: { type?: string; thinking?: unknown; text?: unknown } } | null | undefined;
+  if (event?.type === "content_block_start" && event.content_block?.type === "thinking") return { kind: "thinking", text: "" };
+  if (event?.type !== "content_block_delta") return undefined;
+  if (event.delta?.type === "thinking_delta" && typeof event.delta.thinking === "string") return { kind: "thinking", text: event.delta.thinking };
+  return event.delta?.type === "text_delta" && typeof event.delta.text === "string" && event.delta.text ? { kind: "writing", text: event.delta.text } : undefined;
+}
 export function claudeEnvironment(): NodeJS.ProcessEnv {
   const { ELECTRON_RUN_AS_NODE: _electron, CLAUDECODE: _nested, ...env } = process.env;
   return env;

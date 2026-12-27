@@ -93,7 +93,7 @@ export function createServer(store: MapStore, version: string): McpServer {
     });
   tool("revim_explain", "Explain from the map", "Answers a standard question about one part from recorded structure alone. Use impact before changing something widely used.",
     object({ id: { type: "string" }, question: { type: "string", enum: Object.keys(QUESTIONS) } }, ["id", "question"]), readOnly,
-    input => { const { title, steps } = explainNode(store.read(input.map).document, input.id!, input.question!); return { title, steps: steps.map(({ text, certainty, evidenceRefs }) => ({ text, certainty, evidenceRefs: evidenceRefs.slice(0, 10) })) }; });
+    input => { const { title, steps } = explainNode(store.read(input.map).document, input.id!, input.question!); return { title, steps: steps.map(({ text, certainty, work, evidenceRefs }) => ({ text, certainty, ...(work ? { work } : {}), evidenceRefs: evidenceRefs.slice(0, 10) })) }; });
   tool("revim_edit", "Change the map", `Applies up to ${MAX_EDITS} edits together, or none if any is invalid. Edits: add_node, update_node (rename, describe, move with parentId, colour), remove_node, connect, disconnect, set_claim, annotate, remove_annotation, describe_project, arrange, set_vision, add_requirement, update_requirement, remove_requirement, link_requirement, check_criterion. Only a person can approve a requirement or record that a criterion passed. To group files, add_node with an explicit id, then update_node each file with that parentId in the same call. Parts found in source can be renamed and regrouped but not removed.`,
     object({ edits: { type: "array", minItems: 1, maxItems: MAX_EDITS, items: GRAPH_EDIT_SCHEMA }, reason: { type: "string", maxLength: 300, description: "Why, in a few words. Shown to people reading the map" }, revision: { type: "string", description: "Revision you read. The edit is refused if the map has changed since" }, dryRun: { type: "boolean", description: "Check the edits without saving" } }, ["edits", "reason"]),
     { readOnlyHint: false, destructiveHint: true }, (input, author) => store.edit(input.edits, { author, reason: input.reason!, map: input.map, revision: input.revision, dryRun: input.dryRun }));
@@ -103,10 +103,10 @@ export function createServer(store: MapStore, version: string): McpServer {
   tool("revim_show", "Show an explanation", "Plays a short step-by-step explanation on the map in the person's open Revim editor. Each step can point at parts and connections.",
     object({ title: { type: "string", maxLength: 200 }, steps: { type: "array", minItems: 1, maxItems: 20, items: { type: "object", required: ["text"], additionalProperties: false, properties: { text: { type: "string", maxLength: 4000 }, certainty: { type: "string", enum: ["confirmed", "inferred", "proposed", "unknown"] }, evidenceRefs: { type: "array", items: { type: "string" } }, nodeIds: { type: "array", items: { type: "string" } }, relationshipIds: { type: "array", items: { type: "string" } } } } } }, ["title", "steps"]),
     { readOnlyHint: false, destructiveHint: false }, (input, author) => {
-      const { explanation, errors } = readAssistantReply(JSON.stringify({ title: input.title, steps: input.steps }), store.read(input.map).document, author, input.title!);
+      const { explanation, errors, contradictions } = readAssistantReply(JSON.stringify({ title: input.title, steps: input.steps }), store.read(input.map).document, author, input.title!);
       if (!explanation || errors.length) throw new Error(errors.join("; ") || "Nothing to show");
       store.present(explanation);
-      return { shown: explanation.steps.length, note: "Appears if the map is open in the editor. Unknown ids were dropped and unsupported certainty was lowered.", certainty: explanation.steps.map(step => step.certainty) };
+      return { ...(contradictions.length ? { contradictions, advice: "The person sees these next to the explanation. Correct it and show it again." } : {}), shown: explanation.steps.length, note: "Appears if the map is open in the editor. Unknown ids were dropped and unsupported certainty was lowered.", certainty: explanation.steps.map(step => step.certainty) };
     });
   return server;
 }

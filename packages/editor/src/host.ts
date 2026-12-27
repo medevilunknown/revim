@@ -39,6 +39,20 @@ export interface Attachment { kind: "files" | "changes" | "problems"; label: str
 /** A change that an answer suggests. Without `changes` it exists only in words, so the AI still has to draft the map edits. */
 export interface Proposal { id: string; changes: string[] }
 
+/** Something the coding agent needs from the person before it goes on. */
+export interface WorkQuestion { id: string; kind: "permission" | "plan" | "choice"; title: string;
+  /** The command, change or plan itself, shown literally. */
+  detail?: string; note?: string; allow: string; deny: string;
+  /** Offers to allow the same for the rest of the task, in these words. */
+  always?: string;
+  choices?: Array<{ question: string; many: boolean; options: Array<{ label: string; detail?: string }> }> }
+/** `answers` follow the order of the choices. */
+export interface WorkAnswer { allow: boolean; always?: boolean; answers?: string[] }
+/** What happens while the coding agent works, in order. */
+/** `thinking` and `writing` carry the next piece of a text that is still growing; `said` is the whole of what was being written.
+ * A step with an `id` is under way until `stepDone`. */
+export type WorkEvent = { kind: "request" | "thinking" | "writing" | "said" | "warning" | "end"; text: string } | { kind: "step"; text: string; id?: string } | { kind: "stepDone"; id: string; failed?: boolean } | { kind: "question"; question: WorkQuestion } | { kind: "withdrawn"; id: string } | { kind: "clear" };
+
 export type HostMessage =
   | { type: "document"; document: RevimDocument | null; error: string | null; revision?: string;
       /** The reader approved this change here, so the canvas can undo it. */
@@ -46,10 +60,14 @@ export type HostMessage =
   | { type: "history"; snapshots: Snapshot[] }
   | { type: "analysisStatus"; status: "pending" | "current" | "error" | "paused"; message: string }
   | { type: "sourcePreview"; nodeId: string; path?: string; line?: number; lines?: PreviewLine[]; error?: string }
-  | { type: "explanation"; explanation: RevimExplanation; proposal?: Proposal }
+  | { type: "explanation"; explanation: RevimExplanation; proposal?: Proposal;
+      /** Statements in it that cannot both be true. Without them the editor looks for itself. */
+      contradictions?: string[] }
   /** What became of a proposal after the reader pressed its button. */
   | { type: "proposal"; id: string; state: "ready" | "applied"; error?: string }
   | { type: "reveal"; nodeId: string }
+  /** Puts the person in the question box, ready to give the coding agent work. */
+  | { type: "openChat" }
   /** The map as it was at a commit, drawn with today's names and groups. */
   | { type: "baseline"; label: string; nodes: RevimNode[]; relationships: RevimRelationship[]; error?: undefined } | { type: "baseline"; error: string }
   /** Local records of this project. */
@@ -63,7 +81,9 @@ export type HostMessage =
       mode?: AskMode }
   | { type: "voice"; state: "recording" | "writing" | "idle" | "error"; text?: string; message?: string }
   | { type: "attached"; items: Attachment[] }
-  | { type: "assistant"; state: "busy" | "idle" | "error"; message: string };
+  | { type: "assistant"; state: "busy" | "idle" | "error"; message: string }
+  /** What the AI or the coding agent does with a request, shown above the question box. */
+  | { type: "work"; event: WorkEvent };
 
 export type EditorMessage =
   | { type: "ready" }
@@ -88,6 +108,7 @@ export type EditorMessage =
   | { type: "setMode"; mode: AskMode }
   | { type: "record"; on: boolean; handsFree?: boolean }
   | { type: "stopAsking" }
+  | { type: "answerWork"; id: string; answer: WorkAnswer }
   | { type: "chooseAi" }
   | { type: "connectAgent" }
   /** Opens the agent in a terminal with a model the person picks. */

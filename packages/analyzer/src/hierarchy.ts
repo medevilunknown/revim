@@ -14,7 +14,7 @@ function positionScope(nodes: RevimNode[], relationships: RevimRelationship[]): 
 /** File roles come from naming conventions, so they are always recorded as inferred. */
 export function fileRole(sourcePath: string): { kind: RevimKind; role: string } {
   const rules: Array<[RegExp, RevimKind, string]> = [
-    [/(?:^|\/)(?:tests?|__tests__|e2e|spec|integration_test)\/|\.(?:test|spec)\.[^/]+$|_(?:test|spec)\.[^./]+$|\.t$|(?:^|\/)test_[^/]+\.py$|\w(?:Tests?|Spec)\.(?:swift|java|kt|cs|fs|vb|php|scala|groovy|hs)$/i, "software:test", "test"],
+    [/(?:^|\/)(?:tests?|__tests__|e2e|spec|integration_test)\/|\.(?:test|spec)\.[^/]+$|_(?:test|spec)\.[^./]+$|\.t$|(?:^|\/)test_[^/]+\.(?:py|rb|c|cc|cpp)$|\w(?:Tests?|Spec)\.(?:swift|java|kt|cs|fs|vb|php|scala|groovy|hs|cc|cpp)$|(?:^|\/)[\w.]+\.(?:\w+)?Tests?\//i, "software:test", "test"],
     [/(?:^|\/)[^/]+\.config\.[^/]+$|(?:^|\/)config\//i, "software:config", "configuration"],
     [/(?:^|\/)(?:(?:Dockerfile|Containerfile|Makefile|GNUmakefile|Jenkinsfile|CMakeLists\.txt|BUILD|WORKSPACE|meson\.build|pom\.xml|justfile|Rakefile|Gemfile)(?:\.\w+)?|(?:docker-)?compose[\w.-]*\.ya?ml)$|\.(?:tf|tofu|hcl|bicep|nix|mk|cmake|bzl|gradle|[cfv]\w*proj)$|(?:^|\/)\.(?:github|gitlab)/i, "software:config", "build and deployment settings"],
     [/(?:^|\/)(?:auth|authentication|authorization|session)(?:[./-])/i, "software:auth", "identity and access code"],
