@@ -58,3 +58,35 @@ test("validate and export work, and hostile document text cannot become markup o
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /Revim failed/);
 });
+
+test("a project's own language is read now and in earlier commits, and settings files show up as changes", t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "revim-cli-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const cli = path.join(__dirname, "..", "out", "revim.cjs"), run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true }); fs.writeFileSync(path.join(folder, file), text); };
+  const git = (...args) => assert.equal(spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: folder }).status, 0);
+  const pack = { id: "shoplang", name: "ShopLang", files: ["*.shop"], comments: { line: ["#"] }, symbols: ["rule {name}"], imports: [{ match: "use {path}", resolve: { by: "path", extensions: [".shop"] } }] };
+  write("revim-languages/shop.json", JSON.stringify(pack)); write("a.shop", 'use "b"\nrule buy\n'); write("b.shop", "rule pay\n"); write("Dockerfile", "FROM node:20\n");
+
+  const check = run("languages", "--check", path.join(folder, "revim-languages/shop.json"), path.join(folder, "a.shop"));
+  assert.equal(check.status, 0, check.stderr); assert.match(check.stdout, /Defines: buy \(line 2\)\nImports: b \(line 1\)/);
+  const listed = JSON.parse(run("languages", "--json", folder).stdout);
+  assert.ok(listed.languages.length > 100); assert.equal(listed.languages.find(item => item.id === "shoplang").levels.links, "part");
+  assert.match(run("languages").stdout, /Fortran .*links between files/);
+
+  const scan = run(folder); assert.equal(scan.status, 0, scan.stderr);
+  const links = () => JSON.parse(fs.readFileSync(path.join(folder, "architecture.revim"), "utf8")).relationships.map(edge => edge.id);
+  assert.ok(links().includes("import:file:a.shop->file:b.shop"));
+  git("init", "-q"); git("add", "."); git("commit", "-qm", "one");
+  write("a.shop", "rule buy\nrule sell\n"); write("Dockerfile", "FROM node:22\nUSER node\n");
+  const changes = run("changes", folder); assert.equal(changes.status, 0, changes.stderr);
+  assert.match(changes.stdout, /a\.shop/); assert.match(changes.stdout, /Dockerfile/);
+
+  write("worker.go", "package main\nfunc main() {\n\tgo run()\n}\n"); assert.equal(run("--force", folder).status, 0);
+  write("worker.go", "package main\n\nfunc main() {\n\tgo run()\n}\n");
+  const again = run("--force", folder); assert.equal(again.status, 0, again.stderr); assert.match(again.stdout, /Created/);
+
+  write("revim-languages/bad.json", JSON.stringify({ ...pack, id: "bad", files: ["*.ts"] }));
+  assert.match(run("--force", folder).stdout, /bad\.json:1: Language not used: Revim already reads \*\.ts/);
+  assert.equal(run("languages", "--check", path.join(folder, "revim-languages/bad.json")).status, 1);
+});

@@ -27,16 +27,20 @@ export const c: LanguageAdapter = {
   inspect(file, content) {
     const code = mask(content, STYLE), lineAt = lineCounter(content);
     const imports: ImportReference[] = [];
-    for (const match of code.matchAll(/^[ \t]*#[ \t]*include\b/gm)) {
+    for (const match of code.matchAll(/^[ \t]*#[ \t]*(?:include|include_next|import)\b/gm)) {
       const name = /^[ \t]*(?:"([^"\n]+)"|<([^>\n]+)>)/.exec(content.slice(match.index + match[0].length, match.index + match[0].length + 400));
       if (name) imports.push({ specifier: name[1] ?? `<${name[2]}>`, line: lineAt(match.index) });
     }
-    const types = [...code.matchAll(TYPE)].map(match => ({ name: match[1], line: lineAt(match.index) }));
+    for (const match of code.matchAll(/^[ \t]*(?:export[ \t]+)?import[ \t]+([A-Za-z_][\w.]*)[ \t]*;/gm)) imports.push({ specifier: match[1], line: lineAt(match.index), names: ["module"] });
+    const module = /^[ \t]*(?:export[ \t]+)?module[ \t]+([A-Za-z_][\w.]*)[ \t]*;/m.exec(code)?.[1];
+    // `typedef struct { … } Point;` has its name at the end.
+    const types = [...code.matchAll(TYPE), ...code.matchAll(/^\}[ \t]*([A-Za-z_]\w*)[ \t]*;/gm)].map(match => ({ name: match[1], line: lineAt(match.index) }));
     const symbols = [...types, ...functionsIn(code, /\.h\w*$/i.test(file), lineAt)].filter((item, at, all) => all.findIndex(other => other.name === item.name) === at).sort((a, b) => a.line - b.line);
     const documentation = statedPurpose(content, types[0]?.line, /^\s*(?:\/\/|\/?\*)/);
-    return withFingerprints({ imports, symbols, reexports: [], ...(documentation ? { documentation } : {}) }, content, STYLE);
+    return withFingerprints({ imports, symbols, reexports: [], ...(module ? { package: module } : {}), ...(documentation ? { documentation } : {}) }, content, STYLE);
   },
-  prepare({ paths }) {
+  prepare({ paths, facts }, own = paths) {
+    const modules = new Map([...own].flatMap(file => { const name = facts.get(file)?.package; return name ? [[name, file] as const] : []; }));
     const byName = new Map<string, string[]>();
     for (const file of [...paths].sort()) { const name = path.posix.basename(file); byName.set(name, [...(byName.get(name) ?? []), file]); }
     const shared = (a: string, b: string) => { const left = a.split("/"), right = b.split("/"); let count = 0; while (count < left.length && left[count] === right[count]) count += 1; return count; };
@@ -48,7 +52,8 @@ export const c: LanguageAdapter = {
       const ranked = found.map(file => ({ file, near: shared(importer, file) })).sort((a, b) => b.near - a.near);
       return ranked.length > 1 && ranked[0].near === ranked[1].near ? "unclear" : ranked[0]?.file;
     };
-    return (importer, { specifier }) => {
+    return (importer, { specifier, names }) => {
+      if (names) { const file = modules.get(specifier); return file ? [{ file }] : /^std\b/.test(specifier) ? [{ external: "c:std", title: "C and C++ standard library", summary: "Standard library of C and C++." }] : []; }
       const angled = /^<(.+)>$/.exec(specifier)?.[1], name = angled ?? specifier;
       if (angled && (STANDARD.has(name) || /^[a-z_]+$/.test(name))) return [{ external: "c:std", title: "C and C++ standard library", summary: "Standard library of C and C++." }];
       const beside = path.posix.join(path.posix.dirname(importer), name), file = !angled && paths.has(beside) ? beside : search(importer, name);

@@ -39,9 +39,10 @@ export const csharp: LanguageAdapter = {
       uses: new Set(code.match(/\b[A-Z]\w*\b/g) ?? []), ...(documentation ? { documentation } : {})
     }, content, STYLE);
   },
-  prepare({ paths, facts }) {
+  prepare({ paths, facts }, own) {
     const namespaces = new Map<string, Array<{ name: string; file: string }>>();
-    for (const file of [...paths].sort()) if (/\.cs$/i.test(file)) {
+    // Other .NET languages declare namespaces too.
+    for (const file of [...(own ?? [...paths].filter(item => /\.csx?$/i.test(item)))].sort()) {
       const { package: name = "", symbols } = facts.get(file)!;
       if (name) namespaces.set(name, [...(namespaces.get(name) ?? []), ...symbols.map(symbol => ({ name: symbol.name, file }))]);
     }

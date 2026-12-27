@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import MarkdownIt from "markdown-it";
 import { parseRevim } from "../packages/format/out/index.js";
 import { ILLUSTRATIONS, illustration, writeIllustrations } from "./illustrations.mjs";
+import { languagesPage } from "./languages.mjs";
 import { DEFAULTS, PRICES_CHECKED } from "./streaming-cost.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -21,12 +22,13 @@ const svg = file => `data:image/svg+xml;base64,${Buffer.from(read(file)).toStrin
 // Documents that become pages, in reading order.
 const DOCUMENTS = [
   ["Product and plan", [["audit", "docs/AUDIT.md"], ["requirements", "docs/PRODUCT-REQUIREMENTS.md"], ["ledger", "docs/COMPLETION-LEDGER.md"], ["roadmap", "docs/ROADMAP.md"], ["decisions", "docs/DECISIONS.md"], ["development", "docs/DEVELOPMENT.md"], ["opportunities", "docs/OPPORTUNITIES.md"]]],
-  ["How it works", [["architecture", "docs/ARCHITECTURE.md"], ["graph", "specifications/semantic-graph-v1.md"], ["format", "specifications/revim-format-v1.md"], ["explanations", "specifications/explanation-protocol-v1.md"], ["extending", "docs/EXTENDING.md"], ["design", "docs/DESIGN-BOOK.md"]]],
+  ["How it works", [["architecture", "docs/ARCHITECTURE.md"], ["support", "docs/LANGUAGES.md"], ["graph", "specifications/semantic-graph-v1.md"], ["format", "specifications/revim-format-v1.md"], ["explanations", "specifications/explanation-protocol-v1.md"], ["extending", "docs/EXTENDING.md"], ["design", "docs/DESIGN-BOOK.md"]]],
   ["Safety, cost and quality", [["security", "SECURITY.md"], ["threats", "docs/THREAT-MODEL.md"], ["harness", "docs/AGENT-HARNESS.md"], ["resources", "docs/RESOURCES-AND-BUDGET.md"], ["testing", "docs/TESTING.md"], ["licensing", "docs/LICENSING.md"]]],
-  ["Research", [["research", "research/README.md"], ["competitors", "research/competitors.md"], ["visualization", "research/visualization-framework.md"], ["languages", "research/languages.md"], ["agents", "research/agents-and-context.md"], ["people", "research/human-factors.md"], ["streaming", "research/live-streaming-costs.md"], ["cryptography", "research/cryptography.md"], ["inventory", "docs/RESEARCH-INVENTORY.md"]]]
+  ["Research", [["research", "research/README.md"], ["competitors", "research/competitors.md"], ["visualization", "research/visualization-framework.md"], ["languages", "research/languages.md"], ["emerging", "research/emerging-languages.md"], ["agents", "research/agents-and-context.md"], ["people", "research/human-factors.md"], ["streaming", "research/live-streaming-costs.md"], ["cryptography", "research/cryptography.md"], ["inventory", "docs/RESEARCH-INVENTORY.md"]]]
 ];
 const pageOf = new Map(DOCUMENTS.flatMap(([, items]) => items.map(([id, file]) => [file, id])));
 const problems = [];
+if (!languagesPage(checking)) problems.push("docs/LANGUAGES.md is out of date. Run npm run docs");
 const anchors = new Map(); // file -> heading slugs, as GitHub makes them
 function headingsOf(file) {
   if (!anchors.has(file)) {

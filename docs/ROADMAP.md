@@ -16,7 +16,7 @@ Status on 2026-12-26: **implemented.** A person can install Revim, open a reposi
 | 1 | Watch five people use it on their own project | Every later choice depends on it | Notes on where each got stuck are in the repository |
 | 2 | Accuracy test on 20 public projects | Trust in the map | Found, missed and wrong are published per relationship |
 | 3 | Run a harness and the question box with real agents and models | Only stand-ins have been used | Runs with two agents are recorded with their versions |
-| 4 | See changes in Docker, workflow and infrastructure files | They change how a product runs, and the change view ignores them | A changed workflow appears under What changed |
+| 4 | Real parsers for the most used languages, starting with Python and C# | Reading as text misses calls and use without an import | The accuracy test shows fewer missed links than today |
 | 5 | Marketplace package | Installing should not need a build | A stranger installs it in under two minutes |
 
 ## Phases

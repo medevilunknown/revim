@@ -330,8 +330,8 @@ Avoid expanding the immediate implementation scope without justification.
 
 <!-- status -->
 
-- **Implemented:** Adapters for TypeScript, JavaScript, Python, Go, Java, Kotlin and SQL. [Language matrix](../research/languages.md).
-- **Research pending:** Fundamentals, paradigms and all other languages.
+- **Implemented:** Definitions and links between files for more than 100 languages and formats, each to a [stated level](LANGUAGES.md). Projects can [describe their own](EXTENDING.md#add-a-language). [Newer languages](../research/emerging-languages.md) were looked up once.
+- **Not built:** Control and data flow, runtime observation, real parsers other than TypeScript, a watch for new languages, and drawings of their own for paradigms.
 
 <!-- /status -->
 

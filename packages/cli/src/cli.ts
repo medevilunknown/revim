@@ -1,14 +1,14 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
-import { LANGUAGE_NAMES, MAX_SOURCE_FILES } from "@revim/analyzer";
+import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
 import { parseRevim } from "@revim/format";
 import { HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, resolveReference, visionReport, type Intent, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
 import { describeRun, harnessDigest } from "./runner.js";
-import { MapStore } from "./store.js";
+import { MapStore, projectLanguages } from "./store.js";
 
 declare const REVIM_VERSION: string;
 
@@ -51,6 +51,9 @@ const HELP = `Revim: see what your AI builds.
   revim harness [add <name>] [folder]      List chains of agents and checks, or add one: ${HARNESS_PRESETS.map(item => item.id).join(", ")}
   revim run <harness> [--do <text>] [--here] [--show] [--approve <code>] [folder]
                                            Show the exact commands of a harness and run them after you agree
+  revim languages [--json] [folder]        List every language Revim reads and how far, with those a project describes itself
+  revim languages --check <file.json> [sample]
+                                           Check a language description and show what it reads in a sample file
   revim resources [--json]                 List this computer's hardware and developer tools
   revim mcp [folder]                       Serve the map to a coding agent over MCP (stdin and stdout)
 
@@ -98,6 +101,32 @@ async function ask(question: string): Promise<boolean | undefined> {
   if (!process.stdin.isTTY) return undefined;
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try { return /^y(?:es)?$/i.test((await terminal.question(`${question} [y/N] `)).trim()); } finally { terminal.close(); }
+}
+
+const LEVELS: Array<[keyof LanguageSupport["levels"], string]> = [["symbols", "definitions"], ["links", "links between files"], ["framework", "addresses it serves"], ["semantics", "particular concepts"], ["crossLanguage", "links to other languages"]];
+function languages(rest: string[]): void {
+  const { options, positional } = readOptions(rest, ["check"], ["json"]);
+  if (options.check) {
+    const set = languageSet([{ path: options.check, content: fs.readFileSync(options.check, "utf8") }]);
+    if (set.problems.length) throw new Error(set.problems[0].message);
+    const [language] = set.languages, sample = positional[0];
+    console.log(`${language.name} can be used. Put the file in ${LANGUAGE_FOLDER}/ at the top of a project.`);
+    if (!sample) return;
+    if (set.of(sample)?.id !== language.id) throw new Error(`${sample} does not match the files that ${language.name} names`);
+    if (fs.statSync(sample).size > MAX_SOURCE_BYTES) throw new Error("The sample is larger than 2 MB");
+    const facts = language.inspect(sample, fs.readFileSync(sample, "utf8")), list = (title: string, items: string[]) => console.log(`${title}: ${items.length ? items.slice(0, 40).join(", ") : "none"}`);
+    list("Defines", facts.symbols.map(item => `${item.name} (line ${item.line})`)); list("Imports", facts.imports.map(item => `${item.specifier} (line ${item.line})`));
+    list("Concepts", (facts.concepts ?? []).map(item => `${item.name} (line ${item.line})`)); if (facts.package) console.log(`Belongs to: ${facts.package}`);
+    return;
+  }
+  const set = positional[0] ? projectLanguages(fs.realpathSync(positional[0])) : undefined, all = (set?.languages ?? LANGUAGES).map(supportOf);
+  if (options.json) { console.log(JSON.stringify({ languages: all, notRead: [...new Set(Object.values(UNREAD))], data: DATA, problems: set?.problems ?? [] }, null, 2)); return; }
+  for (const format of [false, true]) {
+    console.log(`\n${format ? "Layout, interfaces, infrastructure and builds" : "Programming languages"}`);
+    for (const item of all.filter(language => language.format === format).sort((a, b) => a.name.localeCompare(b.name))) console.log(`  ${item.name.padEnd(30)} ${LEVELS.filter(([level]) => item.levels[level] !== "no").map(([, text]) => text).join(", ")}`);
+  }
+  console.log(`\nRecognised, not read yet: ${[...new Set(Object.values(UNREAD))].join(", ")}.\nNot drawn, because they hold data: ${DATA}.\nRevim reads text. Only TypeScript and JavaScript are read with their own parser, and no program is ever run.`);
+  for (const problem of set?.problems ?? []) console.log(`${problem.path}: ${problem.message}`);
 }
 
 function tools(rest: string[]): void {
@@ -245,6 +274,7 @@ async function main(args: string[]): Promise<void> {
     }
     return;
   }
+  if (command === "languages") { languages(rest); return; }
   if (command === "scan") args = rest;
   const force = args.includes("--force");
   const paths = args.filter(argument => argument !== "--force");
@@ -256,6 +286,7 @@ async function main(args: string[]): Promise<void> {
   result.summary.forEach(line => console.log(line));
   if (result.truncated) console.log(`Analysis was limited to the first ${MAX_SOURCE_FILES} files.`);
   if (result.skipped.length) console.log(`Skipped ${result.skipped.length} files larger than 2 MB: ${result.skipped.slice(0, 5).join(", ")}`);
+  if (result.unlisted) console.log(`${result.unlisted} layout and settings files are left out, because a map holds at most ${MAX_FORMAT_FILES} of them.`);
   for (const problem of result.problems.slice(0, 10)) console.log(`Partly read ${problem.path}:${problem.line}: ${problem.message}`);
   if (result.problems.length > 10) console.log(`${result.problems.length - 10} more files have syntax errors.`);
 }

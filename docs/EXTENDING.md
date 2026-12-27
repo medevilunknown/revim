@@ -39,7 +39,54 @@ Parts found in source can be renamed, described and grouped, but not removed.
 
 ## Add a language
 
-Write a `LanguageAdapter` (`packages/analyzer/src/facts.ts`) that turns one file into facts: exports, imports, routes, requests, tables and a stated purpose. Add it to `LANGUAGES` in `languages.ts`. `go.ts` is the shortest example. Never run the code, and report a syntax problem instead of throwing.
+Describe it in a JSON file in `revim-languages/` at the top of your project. Revim's own code does not change, and anyone who gets the project gets the language. To share it more widely, send the file.
+
+```json
+{
+  "id": "shoplang",
+  "name": "ShopLang",
+  "files": ["*.shop"],
+  "comments": { "line": ["#"], "block": ["/*", "*/"] },
+  "symbols": ["(pub|async)* rule {name}", "table {name}"],
+  "imports": [{ "match": "use {path}", "resolve": { "by": "path", "extensions": [".shop"], "roots": ["lib"] } }],
+  "concepts": { "waiting": "wait" },
+  "about": { "paradigms": ["rule-based"], "memory": "Garbage collection", "runs": "Interpreted" },
+  "limits": "Rules called through a variable are not linked."
+}
+```
+
+Check it, and see what it finds in a real file:
+
+```sh
+node ~/revim/apps/vscode-extension/out/revim.cjs languages --check revim-languages/shop.json example.shop
+```
+
+A pattern describes the start of a line. It is not a regular expression, so a wrong one cannot stall Revim.
+
+| Part | Matches |
+|---|---|
+| `{name}` | One name |
+| `{module}` | A name with parts, such as `shop.cart` or `shop::cart` |
+| `{path}` | A text in quotes or `< >` |
+| `{word}` | A word that is not kept |
+| `(a\|b)` | One of these |
+| `(a\|b)?` | One of these, or nothing |
+| `(a\|b)*` | Any number of these |
+
+`resolve.by` says how an import finds its file:
+
+| Value | Use when an import names |
+|---|---|
+| `path` | A file. `extensions` are tried at the end and `roots` are folders to look in |
+| `module` | A module whose parts are folders. Needs `separator` and `extensions` |
+| `declared` | Something that a file declares, with `package` as the pattern for its namespace. Needs `separator` |
+| `library` | Code outside the project |
+
+`missing` may be `external` (show it as a library), `report` (say that it was not found) or `ignore`.
+
+Other fields: `type` (`code` or `format`), `quotes`, `tripleQuotes`, `ignoreCase`, `package`, and `implicit`, the reason a file may have no connections. A description cannot replace a language that Revim already reads.
+
+**To add a language to Revim itself,** put the same description in `packages/analyzer/src/library/`, where regular expressions are allowed, and add a sample to `packs.test.js`. The tests fail when a level is claimed that no sample shows. A language that needs a real parser implements `LanguageAdapter` (`packages/analyzer/src/facts.ts`). `go.ts` is the shortest example. Never run the code, and report a syntax problem instead of throwing.
 
 ## Add an AI service
 

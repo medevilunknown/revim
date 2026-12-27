@@ -1,13 +1,14 @@
 import * as path from "node:path";
 import { UNCONNECTED, type RevimClaim, type RevimEvidence, type RevimRelationship } from "@revim/core";
-import { digest, normalizeSourcePath, type GeneratedDocument, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
+import { digest, normalizeSourcePath, type GeneratedDocument, type LanguageAdapter, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
 import { coverageOf, isCodeImport, standsAlone } from "./coverage.js";
 import { addFeatureHierarchy, displayName, fileRole } from "./hierarchy.js";
-import { LANGUAGES, isGeneratedCode, languageOf } from "./languages.js";
+import { languageSet as makeSet, isGeneratedCode, type LanguageSet } from "./languages.js";
 import { fileRoute, nextRoots, workspacePackages } from "./typescript.js";
 
+const DEFAULT_SET = makeSet();
 /** Facts by path. Pass the same cache again and only files whose text changed are read again. */
-export type AnalysisCache = Map<string, { content: string; facts: SourceFacts }>;
+export type AnalysisCache = Map<string, { content: string; facts: SourceFacts; version?: string }>;
 export interface AnalysisProblem { path: string; line: number; message: string; usedEarlierVersion: boolean }
 export interface AnalysisOptions {
   cache?: AnalysisCache;
@@ -15,6 +16,8 @@ export interface AnalysisOptions {
   problems?: AnalysisProblem[];
   /** Paths of code in languages Revim cannot read, so that the map can say what it lacks. */
   unread?: string[];
+  /** The languages of this project, when it describes some of its own. */
+  languages?: LanguageSet;
 }
 
 /** Keeps large modules from flooding the document; the inspector links to the file for the rest. */
@@ -37,7 +40,9 @@ const andMore = (items: string[], limit: number) => `${items.slice(0, limit).joi
 const routeText = ({ method, path: url }: RouteReference) => `${method} ${url}`;
 
 export function analyzeSources(projectName: string, inputs: SourceInput[], configFiles: SourceInput[] = [], options: AnalysisOptions = {}): GeneratedDocument {
-  const readable = inputs.map(input => ({ ...input, path: normalizeSourcePath(input.path) })).filter(source => languageOf(source.path));
+  const set = options.languages ?? DEFAULT_SET, languages = new Map<string, LanguageAdapter>();
+  for (const { path: file, message } of set.problems) options.problems?.push({ path: file, line: 1, message, usedEarlierVersion: false });
+  const readable = inputs.map(input => ({ ...input, path: normalizeSourcePath(input.path) })).filter(source => { const language = set.of(source.path, source.content); if (language) languages.set(source.path, language); return language; });
   const sources = readable.filter(source => !isGeneratedCode(source.path, source.content))
     .sort((left, right) => left.path.localeCompare(right.path));
   const cache: AnalysisCache = options.cache ?? new Map();
@@ -45,18 +50,19 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
   const content = new Map(sources.map(source => [source.path, source.content]));
   for (const { path: file, content } of sources) {
     const earlier = cache.get(file);
-    if (earlier?.content === content && !earlier.facts.problem) { facts.set(file, earlier.facts); continue; }
-    const current = languageOf(file)!.inspect(file, content);
+    if (earlier?.content === content && (earlier.version ?? "") === set.version && !earlier.facts.problem) { facts.set(file, earlier.facts); continue; }
+    const current = languages.get(file)!.inspect(file, content);
     const usable = current.problem && earlier && !earlier.facts.problem ? earlier.facts : current;
     // While someone is mid-edit the last complete reading is truer than half a file.
     if (current.problem) options.problems?.push({ path: file, ...current.problem, usedEarlierVersion: usable !== current });
-    if (usable === current) cache.set(file, { content, facts: current });
+    if (usable === current) cache.set(file, { content, facts: current, version: set.version });
     facts.set(file, usable);
   }
   for (const file of cache.keys()) if (!facts.has(file)) cache.delete(file);
 
   const project: Project = { paths: new Set(facts.keys()), facts, configFiles };
-  const resolvers = new Map(LANGUAGES.map(language => [language.id, language.prepare(project)]));
+  const used = new Map([...facts.keys()].map(file => [languages.get(file)!.id, languages.get(file)!]));
+  const resolvers = new Map([...used.values()].map(language => [language.id, language.prepare(project, new Set([...facts.keys()].filter(file => { const { id } = languages.get(file)!; return id === language.id || language.pack?.family?.includes(id); })))]));
   const webRoots = nextRoots(configFiles);
   const nodeById = new Map<string, RevimNode>();
   const evidenceByEdge = new Map<string, Set<string>>();
@@ -70,7 +76,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     const { kind, role } = fileRole(file);
     const symbols = fact.symbols.slice(0, MAX_SYMBOLS);
     const located = fileRoute(file, fact, webRoots), routes = [...(fact.routes ?? []), ...located];
-    const verb = languageOf(file)!.id === "typescript" ? "Exports" : "Defines";
+    const language = languages.get(file)!, verb = language.id === "typescript" ? "Exports" : "Defines";
     const defines = routes.length ? `Handles ${andMore(routes.map(routeText), 3)}.`
       : symbols.length ? `${verb} ${andMore(fact.symbols.map(symbol => symbol.name), 4)}.`
       : fact.reexports.length ? `Passes on the exports of ${andMore(fact.reexports.map(item => path.posix.basename(item).replace(/\.[cm]?[jt]sx?$/, "")), 4)}.` : "";
@@ -80,6 +86,10 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
       const refs = routes.slice(0, MAX_ROUTES).map(route => record(`route-site:${file}:${route.line}`, `registers ${routeText(route)}`, file, route.line));
       claims.push({ plane: "detected", certainty: "confirmed", text: `Registers ${andMore(routes.map(routeText), MAX_ROUTES)}. A prefix added by another file is not included.`, evidenceRefs: [...new Set(refs)] });
     }
+    if (fact.concepts?.length) claims.push({
+      plane: "detected", certainty: "inferred", text: `Recognised by keywords: ${andMore(fact.concepts.map(item => `${item.name} (line ${item.line})`), 6)}.`,
+      evidenceRefs: [...new Set(fact.concepts.slice(0, 6).map(item => record(`concept-site:${file}:${item.line}`, item.name, file, item.line)))]
+    });
     if (fact.problem) claims.push({ plane: "detected", certainty: "unknown", text: `Only partly read: syntax error at line ${fact.problem.line}.`, evidenceRefs: [] });
     if (fact.documentation) {
       const ref = record(`doc:${file}:${fact.documentation.line}`, "Comment", file, fact.documentation.line);
@@ -93,7 +103,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
       verified: "unknown", ...(claims.length ? { claims } : {}), tags: ["auto-generated", "source-file", ...new Set(routes.slice(0, MAX_FACETS).map(route => `route:${routeText(route)}`))]
     });
 
-    const resolve = resolvers.get(languageOf(file)!.id)!;
+    const resolve = resolvers.get(language.id)!;
     for (const reference of fact.imports) {
       const targets = resolve(file, reference);
       if (targets === "skip") continue;
@@ -156,7 +166,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     const node = nodeById.get(`file:${file}`)!, missing = unresolved.get(file) ?? [], claims = node.claims ?? [];
     if (missing.length) claims.push({ plane: "detected", certainty: "unknown", text: `${missing.length === 1 ? "One import was" : `${missing.length} imports were`} not found among the files Revim read: ${andMore([...new Set(missing.map(item => `${item.specifier} (line ${item.line})`))], 5)}.`, evidenceRefs: [] });
     if (!touched.has(node.id)) {
-      const { reason, text } = standsAlone(file, node, fact, missing.map(item => item.specifier), tables);
+      const { reason, text } = standsAlone(file, languages.get(file)!, node, fact, missing.map(item => item.specifier), tables);
       claims.push({ plane: "detected", certainty: reason === "expected" ? "inferred" : "unknown", text: `${UNCONNECTED} ${text}`, evidenceRefs: [] });
       node.tags.push("unconnected", `unconnected:${reason}`);
     }
@@ -167,7 +177,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
   return {
     schema: "https://revim.dev/schemas/revim.schema.json", formatVersion: "1.0", project: { name: projectName }, nodes, relationships,
     evidence: [...evidence.values()].sort((a, b) => a.id.localeCompare(b.id)), views: [], annotations: [],
-    ...(options.unread ? { coverage: coverageOf(facts.keys(), options.unread, readable.length - sources.length) } : {})
+    ...(options.unread ? { coverage: coverageOf([...facts.keys()].map(file => languages.get(file)!), options.unread, readable.length - sources.length) } : {})
   };
 }
 
@@ -198,4 +208,6 @@ function addTables(facts: Map<string, SourceFacts>, nodes: Map<string, RevimNode
 export { isCompatibleDocument, mergeGeneratedDocument } from "./merge.js";
 export { findRenames } from "@revim/core";
 export * from "./languages.js";
+export { compileTemplate, readPack, type LanguagePack } from "./packs.js";
+export { DATA, UNREAD } from "./library/index.js";
 export type { GeneratedDocument, ImportReference, ImportTarget, LanguageAdapter, Project, SourceFacts, SourceInput } from "./facts.js";

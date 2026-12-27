@@ -35,6 +35,7 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Leaking keys | A key in source sent with a question | Source is a separate consent, `.env` is never read, pattern removal | Unusual key formats |
 | Redirected requests | A project setting points to a hostile server | Only user settings count. HTTPS. No redirects | A person who enters a hostile address |
 | Resource exhaustion | A repository with huge files | File count and size limits, bounded document reader | A slow regular expression not yet found |
+| Hostile language description | A project adds a pattern that never finishes, or hides its own code from the map | Descriptions are data with fixed fields, patterns that cannot run away, a size limit, no code, and no way to replace a language Revim reads. Tested with hostile text | A description can leave out what it likes in its own language |
 | Dependency compromise | A bad release of a bundled library | Lockfile, few libraries, `npm audit` | A compromise nobody has reported yet |
 | Lying evidence | A test link that does not test the claim | A link shows "Test linked. Result unknown", never "Confirmed" | A person who confirms without checking |
 | Harness runs something else | A project changes the commands after approval | Approval covers a digest of the exact commands and request | It is not a sandbox: an approved program has your access |

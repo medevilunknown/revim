@@ -24,9 +24,19 @@ export const rust: LanguageAdapter = {
   inspect(_file, content) {
     const code = mask(content, STYLE), lineAt = lineCounter(content);
     const imports: ImportReference[] = [];
-    for (const match of code.matchAll(/^(?:pub(?:\([^)\n]*\))?[ \t]+)?(?:mod[ \t]+(\w+)|use[ \t]+(?:::)?([^;]+?))\s*;/gm)) {
-      const line = lineAt(match.index);
-      for (const specifier of match[1] ? [`self::${match[1]}`] : useTree(match[2])) imports.push({ specifier, line, ...(match[1] ? { names: ["mod"] } : {}) });
+    // `#[path = "x.rs"]` says where the module after it is.
+    const placed = new Set<number>();
+    for (const match of content.matchAll(/^[ \t]*#\[(?:cfg_attr\([^\n]{0,200}?,[ \t]*)?path[ \t]*=[ \t]*"([^"\n]+)"[^\n]*\]\s*(?:pub(?:\([^)\n]*\))?[ \t]+)?mod[ \t]+\w+[ \t]*;/gm)) {
+      if (!/\S/.test(code[match.index + match[0].search(/\S/)])) continue;
+      placed.add(lineAt(match.index + match[0].length - 1));
+      imports.push({ specifier: match[1], line: lineAt(match.index + match[0].search(/\S/)), names: ["path"] });
+    }
+    for (const match of code.matchAll(/^[ \t]*(?:pub(?:\([^)\n]*\))?[ \t]+)?(?:mod[ \t]+(\w+)|use[ \t]+(?:::)?([^;]+?))\s*;/gm)) {
+      const line = lineAt(match.index + match[0].search(/\S/));
+      if (match[1] && placed.has(line)) continue;
+      // Further in, `super` and `self` may mean a module written in this same file, such as its tests.
+      const indented = /^[ \t]/.test(match[0]);
+      for (const specifier of match[1] ? [`self::${match[1]}`] : useTree(match[2])) if (match[1] || !indented || !/^(?:super|self)\b/.test(specifier)) imports.push({ specifier, line, ...(match[1] ? { names: ["mod"] } : {}) });
     }
     const symbols = [...code.matchAll(ITEM)].map(match => ({ name: match[1] ?? match[2], line: lineAt(match.index) }));
     // Actix and Rocket use an attribute, Axum a call.
@@ -52,11 +62,18 @@ export const rust: LanguageAdapter = {
       return moduleAt(base);
     };
     return (importer, { specifier, names }) => {
+      if (names?.[0] === "path") { const file = path.posix.join(path.posix.dirname(importer), specifier); return paths.has(file) ? [{ file }] : []; }
       const segments = specifier.split("::").filter(part => part && part !== "*"), first = segments.shift();
       const answer = (file: string | undefined) => file ? [{ file }] : [];
       if (!first) return "skip";
       if (first === "crate") return answer(find(rootOf(importer), segments));
-      if (first === "self") return answer(find(inside(importer), segments, names?.[0] === "mod") ?? (names ? undefined : importer));
+      if (first === "self") {
+        const file = find(inside(importer), segments, names?.[0] === "mod");
+        if (file || !names) return answer(file ?? importer);
+        // Declared inside a module that is written in this file, so its folder is further down.
+        const folder = inside(importer), deeper = [...paths].filter(item => (folder === "." || item.startsWith(`${folder}/`)) && (item.endsWith(`/${segments[0]}.rs`) || item.endsWith(`/${segments[0]}/mod.rs`)));
+        return answer(deeper.length === 1 ? deeper[0] : undefined);
+      }
       if (first === "super") {
         let base = path.posix.dirname(inside(importer));
         while (segments[0] === "super") { segments.shift(); base = path.posix.dirname(base); }

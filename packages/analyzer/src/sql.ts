@@ -82,4 +82,4 @@ export function tablesInQuery(query: string): Array<Omit<DataAccessReference, "l
   return [...found.values()];
 }
 
-export const sql: LanguageAdapter = { id: "sql", name: "SQL", extensions: [".sql"], inspect, prepare: () => () => [] };
+export const sql: LanguageAdapter = { id: "sql", name: "SQL", extensions: [".sql", ".pgsql", ".psql"], inspect, prepare: () => () => [] };

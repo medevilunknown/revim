@@ -58,6 +58,22 @@ Setup adds one file to your project, `architecture.revim`, and keeps one that is
 
 **Just looking?** Run `npm run setup examples/social-app` to open the app in these pictures.
 
+### Already have a project?
+
+Go to your project's folder in a terminal and paste one line. It gets Revim the first time, updates it after that, and opens your map. Your own code is not changed.
+
+macOS, Linux, WSL or Git Bash:
+
+```sh
+project="$PWD"; ([ -d ~/revim ] || git clone https://github.com/medevilunknown/revim.git ~/revim) && cd ~/revim && git pull && npm run setup "$project"
+```
+
+Windows PowerShell:
+
+```powershell
+$project = $PWD.Path; if (!(Test-Path $HOME/revim)) { git clone https://github.com/medevilunknown/revim.git $HOME/revim }; cd $HOME/revim; git pull; npm run setup "$project"
+```
+
 ## What you can do
 
 ### See what could break
@@ -101,7 +117,9 @@ Open **What this map covers** to see what was read, what is missing because Revi
 | Dashed | Worked out from names or structure. Check it before relying on it |
 | Dotted | Planned, not found in the code |
 
-**Languages:** TypeScript, JavaScript, Python, Go, Java, Kotlin, C#, C, C++, PHP, Ruby, Rust, Dart, Swift and SQL. Revim also finds the routes of Express, Next.js, Flutter (go_router and `MaterialApp`), ASP.NET, Laravel, Symfony, Rails, Sinatra, Actix, Rocket and Axum, and shows which page calls which route and which code uses which table.
+**Languages:** more than 100 languages and formats, among them TypeScript, JavaScript, Python, Go, Java, Kotlin, Dart, Swift, SQL, C, C++, C#, Rust, PHP, Ruby, Elixir, Haskell, Solidity, CUDA, shaders, Verilog, Terraform, Docker and Jupyter notebooks. For most of them Revim finds definitions and the links between files. It does not follow calls or run anything. The [language page](docs/LANGUAGES.md) says how far each one goes, and you can [describe your own](docs/EXTENDING.md#add-a-language) in a small file.
+
+Revim also finds the routes of Express, Next.js, Flutter (go_router and `MaterialApp`), ASP.NET, Laravel, Symfony, Rails, Sinatra, Actix, Rocket and Axum, and shows which page calls which route and which code uses which table.
 
 ## Connect your coding agent
 
@@ -153,7 +171,8 @@ Revim is an early version. This table separates what works from what is only pla
 | Area | State |
 |---|---|
 | Live map in VS Code, with search, history, notes and layout | Works |
-| Reading 14 languages, including routes and database tables | Works |
+| Reading TypeScript, JavaScript, Python, Go, Java, Kotlin, C#, C, C++, PHP, Ruby, Rust, Dart, Swift and SQL, with routes and database tables | Works |
+| Reading about 100 other languages and formats | Works for definitions and links between files. Each has a sample test, and about 20 were also tried on real projects. [How far each goes](docs/LANGUAGES.md) |
 | Built-in answers with evidence | Works |
 | Goals, requirements and checks | Works |
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
@@ -176,8 +195,9 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 <details>
 <summary><b>Known limits</b></summary>
 
-- Scala, Elixir, Lua, Vue, Svelte and other languages are not read. The map says how many such files it is missing. Neither is runtime behaviour.
-- In Go, Java, Kotlin, C#, PHP and Swift, files that use each other within one package or namespace without an import are not connected. Neither are Ruby files that Rails loads by name.
+- Only TypeScript and JavaScript are read with a real parser. Other languages are read as text, so unusual code can be missed.
+- Calls between functions, the flow of data and what happens at run time are not read in any language.
+- In Go, Java, Kotlin, C#, PHP, Swift and some others, files that use each other within one package or namespace without an import are not connected. Neither are Ruby files that Rails loads by name.
 - C and C++ includes are matched by file name and folder, because Revim does not read the build settings. When two files fit equally well, the link is left out.
 - Closing the map stops Claude Code when it is working in the chat.
 - Routes are read without prefixes added in another file or an enclosing group, and Rails `resources` are not expanded.

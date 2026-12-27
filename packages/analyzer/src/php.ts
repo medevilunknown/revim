@@ -36,9 +36,9 @@ export const php: LanguageAdapter = {
     const documentation = statedPurpose(content, types[0]?.line, /^\s*(?:\/\/|\/?\*)/, /^#\[/);
     return withFingerprints({ imports, symbols: [...types, ...functions], reexports: [], routes: routesIn(content, code, lineAt), package: /^(?:<\?php[ \t]+)?namespace[ \t]+([\w\\]+)/m.exec(code)?.[1] ?? "", ...(documentation ? { documentation } : {}) }, content, STYLE);
   },
-  prepare({ paths, facts }) {
+  prepare({ paths, facts }, own) {
     const declared = new Map<string, string>(), namespaces = new Set<string>();
-    for (const file of [...paths].sort()) if (/\.php$/i.test(file)) {
+    for (const file of [...(own ?? [...paths].filter(item => /\.(?:php|phtml)$/i.test(item)))].sort()) {
       const { package: name = "", symbols } = facts.get(file)!;
       if (name) namespaces.add(name);
       for (const symbol of symbols) { const full = (name ? `${name}\\${symbol.name}` : symbol.name).toLowerCase(); if (!declared.has(full)) declared.set(full, file); }

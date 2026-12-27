@@ -13,7 +13,7 @@ Status on 2026-12-26. One row for each part of the completion plan. "Automated" 
 
 | ID | Requirement | State | Where | Evidence | Missing or limited |
 |---|---|---|---|---|---|
-| L01 | Say what changed as statements about the product | Verified | `packages/core/src/changes.ts` | Automated, in VS Code | Configuration, container and infrastructure files are not compared |
+| L01 | Say what changed as statements about the product | Verified | `packages/core/src/changes.ts` | Automated, in VS Code | Docker, workflow, infrastructure and other formats Revim reads are compared. Plain data files such as JSON and YAML settings are not |
 | L02 | Changes only, side by side, affected parts, expandable areas | Verified | `packages/editor/src/work.ts`, `editor.ts` | In VS Code, on a change of 48 files | Not measured on hundreds of changed files |
 | L03 | Tie a request to the change it caused | Verified | `packages/cli/src/store.ts` | Automated | Only when the agent reports its task. Nothing is attributed by guessing |
 | L04 | Show evidence as out of date when code changes | Verified | `packages/core/src/vision.ts`, `findings.ts` | Automated | Based on code digests, not on behaviour |
@@ -51,7 +51,7 @@ Status on 2026-12-26. One row for each part of the completion plan. "Automated" 
 | L32 | Community submissions beyond a pull request | Needs maintainers who review them |
 | L33 | Projection of a design system on the map | Not started |
 | L34 | Advice on cost and resources | Not started. Prices need a dated source for each provider |
-| L35 | Changes in Docker, workflow and infrastructure files | Next on the [roadmap](ROADMAP.md) |
+| L35 | Real parsers, data flow and runtime for languages other than TypeScript and JavaScript | They are read as text today. Real parsers are next on the [roadmap](ROADMAP.md) |
 | L36 | Trying Revim on a private product | Needs access and permission from its owner |
 | L37 | Study with five people | Needs people |
 

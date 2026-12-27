@@ -8,8 +8,8 @@ export const ruby: LanguageAdapter = {
   id: "ruby", name: "Ruby", extensions: [".rb"],
   inspect(_file, content) {
     const code = mask(content, STYLE), lineAt = lineCounter(content);
-    const imports: ImportReference[] = [...content.matchAll(/^[ \t]*(require|require_relative|load)[ \t(]+(['"])([^'"\n#]+)\2/gm)].filter(match => code[match.index + match[0].search(/\S/)] !== " ")
-      .map(match => ({ specifier: match[1] === "require_relative" ? match[3].startsWith(".") ? match[3] : `./${match[3]}` : match[3], line: lineAt(match.index) }));
+    const imports: ImportReference[] = [...content.matchAll(/^[ \t]*(require|require_relative|load|gem)[ \t(]+(['"])([^'"\n#]+)\2/gm)].filter(match => code[match.index + match[0].search(/\S/)] !== " ")
+      .map(match => ({ specifier: match[1] === "require_relative" ? match[3].startsWith(".") ? match[3] : `./${match[3]}` : match[3], line: lineAt(match.index), ...(match[1] === "gem" ? { names: ["gem"] } : {}) }));
     const types = [...code.matchAll(/^[ \t]*(?:class|module)[ \t]+([A-Z]\w*(?:::\w+)*)/gm)].map(match => ({ name: match[1], line: lineAt(match.index) }));
     const functions = [...code.matchAll(/^def[ \t]+([a-zA-Z_]\w*[?!]?)/gm)].map(match => ({ name: match[1], line: lineAt(match.index) }));
     // Rails names what answers and Sinatra opens a block. A request in a test has neither.
@@ -22,14 +22,15 @@ export const ruby: LanguageAdapter = {
     // `require` searches the load path, which normally holds each `lib` folder.
     const libraries = new Map<string, string[]>();
     for (const file of [...paths].sort()) { const name = /(?:^|\/)lib\/(.+)\.rb$/.exec(file)?.[1]; if (name) libraries.set(name, [...(libraries.get(name) ?? []), file]); }
-    return (importer, { specifier }) => {
+    return (importer, { specifier, names }) => {
       const name = specifier.replace(/\.rb$/, "");
       if (/^\.\.?\//.test(name)) { const file = `${path.posix.join(path.posix.dirname(importer), name)}.rb`; return paths.has(file) ? [{ file }] : []; }
-      const found = libraries.get(name) ?? [], own = found.find(file => importer.startsWith(file.slice(0, file.length - name.length - "lib/.rb".length))) ?? (found.length === 1 ? found[0] : undefined);
+      // A Gemfile names what comes from outside.
+      const found = names ? [] : libraries.get(name) ?? [], own = found.find(file => importer.startsWith(file.slice(0, file.length - name.length - "lib/.rb".length))) ?? (found.length === 1 ? found[0] : undefined);
       if (own) return [{ file: own }];
       if (found.length) return [];
       // Other projects put a folder above the file on the load path. One word alone is more likely a library.
-      if (name.includes("/")) for (let folder = path.posix.dirname(importer); ; folder = path.posix.dirname(folder)) { const file = path.posix.join(folder, `${name}.rb`); if (paths.has(file)) return [{ file }]; if (folder === ".") break; }
+      if (!names && name.includes("/")) for (let folder = path.posix.dirname(importer); ; folder = path.posix.dirname(folder)) { const file = path.posix.join(folder, `${name}.rb`); if (paths.has(file)) return [{ file }]; if (folder === ".") break; }
       const gem = name.split("/")[0];
       return [{ external: `gem:${gem}`, title: gem, summary: STANDARD.has(gem) ? "Ruby standard library." : "External Ruby gem." }];
     };

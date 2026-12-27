@@ -1,12 +1,12 @@
 # Languages
 
-**Status:** matrix complete for what Revim reads. Everything else is research pending.
+**Status:** what Revim reads is listed on the [language page](../docs/LANGUAGES.md), which is written from the code. This page keeps the reasons and what is still open.
 
 ## Question
 
 What does each language mean that a shared map must not lose, and what does Revim read today?
 
-## Read today
+## The first readers
 
 | Language | How | Found | Not found | Meaning to keep |
 |---|---|---|---|---|
@@ -16,7 +16,9 @@ What does each language mean that a shared map must not lose, and what does Revi
 | Java, Kotlin | Lexical | Imports, public types | Use inside one package, injected objects | Checked errors in Java, suspending functions in Kotlin |
 | SQL | Own reader | Tables, columns, foreign keys, row-level security, policies | Views, functions, triggers, most dialect features | A transaction is all or nothing. A policy filters rows without an error |
 
-## Next candidates
+## Meaning that still needs its own representation
+
+Revim now lists definitions and links for all of these. The meaning in the second column is at most recognised by keywords.
 
 | Language | Meaning that needs its own representation | Specification |
 |---|---|---|
@@ -31,9 +33,7 @@ What does each language mean that a shared map must not lose, and what does Revi
 
 The links are starting points and have not been reviewed in full.
 
-The specification also names HTML, CSS, PHP, Ruby, Swift, Dart, Zig, Assembly, R, Julia, MATLAB, Bash, PowerShell, WebAssembly and Haskell. **Research pending** for all of them.
-
-## Before a language counts as supported
+## Before a language counts as fully supported
 
 A page with version, type and memory model, concurrency, errors, how dependencies are found, known limits, and at least ten test cases including ones that must **not** produce a link.
 

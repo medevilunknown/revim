@@ -117,6 +117,10 @@ exports.run = async () => {
     assert.equal(graph().annotations[0].id, 'manual-host-note');
     checks.push('Live saved-source add/import updates preserve layout and annotation');
     const lastValid = document.getText();
+    await write('engine/lib.rs', 'mod store;\n'); await write('engine/store.rs', 'pub struct Store<\'a>(&\'a str);\n');
+    await eventually(() => graph().relationships.some(edge => edge.source === 'file:engine/lib.rs' && edge.target === 'file:engine/store.rs'), 'a language read from its description appears live');
+    await vscode.workspace.fs.delete(vscode.Uri.joinPath(folder.uri, 'engine'), { recursive: true });
+    await eventually(() => !graph().nodes.some(node => node.id === 'file:engine/lib.rs'), 'a deleted folder leaves the map');
     await write('src/main.ts', 'import { from "./helper";');
     await delay(2500);
     assert.equal(document.getText(), lastValid, 'Invalid source must preserve last graph');

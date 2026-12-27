@@ -107,7 +107,8 @@ export interface RevimDocument {
 }
 
 export interface RevimCoverage {
-  read: Array<{ language: string; files: number }>;
+  /** `links` is false for a language whose files are listed without the links between them. */
+  read: Array<{ language: string; files: number; links?: boolean }>;
   /** Code in languages Revim cannot read. It is missing from the map. */
   notRead: Array<{ language: string; files: number }>;
   /** Files written by tools, left out on purpose. */

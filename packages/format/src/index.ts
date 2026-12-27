@@ -24,7 +24,7 @@ export function validateRevim(value: unknown): ValidationResult {
 
   // The editor and the command line show these counts, so their shape has to hold.
   if (value.coverage !== undefined) {
-    const counts = (list: unknown) => Array.isArray(list) && list.every(item => isRecord(item) && typeof item.language === "string" && Number.isInteger(item.files) && Number(item.files) >= 0);
+    const counts = (list: unknown) => Array.isArray(list) && list.every(item => isRecord(item) && typeof item.language === "string" && Number.isInteger(item.files) && Number(item.files) >= 0 && (item.links === undefined || typeof item.links === "boolean"));
     const { coverage } = value;
     if (!isRecord(coverage) || !counts(coverage.read) || !counts(coverage.notRead) || coverage.generated !== undefined && !Number.isInteger(coverage.generated)) errors.push("coverage must list languages with a number of files");
   }

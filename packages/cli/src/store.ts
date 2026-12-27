@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
-import { IGNORED_DIRECTORIES, MAX_CONFIG_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, isCompatibleDocument, isConfigFile, languageOf, unreadLanguage, mergeGeneratedDocument, type AnalysisCache, type AnalysisProblem, type SourceInput } from "@revim/analyzer";
+import { IGNORED_DIRECTORIES, LANGUAGE_FOLDER, MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, isCompatibleDocument, isConfigFile, isFormat, languageSet, unreadLanguage, mergeGeneratedDocument, type AnalysisCache, type AnalysisProblem, type LanguageSet, type SourceInput } from "@revim/analyzer";
 import { ENGINEERING, adviseTools, applyEdits, applyPatch, canonicalJson, compareMaps, compileContext, composeHarness, coverageSummary, coverageWarning, createPatch, currentFindings, describeChangeset, engineeringMap, harnessFlows, HARNESS_PRESETS, isEmptyPatch, readHarness, readReport, resolveReference, toolStatuses, type Changeset, type CompiledContext, type ContextOptions, type DocumentPatch, type FindingRun, type Harness, type Reference, type RevimDocument, type ToolAdvice, type ToolSightings, type ToolStatus } from "@revim/core";
 import { parseRevim, serializeRevim } from "@revim/format";
 import { detectTools, loadTools } from "./detect.js";
@@ -13,10 +13,18 @@ export const DEFAULT_MAP = "architecture.revim";
 export const TOOLS_MAP = "engineering.revim";
 const MAX_MAP_BYTES = 100 * 1024 * 1024;
 
-export interface Collected { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; skipped: string[]; unread: string[] }
+export interface Collected { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; skipped: string[]; unread: string[]; languages: LanguageSet; /** Layout and settings files beyond the limit. */ unlisted: number }
+/** Descriptions of languages that the project brings itself. They are data, and are checked before use. */
+export function projectLanguages(root: string): LanguageSet {
+  const folder = path.join(root, LANGUAGE_FOLDER);
+  let names: string[] = [];
+  try { if (fs.lstatSync(folder).isDirectory()) names = fs.readdirSync(folder).filter(name => name.endsWith(".json")).sort().slice(0, MAX_LANGUAGE_FILES); } catch { /* Most projects have none. */ }
+  return languageSet(names.flatMap(name => { const file = path.join(folder, name), stat = fs.lstatSync(file); return stat.isFile() && stat.size <= 64 * 1024 ? [{ path: `${LANGUAGE_FOLDER}/${name}`, content: fs.readFileSync(file, "utf8") }] : []; }));
+}
 /** Reads source text below a folder. Symbolic links are not followed, so nothing outside the folder is read. */
 export function collectSources(root: string): Collected {
-  const result: Collected = { sources: [], configFiles: [], truncated: false, skipped: [], unread: [] };
+  const result: Collected = { sources: [], configFiles: [], truncated: false, skipped: [], unread: [], languages: projectLanguages(root), unlisted: 0 };
+  let formats = 0;
   const visit = (directory: string, relative: string): void => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (result.truncated) return;
@@ -24,8 +32,10 @@ export function collectSources(root: string): Collected {
       if (entry.isDirectory()) { if (!IGNORED_DIRECTORIES.includes(entry.name)) visit(path.join(directory, entry.name), file); continue; }
       const config = isConfigFile(entry.name);
       if (entry.isFile() && unreadLanguage(entry.name)) result.unread.push(file);
-      if (!entry.isFile() || !config && !languageOf(entry.name)) continue;
-      if (config ? result.configFiles.length >= MAX_CONFIG_FILES : result.sources.length >= MAX_SOURCE_FILES) { if (config) continue; result.truncated = true; return; }
+      const language = config || !entry.isFile() ? undefined : result.languages.of(file);
+      if (!entry.isFile() || !config && !language) continue;
+      if (isFormat(language) && ++formats > MAX_FORMAT_FILES) { result.unlisted += 1; continue; }
+      if (config ? result.configFiles.length >= MAX_CONFIG_FILES : result.sources.length - Math.min(formats, MAX_FORMAT_FILES) >= MAX_SOURCE_FILES) { if (config) continue; result.truncated = true; return; }
       if (fs.statSync(path.join(directory, entry.name)).size > MAX_SOURCE_BYTES) { result.skipped.push(file); continue; }
       (config ? result.configFiles : result.sources).push({ path: file, content: fs.readFileSync(path.join(directory, entry.name), "utf8") });
     }
@@ -124,15 +134,15 @@ export class MapStore {
     const collected = collectSources(this.root);
     if (!collected.sources.length) throw new Error(`No supported source files were found.${collected.unread.length ? ` Revim cannot read ${[...new Set(collected.unread.map(file => unreadLanguage(file)))].join(", ")} yet.` : ""}`);
     const problems: AnalysisProblem[] = [];
-    const generated = analyzeSources(path.basename(this.root), collected.sources, collected.configFiles, { cache: this.cache, problems, unread: collected.unread });
+    const generated = analyzeSources(path.basename(this.root), collected.sources, collected.configFiles, { cache: this.cache, problems, unread: collected.unread, languages: collected.languages });
     return { document: mergeGeneratedDocument(generated, previous as Parameters<typeof mergeGeneratedDocument>[1]), collected, problems, imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length };
   }
 
   /** The map as it would have been drawn at a commit, with today's names and groups so that the two line up. */
   at(name: string, current?: RevimDocument): { document: RevimDocument; revision: Revision; truncated: boolean } {
     const revision = resolveRevision(this.root, name);
-    const { sources, configFiles, truncated } = sourcesAt(this.root, revision.commit);
-    const generated = analyzeSources(path.basename(this.root), sources, configFiles);
+    const { sources, configFiles, truncated, languages } = sourcesAt(this.root, revision.commit);
+    const generated = analyzeSources(path.basename(this.root), sources, configFiles, { languages });
     // Parts that people added by hand are not in any commit, so they appear unchanged on both sides.
     const document = mergeGeneratedDocument(generated, current as Parameters<typeof mergeGeneratedDocument>[1]);
     return { document, revision, truncated };
@@ -308,7 +318,7 @@ export class MapStore {
     const { document, collected, problems, imports } = this.scan(previous);
     const changed = !previous || !isEmptyPatch(createPatch(previous, document)) || canonicalJson(previous.coverage ?? null) !== canonicalJson(document.coverage ?? null);
     const revision = changed ? this.write(file, text === undefined ? null : revisionOf(text), document) : revisionOf(text!);
-    return { file, changed, revision, files: collected.sources.length, imports, truncated: collected.truncated, skipped: collected.skipped, problems, warning: coverageWarning(document.coverage), summary: coverageSummary(document) };
+    return { file, changed, revision, files: collected.sources.length, imports, truncated: collected.truncated, skipped: collected.skipped, unlisted: collected.unlisted, problems, warning: coverageWarning(document.coverage), summary: coverageSummary(document) };
   }
 
   /** Leaves an explanation where an open Revim editor picks it up. The folder ignores itself in Git. */

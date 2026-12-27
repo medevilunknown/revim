@@ -2,6 +2,16 @@
 
 Each entry says what was chosen, why, and what would change it. Newest first.
 
+## 31. Languages are descriptions, read by one engine (2026-12-26)
+
+About 100 languages and formats are data: file names, comments, and patterns for definitions and imports. One engine reads them. A project can add its own in `revim-languages/`, without a change to Revim. Those files are untrusted, so they may only use simple patterns that turn into expressions whose cost is bounded, and they cannot replace a language that Revim already reads.
+
+A language counts as read only to the level that a sample proves, and the [language page](LANGUAGES.md) is written from the code. Files that hold only data are not drawn, because they would hide the code.
+
+**Alternative:** Tree-sitter, language servers or SCIP for each language. They are more exact, but each adds a download or a tool that must be installed, and most need the project to build. **Revisit** for languages where reading as text proves wrong often: the reader of one language can be replaced without touching the others.
+
+C#, C/C++, PHP, Ruby and Rust keep the readers of decision 28, which know more about their frameworks and modules. Their descriptions add file names, concepts and the tables named in queries.
+
 ## 30. One conclusion per question, and contradictions are shown
 
 An answer in several cards, each with its own certainty, read like several conclusions. Every ready-made question now has one answer that lights all it names and dims the rest. It is as certain as its least certain part. Only tracing the flow has steps, because distance is what it shows. A group without connections of its own answers with those of its parts.
