@@ -44,7 +44,7 @@ Consumer subscriptions are used only through the vendor's own agent or a documen
 
 ## Sandbox
 
-**Built:** `revim run <harness> --sandbox` runs the checks of a harness in Docker. **Not built:** a sandbox for agents, Podman, and stronger isolation such as gVisor.
+**Built:** `revim run <harness> --sandbox` runs the checks of a harness in Docker. In VS Code, select a harness on the Engineering Map and press **Prepare in the sandbox**: it writes that command into a terminal, with `--install` when the project has a `package-lock.json`. **Not built:** a sandbox for agents, Podman, and stronger isolation such as gVisor.
 
 | Limit | How |
 |---|---|

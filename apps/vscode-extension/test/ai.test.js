@@ -7,7 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { build } = require("esbuild");
 
-let ai, agent, work, connections, voice, claude, conversation, update, vscode, folder;
+let ai, agent, work, connections, voice, claude, conversation, update, project, vscode, folder;
 test.before(async () => {
   // A Claude Code that is really installed here must never be started by a test.
   process.env.PATH = (process.env.PATH ?? "").split(path.delimiter).filter(place => !["claude", "claude.exe", "claude.cmd"].some(name => fs.existsSync(path.join(place, name)))).join(path.delimiter);
@@ -15,8 +15,8 @@ test.before(async () => {
   fs.mkdirSync(path.join(folder, "src"));
   fs.writeFileSync(path.join(folder, "src", "pay.ts"), 'const apiKey = "sk-live-abcdefghijklmnopqrstuvwxyz123456";\nexport const pay = 1;\n');
   fs.writeFileSync(path.join(folder, ".env"), "TOKEN=hidden-value\n");
-  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as work from "./src/work"; export * as connections from "./src/connections"; export * as voice from "./src/voice"; export * as claude from "./src/claude"; export * as conversation from "./src/conversation"; export * as update from "./src/update"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
-  ({ ai, agent, work, connections, voice, claude, conversation, update, vscode } = require(path.join(folder, "bundle.cjs")));
+  await build({ absWorkingDir: path.join(__dirname, ".."), stdin: { contents: 'export * as ai from "./src/ai"; export * as agent from "./src/agent"; export * as work from "./src/work"; export * as connections from "./src/connections"; export * as voice from "./src/voice"; export * as claude from "./src/claude"; export * as conversation from "./src/conversation"; export * as update from "./src/update"; export * as project from "./src/project"; export * as vscode from "vscode";', resolveDir: path.join(__dirname, ".."), loader: "ts" }, alias: { vscode: path.join(__dirname, "support", "vscode.js") }, bundle: true, platform: "node", format: "cjs", outfile: path.join(folder, "bundle.cjs"), logLevel: "error" });
+  ({ ai, agent, work, connections, voice, claude, conversation, update, project, vscode } = require(path.join(folder, "bundle.cjs")));
   vscode = vscode.default ?? vscode;
 });
 test.after(() => fs.rmSync(folder, { recursive: true, force: true }));
@@ -355,6 +355,19 @@ test("a failure of the agent is explained, and nothing starts in a workspace tha
   await assert.rejects((await handOver("Go", {})).running.done, /Claude Code said: Credit balance is too low/);
   vscode.workspace.isTrusted = false;
   await assert.rejects(handOver("Go", {}), /Trust this workspace/);
+});
+test("the sandbox button writes the isolated command into a terminal and does not start it", async t => {
+  const place = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "revim-button-")));
+  t.after(() => fs.rmSync(place, { recursive: true, force: true }));
+  const context = { ...vscode.context, extensionUri: vscode.Uri.file(path.join(__dirname, "..")), extension: { packageJSON: { version: "0.1.0" } } };
+  const host = new project.Project(context, vscode.Uri.file(place), "architecture.revim"), sent = async message => { vscode.asked.length = 0; assert.ok(project.isProjectMessage(message)); await host.handle(message); return vscode.asked.find(item => item.kind === "terminal").detail; };
+  const plain = await sent({ type: "prepareRun", flowId: "flow:careful" });
+  assert.equal(plain.run, false); assert.doesNotMatch(plain.text, /--sandbox/);
+  const isolated = await sent({ type: "prepareRun", flowId: "flow:careful", sandbox: true });
+  assert.equal(isolated.name, "Revim sandbox"); assert.equal(isolated.run, false, "the person presses Enter"); assert.match(isolated.text, / run careful --sandbox --do ""$/);
+  fs.writeFileSync(path.join(place, "package-lock.json"), "{}");
+  assert.match((await sent({ type: "prepareRun", flowId: "flow:careful", sandbox: true })).text, / --sandbox --install --do ""$/);
+  assert.equal(project.isProjectMessage({ type: "prepareRun", flowId: "flow:careful", sandbox: "; rm" }), false);
 });
 test("in the side bar Claude Code leads to the chat, and other agents to a terminal", () => {
   const rows = state => connections.connectionRows({ type: "connections", agents: [], ...state }).map(row => [row.label, row.command]), agentAt = name => ({ name, connectedAt: "2026-12-26T10:00:00Z" });

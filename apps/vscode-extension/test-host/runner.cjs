@@ -361,6 +361,15 @@ exports.run = async () => {
     await canvas(tools => pressText(tools, '.inspector', 'Open the Engineering Map'));
     await eventually(() => vscode.window.tabGroups.all.some(group => group.tabs.some(tab => tab.input?.uri?.path.endsWith('/engineering.revim'))), 'the Engineering Map opens');
     checks.push('The parts library lists tools and opens the Engineering Map');
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await write('package.json', JSON.stringify({ name: 'fixture', scripts: { test: 'node --version' } }));
+    execFileSync(process.execPath, [path.join(__dirname, '..', 'out', 'revim.cjs'), 'harness', 'add', 'checks-only'], { cwd: folder.uri.fsPath, stdio: 'pipe', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+    await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.joinPath(folder.uri, 'engineering.revim'), 'revim.visualDocument');
+    const flow = '[data-node-id="flow:checks-only"]';
+    await eventually(async () => { try { return await canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('${flow}'))`)); } catch { return false; } }, 'the harness is on the map');
+    await canvas(async tools => { await tools.press(flow); await pressText(tools, '.inspector', 'Prepare in the sandbox'); if (process.env.REVIM_HOST_SHOT) await fs.writeFile(process.env.REVIM_HOST_SHOT, await tools.evaluate(`return document.querySelector('.inspector').innerText`)); });
+    await eventually(() => vscode.window.terminals.some(terminal => terminal.name === 'Revim sandbox'), 'the sandbox command is prepared');
+    checks.push('The sandbox button prepares a run in a terminal');
     }
   } catch (error) {
     await fs.writeFile(resultPath, JSON.stringify({ passed: false, version: vscode.version, checks: checks.list, error: error.stack }, null, 2));

@@ -1,6 +1,7 @@
 // Asks the bundled command line about Git, local records and tools. It runs as its own process, so a large project never blocks VS Code.
 import * as vscode from "vscode";
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import type { EditorMessage, HostMessage, RunSummary, TaskRecord } from "@revim/editor";
 import { stableCommand } from "./agent";
 import { finishedWork } from "./conversation";
@@ -87,10 +88,11 @@ export class Project {
         void vscode.window.showInformationMessage("Your agent can see this selection now. Say \"this\" to it, or \"look at my Revim selection\".");
         return undefined;
       case "prepareRun": {
-        const terminal = vscode.window.createTerminal({ name: "Revim harness", cwd: this.folder });
+        const terminal = vscode.window.createTerminal({ name: message.sandbox ? "Revim sandbox" : "Revim harness", cwd: this.folder });
         terminal.show();
         // The person types the request and presses Enter. The command then shows every step and asks before it runs one.
-        terminal.sendText(`${await stableCommand(this.context, ["run", message.flowId.replace(/^flow:/, "")])} --do ""`, false);
+        const isolated = message.sandbox ? ["--sandbox", ...(existsSync(vscode.Uri.joinPath(this.folder, "package-lock.json").fsPath) ? ["--install"] : [])] : [];
+        terminal.sendText(`${await stableCommand(this.context, ["run", message.flowId.replace(/^flow:/, ""), ...isolated])} --do ""`, false);
         return undefined;
       }
       case "importReport": {
@@ -130,5 +132,5 @@ export function isProjectMessage(message: unknown): message is EditorMessage {
   const value = message as Record<string, unknown> | null;
   if (!value || !PROJECT_MESSAGES.has(String(value.type))) return false;
   const needed: Record<string, string[]> = { addHarness: ["preset"], shareSelection: ["objective"], prepareRun: ["flowId"], openLink: ["toolId"] };
-  return (needed[String(value.type)] ?? []).every(key => typeof value[key] === "string") && (value.type !== "shareSelection" || Array.isArray(value.references)) && (value.type !== "prepareRun" || /^flow:[a-z0-9-]{1,80}$/.test(String(value.flowId)));
+  return (needed[String(value.type)] ?? []).every(key => typeof value[key] === "string") && (value.type !== "shareSelection" || Array.isArray(value.references)) && (value.type !== "prepareRun" || /^flow:[a-z0-9-]{1,80}$/.test(String(value.flowId)) && (value.sandbox === undefined || typeof value.sandbox === "boolean"));
 }
