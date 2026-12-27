@@ -19,7 +19,7 @@ export interface Snapshot {
 
 /** Work that an agent said it started and finished, and what changed in between. */
 export interface TaskRecord { id: string; title: string; request?: string; author: string; startedAt: string; finishedAt?: string; changeset?: Changeset; overlaps?: string[] }
-export interface RunSummary { id: string; flowId: string; objective: string; startedAt: string; state: "passed" | "failed" | "blocked"; steps: Array<{ nodeId: string; title: string; state: "passed" | "failed" | "blocked" | "not-run"; attempt: number; seconds: number; reason?: string; output?: string }>; patch?: string; summary?: string }
+export interface RunSummary { id: string; flowId: string; objective: string; startedAt: string; state: "passed" | "failed" | "blocked"; steps: Array<{ nodeId: string; title: string; state: "passed" | "failed" | "blocked" | "not-run"; attempt: number; seconds: number; reason?: string; output?: string }>; patch?: string; summary?: string; /** Present when the checks were isolated. */ sandbox?: object }
 
 /** A coding agent whose Revim server is running in this project now. */
 export interface AgentPresence { name: string; connectedAt: string; lastUsedAt?: string }
@@ -119,7 +119,7 @@ export type EditorMessage =
   | { type: "loadTools" }
   | { type: "openToolsMap" }
   | { type: "addHarness"; preset: string }
-  | { type: "prepareRun"; flowId: string }
+  | { type: "prepareRun"; flowId: string; /** Checks run in Docker, without network or other files. */ sandbox?: boolean }
   | { type: "importReport" }
   | { type: "openLink"; toolId: string };
 

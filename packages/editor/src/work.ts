@@ -1,7 +1,7 @@
 // Panels for working with an agent: what changed, a selection with its context, and the tools around the project.
 import {
-  CHANGE_KINDS, INTENTS, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, formatReference, readHarness, requirementEffectText,
-  type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type ToolState, type ToolStatus
+  CHANGE_KINDS, INTENTS, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, formatReference, isKnownScan, readHarness, requirementEffectText,
+  type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type RevimStep, type ToolState, type ToolStatus
 } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
 import { nodeIcon, nodeTitle, nodeTone } from "./grammar.js";
@@ -108,7 +108,7 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
   const RUN_STATES = { passed: ["check", "Passed"], failed: ["problem", "Failed"], blocked: ["approval", "Stopped"], "not-run": ["pause", "Not run"] } as const;
   function runItem(run: RunSummary): Node {
     return el("li", {}, el("time", { datetime: run.startedAt }, new Date(run.startedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })),
-      el("strong", {}, `${RUN_STATES[run.state][1]}: ${run.objective || "checks"}`),
+      el("strong", {}, `${RUN_STATES[run.state][1]}: ${run.objective || "checks"}`), run.sandbox ? el("span", {}, "Checks ran in the sandbox.") : null,
       ...run.steps.map(step => el("details", { class: "run-step" }, el("summary", {}, icon(RUN_STATES[step.state][0]), `${step.title}: ${RUN_STATES[step.state][1].toLowerCase()}${step.attempt > 1 ? `, try ${step.attempt}` : ""}${step.seconds ? `, ${step.seconds}s` : ""}`), step.reason ? el("span", {}, step.reason) : null, step.output ? el("pre", {}, step.output) : el("span", {}, "No output was recorded."))),
       run.patch ? el("div", { class: "chips" }, chip("Copy the command that applies it", () => copy(`git apply ${run.patch}`, "Copied. Read the patch before you apply it."))) : null);
   }
@@ -211,11 +211,15 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
     const steps = node.kind === "harness:flow" ? harness.steps : [node];
     const problems = harness.problems.filter(item => node.kind === "harness:flow" || item.nodeId === node.id);
     const runs = ctx.records().runs.filter(run => run.flowId === flowId);
+    const stepOf = (item: RevimNode) => item.step as RevimStep | undefined, scans = harness.steps.some(item => { const step = stepOf(item); return step && isKnownScan(step); });
+    const isolates = harness.steps.some(item => { const step = stepOf(item); return step?.type === "check" && !isKnownScan(step); });
+    const outside = [...(harness.steps.some(item => stepOf(item)?.type === "agent") ? ["Agents"] : []), ...(scans ? ["Scans"] : [])];
     return section("harness", "What it runs", STEP_TYPES[node.step?.type as "check"]?.label,
       ...steps.map((item, at) => el("div", { class: "claim" }, el("b", {}, node.kind === "harness:flow" ? `${at + 1}. ${nodeTitle(item)}` : STEP_TYPES[item.step?.type as "check"]?.detail ?? "Not described"), Array.isArray(item.step?.run) ? el("code", {}, item.step.run.map(String).join(" ")) : null)),
       ...problems.map(item => el("div", { class: "row static" }, icon("problem"), el("span", {}, item.text, el("small", {}, item.level === "error" ? "It cannot run like this" : "Worth knowing")))),
-      host.capabilities.project && flowId ? el("div", { class: "form-actions" }, el("button", { type: "button", class: "primary", onclick: () => host.post({ type: "prepareRun", flowId }) }, "Prepare in the terminal")) : null,
+      host.capabilities.project && flowId ? el("div", { class: "form-actions" }, el("button", { type: "button", class: "primary", onclick: () => host.post({ type: "prepareRun", flowId }) }, "Prepare in the terminal"), isolates ? chip("Prepare in the sandbox", () => host.post({ type: "prepareRun", flowId, sandbox: true })) : null) : null,
       host.capabilities.project ? text("Writes the command into a terminal. You press Enter, read what would run, and agree. The work happens in a separate copy.", "quiet") : null,
+      host.capabilities.project && isolates ? text(`The sandbox needs Docker. Checks then get no network, no other files and none of your settings.${outside.length ? ` ${outside.join(" and ")} still run outside it.` : ""}`, "quiet") : null,
       runs.length ? el("ol", { class: "timeline inset" }, ...capped([...runs].reverse(), 3, runItem)) : null);
   }
   return { showChanges, showWork, showLibrary, requests, problemsOf, harnessOf, setIntent, setTools: (data: ToolsData) => { tools = data; }, needsTools: () => tools === null };

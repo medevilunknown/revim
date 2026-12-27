@@ -188,7 +188,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Automatic updates | Built and tested with a stand-in for GitHub, plus a real install into VS Code |
 | VS Code Marketplace | Not published. Install the file from GitHub, or from source |
 | Cost advice | Planned |
-| Checks isolated in a sandbox | Works from the terminal with Docker: no network, no other files, limited memory and time. [What it does not stop](docs/THREAT-MODEL.md#the-sandbox-for-checks) |
+| Checks isolated in a sandbox | Works with Docker, from the terminal or with **Prepare in the sandbox** on a harness: no network, no other files, limited memory and time. [What it does not stop](docs/THREAT-MODEL.md#the-sandbox-for-checks) |
 | Agents isolated in a sandbox | Planned. Agents in a harness run use a separate Git copy, which is not a sandbox |
 
 Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measurements are in the [development record](docs/DEVELOPMENT.md). The [completion ledger](docs/COMPLETION-LEDGER.md) lists every part of the plan, its evidence and what is missing.

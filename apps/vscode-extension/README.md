@@ -43,6 +43,10 @@ Keys are kept in your system's secret storage. Your provider may charge you. **R
 
 With Claude Code installed, choose **Manual**, **Accept edits**, **Plan** or **Auto** beside the question box and describe the task. Claude Code then works on your code in the chat, not in a terminal. You see each step, and its questions, plans and permission requests have buttons there. Your next message continues the same session. Closing the map stops it.
 
+## Run your checks in a sandbox
+
+With Docker running, Revim can test your last commit without giving the project's code your network, other files or settings. Open **More actions**, then **Parts library**, and add **Checks only** to the Engineering Map. Select it there and press **Prepare in the sandbox**. Press Enter in the terminal, read what would run, and agree. Agents and scans run outside the sandbox, and disk space is not limited. [What it does not stop](https://github.com/medevilunknown/revim/blob/main/docs/THREAT-MODEL.md#the-sandbox-for-checks)
+
 ## Live updates
 
 Revim updates the map when you save source files. Your layout, groups, names and notes are kept. If a file has a syntax error, its last good version stays on the map until it is fixed. Analysis stops at 5,000 files.
