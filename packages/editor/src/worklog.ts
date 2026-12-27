@@ -123,6 +123,7 @@ export function createWorkLog(answer: (id: string, answer: WorkAnswer) => void) 
         case "step": step(event.text, event.id); break;
         case "stepDone": stepDone(event.id, event.failed); break;
         case "said": said(event.text); break;
+        case "warning": append(el("p", { class: "warning", role: "alert" }, event.text)); break;
         case "question": atEnd = true; ask(event.question); break;
         case "withdrawn": close(event.id, "No longer needed."); break;
         case "end": for (const id of [...open.keys()]) close(id, "No longer needed."); endThought(); rest(); if (event.text) append(el("p", { class: "end" }, event.text)); break;

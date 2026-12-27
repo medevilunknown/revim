@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import * as path from "path";
 import { parseRevim, serializeRevim, validateRevim } from "@revim/format";
-import { ENGINEERING, applyEdits, coverageWarning, proposedChanges, formatReference, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
+import { ENGINEERING, findContradictions, applyEdits, coverageWarning, proposedChanges, formatReference, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
 import { CONFIG_GLOB, LANGUAGE_NAMES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
 import type { AgentMode, Snapshot, WorkAnswer, WorkEvent } from "@revim/editor";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -129,6 +129,8 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         const { text } = await current.done;
         if (mine !== talk) return;
         if (text && text !== said) show({ kind: "said", text });
+        // The code may just have changed, so the reply is only compared with itself.
+        for (const item of findContradictions(parseRevim(document.getText()), [{ text }], { againstMap: false })) show({ kind: "warning", text: `Contradiction: ${item.text}` });
         await conversation.add({ id: randomUUID(), question, answer: signal.aborted ? `${text}\n(Stopped before it was finished.)`.trim() : text, outcome: "handed-over", source: true });
         show({ kind: "end", text: signal.aborted ? "Stopped. Changes made so far are still in your files." : "Done." });
       } catch (error) {
@@ -152,7 +154,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
           return;
         }
         const finished = await project?.finished();
-        const reply = await this.assistant.ask(parseRevim(document.getText()), root, question, nodeId, current.signal, { progress: { step: (text, id) => { if (!current.signal.aborted) show({ kind: "step", text, id }); }, thinking: text => { if (!current.signal.aborted) show({ kind: "thinking", text }); } }, answerOnly: mode === "ask", files, earlier: source => conversation.describe(source), notes: [...notes, ...(finished ? [`Work that coding agents finished in this project:\n${finished}`] : []), ...(project ? await project.notes(kinds) : [])] });
+        const reply = await this.assistant.ask(parseRevim(document.getText()), root, question, nodeId, current.signal, { progress: { step: (text, id) => { if (!current.signal.aborted) show({ kind: "step", text, id }); }, thinking: text => { if (!current.signal.aborted) show({ kind: "thinking", text }); } }, answerOnly: mode === "ask", files, earlier: source => conversation.describe(source), answers: source => conversation.answers(source), notes: [...notes, ...(finished ? [`Work that coding agents finished in this project:\n${finished}`] : []), ...(project ? await project.notes(kinds) : [])] });
         if (current.signal.aborted) { show({ kind: "end", text: "Stopped." }); return; }
         if (reply) {
           session = undefined; // The coding agent has not seen this answer, so its next task starts fresh with the whole conversation.
@@ -161,8 +163,9 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
           const id = randomUUID(), text = explanation?.steps.map(step => step.text).join("\n") ?? "";
           proposed = changes && { id, edits: changes.length ? reply.edits : [], author: reply.author, question, nodeId, text };
           await conversation.add({ id, question, answer: text, ...(changes?.length ? { changes } : {}), outcome: changes ? "suggested" : "answered", source: reply.source });
-          if (explanation) void webviewPanel.webview.postMessage({ type: "explanation", explanation, ...(proposed ? { proposal: { id: proposed.id, changes } } : {}) });
+          if (explanation) void webviewPanel.webview.postMessage({ type: "explanation", explanation, contradictions: reply.contradictions, ...(proposed ? { proposal: { id: proposed.id, changes } } : {}) });
           if (text) show({ kind: "said", text });
+          for (const item of reply.contradictions) show({ kind: "warning", text: `Contradiction: ${item}` });
         }
         show({ kind: "end", text: reply ? "" : "Not sent." });
         report("idle");

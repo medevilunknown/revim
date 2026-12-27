@@ -1,6 +1,6 @@
 // The Revim canvas: rendering, navigation, live updates and the chrome around them.
 import { route, type Box, type End } from "./routing.js";
-import { GraphIndex, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
+import { GraphIndex, findContradictions, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
 import { el, glyph, icon, iconButton, svg } from "./dom.js";
 import { CERTAINTY, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { History, compareGraphs, describeDiff } from "./history.js";
@@ -131,7 +131,8 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     clear: () => { step = null; decorate(); shell.focus(); },
     approve: ({ id }) => host.post({ type: "applyProposal", id }),
     nodeName: id => { const node = index.nodes.get(id); return node ? nodeTitle(node) : id; },
-    evidenceName: id => documentModel?.evidence?.find(item => item.id === id)?.summary ?? id
+    evidenceName: id => documentModel?.evidence?.find(item => item.id === id)?.summary ?? id,
+    ...(host.capabilities.source ? { open: source => host.post({ type: "openSource", source }) } : {})
   });
   const inspector = createInspector(inspectorRoot, {
     host, history, closedSections, persist, readOnly,
@@ -273,10 +274,13 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     const rect = shell.getBoundingClientRect();
     const left = Math.min(...targets.map(box => box.x)) * scale + panX, right = Math.max(...targets.map(box => box.x + box.width)) * scale + panX;
     const top = Math.min(...targets.map(box => box.y)) * scale + panY, bottom = Math.max(...targets.map(box => box.y + box.height)) * scale + panY;
-    if (left >= 8 && top >= 8 && right <= rect.width - 8 && bottom <= rect.height - 48) return;
-    if (right - left > rect.width - 40 || bottom - top > rect.height - 90) { fit(); return; }
-    panX += rect.width / 2 - (left + right) / 2;
-    panY += (rect.height - 40) / 2 - (top + bottom) / 2;
+    // An open answer covers the bottom, so what it lights has to fit above it, unless that would leave no room at all.
+    const above = playerRoot.hidden ? Infinity : playerRoot.getBoundingClientRect().top - rect.top - 8, room = above >= 160 && above < rect.height - 48 ? above : rect.height - 48;
+    if (left >= 8 && top >= 8 && right <= rect.width - 8 && bottom <= room) return;
+    const narrower = Math.min(1, (rect.width - 40) / (right - left), (room - 24) / (bottom - top)), next = Math.max(MIN_SCALE, scale * narrower), ratio = next / scale;
+    // The middle of the targets, on the canvas, moves to the middle of the room.
+    const middleX = ((left + right) / 2 - panX) * ratio, middleY = ((top + bottom) / 2 - panY) * ratio;
+    scale = next; panX = rect.width / 2 - middleX; panY = room / 2 - middleY;
     applyTransform();
   }
 
@@ -1064,7 +1068,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       case "history": if (!documentModel) history.snapshots = message.snapshots; break;
       case "document": receiveDocument(message); break;
       case "analysisStatus": setStatus(message.status, message.message); break;
-      case "explanation": if (past) leavePast(); player.play(message.explanation, message.proposal); break;
+      case "explanation": if (past) leavePast(); player.play(message.explanation, message.proposal, message.contradictions ?? (documentModel ? findContradictions(documentModel, message.explanation.steps).map(item => item.text) : [])); break;
       case "proposal": player.settle(message.id, message.state, message.error); break;
       case "voice": inspector.composer.setVoice(message); break;
       case "attached": inspector.composer.attach(message.items); break;

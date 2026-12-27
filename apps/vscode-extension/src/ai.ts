@@ -19,7 +19,9 @@ export interface Extras { answerOnly?: boolean; files?: string[]; notes?: string
   /** Told what happens while the answer is on its way. */
   progress?: Progress;
   /** The conversation so far, as far as it may be sent. */
-  earlier?: (source: boolean) => string }
+  earlier?: (source: boolean) => string;
+  /** Earlier answers, which a new one should not contradict. */
+  answers?: (source: boolean) => string[] }
 export interface Progress { step(text: string, id?: string): void; thinking(text: string): void }
 interface Turn { role: "user" | "assistant"; text: string }
 interface Consent { destination: string; source: boolean }
@@ -356,11 +358,15 @@ export class Assistant {
     for (const what of ["the map", ...sent]) progress?.step(`Read ${what}`);
     const turns: Turn[] = [{ role: "user", text: prompt.user }];
     try {
-      let reply = readAssistantReply(await this.request(current, prompt, turns, signal, progress), document, author, question);
-      if (reply.errors.length) {
-        turns.push({ role: "user", text: `Problems with that reply:\n- ${reply.errors.slice(0, 20).join("\n- ")}\nSend the complete corrected JSON object.` });
-        progress?.step("Correct the answer");
-        reply = readAssistantReply(await this.request(current, prompt, turns, signal, progress), document, author, question);
+      const read = async () => readAssistantReply(await this.request(current, prompt, turns, signal, progress), document, author, question, extras.answers?.(consent.source));
+      let reply = await read();
+      const problems = [...reply.errors, ...reply.contradictions.map(text => `Contradiction: ${text} Check MAP, keep what is right, and say so if an earlier answer was wrong.`)];
+      if (problems.length) {
+        turns.push({ role: "user", text: `Problems with that reply:\n- ${problems.slice(0, 20).join("\n- ")}\nSend the complete corrected JSON object.` });
+        progress?.step(reply.errors.length ? "Correct the answer" : "Check a contradiction in the answer");
+        // A usable first answer is better than a broken second one. Its contradictions are shown with it.
+        const second = await read();
+        if (reply.errors.length || !second.errors.length) reply = second;
       }
       if (reply.errors.length) throw new Error(`the answer could not be used (${reply.errors[0]})`);
       return { ...reply, ...(extras.answerOnly ? { edits: [], preview: undefined } : {}), author, source: consent.source || Boolean(extras.files?.length) };

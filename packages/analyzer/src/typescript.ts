@@ -140,6 +140,19 @@ function builderAccess(call: ts.CallExpression): Omit<DataAccessReference, "line
   return { table: call.arguments[0].text.toLowerCase(), access: /^(?:insert|update|upsert|delete)$/.test(next) ? "writes" : "reads" };
 }
 
+/** The names an import, a re-export or `const { a } = require("x")` takes, as the module calls them. */
+function takenBy(node: ts.ImportDeclaration | ts.ExportDeclaration | ts.CallExpression): string[] {
+  if (ts.isCallExpression(node)) {
+    const holder = ts.isAwaitExpression(node.parent) ? node.parent.parent : node.parent;
+    if (ts.isPropertyAccessExpression(holder)) return [holder.name.text];
+    if (!ts.isVariableDeclaration(holder)) return [];
+    return ts.isObjectBindingPattern(holder.name) ? holder.name.elements.flatMap(item => { const name = item.propertyName ?? item.name; return !item.dotDotDotToken && ts.isIdentifier(name) ? [name.text] : []; }) : [];
+  }
+  if (ts.isExportDeclaration(node)) return node.exportClause && ts.isNamedExports(node.exportClause) ? node.exportClause.elements.map(item => (item.propertyName ?? item.name).text) : [];
+  const clause = node.importClause, bindings = clause?.namedBindings;
+  return [...(clause?.name ? [clause.name.text] : []), ...(bindings && ts.isNamedImports(bindings) ? bindings.elements.map(item => (item.propertyName ?? item.name).text) : [])];
+}
+
 function inspectSource(fileName: string, content: string): SourceFacts {
   const source = ts.createSourceFile(
     fileName,
@@ -153,9 +166,10 @@ function inspectSource(fileName: string, content: string): SourceFacts {
     ? { line: source.getLineAndCharacterOfPosition(diagnostics[0].start ?? 0).line + 1, message: ts.flattenDiagnosticMessageText(diagnostics[0].messageText, " ") }
     : undefined;
   const imports: ImportReference[] = [];
-  const add = (specifierNode: ts.Expression | undefined) => {
+  const add = (specifierNode: ts.Expression | undefined, takes: string[] = []) => {
     if (!specifierNode || !ts.isStringLiteralLike(specifierNode)) return;
     imports.push({
+      ...(takes.length ? { takes } : {}),
       specifier: specifierNode.text,
       line: source.getLineAndCharacterOfPosition(specifierNode.getStart(source)).line + 1
     });
@@ -175,19 +189,19 @@ function inspectSource(fileName: string, content: string): SourceFacts {
     if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) for (const access of tablesInQuery(literalText(node)!)) dataAccess.push({ ...access, line: lineOf(node) });
     if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) reexports.push(node.moduleSpecifier.text);
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      add(node.moduleSpecifier);
+      add(node.moduleSpecifier, takenBy(node));
     } else if (ts.isCallExpression(node) && node.arguments.length > 1) {
       const route = routeOf(node);
       if (route) routes.push({ ...route, line: source.getLineAndCharacterOfPosition(node.expression.getEnd()).line + 1 });
     } else if (ts.isCallExpression(node) && node.arguments.length === 1) {
       const argument = node.arguments[0];
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        add(argument);
+        add(argument, takenBy(node));
       } else if (
         ts.isIdentifier(node.expression) &&
         node.expression.text === "require"
       ) {
-        add(argument);
+        add(argument, takenBy(node));
       }
     }
     ts.forEachChild(node, visit);
@@ -336,6 +350,12 @@ function workspaceTarget(specifier: string, packages: WorkspacePackage[], knownP
   return undefined;
 }
 
+/** Tests often import the built file. Build folders are not read, so the source it was built from stands for it. */
+function builtFrom(file: string, knownPaths: Set<string>): string | undefined {
+  const parts = file.split("/"), at = parts.findIndex(part => /^(?:out|dist|lib|build)$/.test(part));
+  return at < 0 ? undefined : resolveSourcePath([...parts.slice(0, at), "src", ...parts.slice(at + 1)].join("/"), knownPaths);
+}
+
 function externalPackageName(specifier: string): string {
   if (specifier.startsWith("node:")) return specifier;
   if (builtinModules.includes(specifier)) return `node:${specifier}`;
@@ -354,8 +374,9 @@ export const typescript: LanguageAdapter = {
     const packages = workspacePackages(configFiles.filter(isManifest));
     const aliases = parsePathAliasConfigs(configFiles.filter(file => /^[tj]sconfig[\w.-]*\.json$/.test(path.posix.basename(file.path))), packages);
     return (importer, { specifier }) => {
+      const beside = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier));
       const file = specifier.startsWith(".")
-        ? resolveSourcePath(path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier)), paths)
+        ? resolveSourcePath(beside, paths) ?? builtFrom(beside, paths)
         : pathAliasTarget(importer, specifier, paths, aliases) ?? workspaceTarget(specifier, packages, paths);
       if (file) return [{ file }];
       if (/^(?:\.|@\/|~\/)/.test(specifier)) return [];

@@ -1,5 +1,6 @@
 // Turns a selection on the map and an objective into the small amount of context an agent needs to start.
 import type { Changeset, PartChange, ChangeArea } from "./changes.js";
+import { follow } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimDocument, RevimNode, RevimRelationship } from "./index.js";
 import { formatReference, type Reference } from "./references.js";
@@ -121,7 +122,7 @@ export function compileContext(document: RevimDocument, selection: Reference[], 
   if (document.vision && (wanted.length || ids.length)) wanted.unshift(`- Goal of the product (${document.vision.approval}): ${oneLine(document.vision.statement)}`, ...(document.vision.budget ? [`- Budget: ${oneLine(document.vision.budget)}`] : []), ...(document.vision.resources?.length ? [`- The person already has: ${oneLine(document.vision.resources.join(", "))}`] : []));
 
   const reaching = new Set<string>();
-  for (const id of inside.size ? inside : new Set(edges.flatMap(edge => [edge.source, edge.target]))) for (const other of index.reach(id, "in").keys()) if (index.nodes.get(other)?.kind === "software:test") reaching.add(other);
+  for (const id of inside.size ? inside : new Set(edges.flatMap(edge => [edge.source, edge.target]))) for (const other of follow(index, id, "in").keys()) if (index.nodes.get(other)?.kind === "software:test") reaching.add(other);
   const tests = [...reaching].sort().map(id => `- ${place(index.nodes.get(id)!) ?? id}`);
 
   const changes = options.changeset ? options.changeset.areas.flatMap(partsOf).filter(part => inside.has(part.nodeId)).map(part => `- ${part.path ?? part.title}: ${part.facts.map(fact => fact.text).join(". ")}`) : [];

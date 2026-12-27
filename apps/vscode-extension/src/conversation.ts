@@ -43,6 +43,9 @@ export class Conversation {
   async applied(id: string): Promise<void> { await this.keep(this.all.map(item => item.id === id ? { ...item, outcome: "applied" } : item)); }
   async clear(): Promise<void> { await this.keep([]); }
 
+  /** Earlier answers by themselves, to compare a new one with. What may not be sent to an AI stays out here too, because a correction request quotes them. */
+  answers(source: boolean): string[] { return this.all.filter(item => source || !item.source).map(item => item.answer).filter(Boolean); }
+
   /** In words for an AI. Without permission to share source, answers that may quote it stay out. */
   describe(source: boolean, limit = 12_000): string {
     return newest(this.all.filter(item => source || !item.source).map(item => [

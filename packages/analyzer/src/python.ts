@@ -16,7 +16,7 @@ export const python: LanguageAdapter = {
     for (const match of code.matchAll(statement)) {
       const line = lineAt(match.index + match[0].length - match[0].trimStart().length);
       if (match[3]) for (const name of names(match[3])) imports.push({ specifier: name, line });
-      else if (match[1]?.trim()) imports.push({ specifier: match[1].replace(/\s/g, ""), line, names: names(match[2].split(";")[0]) });
+      else if (match[1]?.trim()) imports.push({ specifier: match[1].replace(/\s/g, ""), line, names: names(match[2].split(";")[0]), takes: names(match[2].split(";")[0]) });
     }
     const symbols: SymbolReference[] = [...code.matchAll(/^(?:async[ \t]+)?(?:def|class)[ \t]+([A-Za-z]\w*)/gm)].map(match => ({ name: match[1], line: lineAt(match.index) }));
     const routes: RouteReference[] = [...content.matchAll(/^[ \t]*@[\w.]+\.(get|post|put|patch|delete|route|websocket)\(\s*(?:path\s*=\s*)?["'](\/[^"'\n]*)["']([^\n]*)/gm)]

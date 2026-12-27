@@ -1,7 +1,9 @@
 // What a connected model is told about the map, and how its untrusted reply is turned into something safe to show.
 import { coverageWarning } from "./outline.js";
 import { applyEdits, GRAPH_EDIT_SCHEMA, MAX_EDITS, type EditResult } from "./edit.js";
+import { findContradictions } from "./contradictions.js";
 import { validateExplanation, type ExplanationStep, type RevimExplanation, type VisualAction } from "./explanation.js";
+import { follow } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import { REQUIREMENT_STATES, requirementsFor, visionReport } from "./vision.js";
 import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
@@ -73,13 +75,13 @@ export function describeNode(document: RevimDocument, id: string) {
   const node = index.nodes.get(id);
   if (!node) throw new Error(`No node has the id ${id}`);
   const link = (edge: RevimRelationship, other: string) => ({ connection: edge.id, kind: edge.kind, certainty: edge.certainty, node: other, title: nameOf(index.nodes.get(other)!), evidenceRefs: edge.evidenceRefs?.slice(0, 5) });
-  const affected = index.reach(id, "in");
+  const affected = [...follow(index, id, "in").values()].map(hop => hop.distance);
   const refs = new Set([...(node.evidenceRefs ?? []), ...(node.claims ?? []).flatMap(claim => claim.evidenceRefs)]);
   return {
     ...brief(index, node), summary: summaryOf(node), lineage: index.lineage(id).slice(1), detected: node.tags?.includes("auto-generated") ?? false,
     sources: node.sources?.slice(0, 20), claims: node.claims, children: index.children(id).slice(0, 100).map(child => brief(index, child)),
     reliesOn: index.outgoing(id).slice(0, 60).map(edge => link(edge, edge.target)), usedBy: index.incoming(id).slice(0, 60).map(edge => link(edge, edge.source)),
-    couldAffect: { direct: [...affected.values()].filter(distance => distance === 1).length, indirect: [...affected.values()].filter(distance => distance > 1).length, note: "Reachability through recorded connections, not proof of breakage" },
+    couldAffect: { direct: affected.filter(distance => distance === 1).length, indirect: affected.filter(distance => distance > 1).length, note: "Reachability through recorded connections, not proof of breakage" },
     requirements: requirementsFor(document, index, id).map(({ id: requirement, title, approval }) => ({ id: requirement, title, approval })),
     notes: (document.annotations ?? []).filter(item => item.nodeId === id), evidence: (document.evidence ?? []).filter(item => refs.has(item.id)).slice(0, 40)
   };
@@ -106,6 +108,7 @@ const SYSTEM = [
   "Reply with one JSON object and nothing else:",
   "{\"title\": string, \"steps\": [{\"text\": string, \"certainty\": \"confirmed\"|\"inferred\"|\"proposed\"|\"unknown\", \"evidenceRefs\": string[], \"nodeIds\": string[], \"relationshipIds\": string[]}], \"edits\": object[]}",
   "steps: 1 to 6 short steps, each one or two plain sentences for a reader who may not write code. nodeIds and relationshipIds are what that step points at on the map. Use only ids that appear in MAP.",
+  "Give one conclusion. The first step answers the question, and the others support it. Steps must agree with each other, with MAP and with EARLIER. If you now see that an earlier answer was wrong, or that something changed, say so in the first step.",
   "certainty is confirmed only when evidenceRefs names evidence that supports the sentence. Say unknown when the map does not tell you. Never present a guess as a fact.",
   "certainty is proposed only for something you suggest yourself or that MAP marks as planned.",
   "edits: leave it as [] unless the reader asked to change, name, group, plan or draw something, or a step of yours suggests a change that the map can show. Then put the edits for it here. Revim shows edits to the reader for approval; you never touch source code.",
@@ -147,7 +150,9 @@ export function redactSecrets(content: string): string {
     .replace(/(:\/\/[^\s:/@]+:)[^\s@/]+@/g, "$1[redacted]@");
 }
 
-export interface AssistantReply { explanation?: RevimExplanation; edits: unknown[]; preview?: EditResult; errors: string[] }
+export interface AssistantReply { explanation?: RevimExplanation; edits: unknown[]; preview?: EditResult; errors: string[];
+  /** Statements that cannot both be true. The answer can still be shown, together with these. */
+  contradictions: string[] }
 
 /**
  * What a reply offers the reader to approve: the previewed changes, or an empty list when it only describes a
@@ -173,9 +178,9 @@ const strings = (value: unknown, known: { has(id: string): boolean }): string[] 
  * Reads a model's reply. Identities that are not on the map are dropped and unsupported certainty is lowered, so a
  * weak model produces a modest explanation rather than a false one. Edits are only previewed; the caller applies them.
  */
-export function readAssistantReply(text: string, document: RevimDocument, author: string, question: string): AssistantReply {
+export function readAssistantReply(text: string, document: RevimDocument, author: string, question: string, earlier: string[] = []): AssistantReply {
   const value = extractJson(text) as { title?: unknown; steps?: unknown; edits?: unknown } | undefined;
-  if (!value || typeof value !== "object") return { edits: [], errors: ["The reply was not a JSON object"] };
+  if (!value || typeof value !== "object") return { edits: [], errors: ["The reply was not a JSON object"], contradictions: [] };
   const index = new GraphIndex(document);
   const evidence = new Map((document.evidence ?? []).map(item => [item.id, item]));
   const steps = (Array.isArray(value.steps) ? value.steps : []).slice(0, 20).flatMap((raw, position): ExplanationStep[] => {
@@ -203,5 +208,9 @@ export function readAssistantReply(text: string, document: RevimDocument, author
     errors.push(...preview.errors);
   }
   if (!explanation && !edits.length) errors.push("The reply contained no steps and no edits");
-  return { explanation, edits, preview, errors };
+  const ids = (step: ExplanationStep, type: "nodeIds" | "relationshipIds") => step.actions.flatMap(action => action.type !== "dim-others" && type in action ? (action as unknown as Record<typeof type, string[]>)[type] : []);
+  const contradictions = findContradictions(document, steps.map(step => ({ text: step.text, certainty: step.certainty, nodeIds: ids(step, "nodeIds"), relationshipIds: ids(step, "relationshipIds") })), { earlier, edits });
+  // What is contradicted cannot also count as confirmed.
+  for (const { statements } of contradictions) for (const at of statements) if (steps[at]?.certainty === "confirmed") steps[at].certainty = "inferred";
+  return { explanation, edits, preview, errors, contradictions: contradictions.map(item => item.text) };
 }
