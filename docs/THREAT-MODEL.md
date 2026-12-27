@@ -18,7 +18,7 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | `.revim` file to editor | JSON | Validated. Text is shown literally |
 | Webview to extension | Messages | Each type is checked. Paths must stay inside the workspace |
 | Agent to MCP server | Tool calls over stdin and stdout | One folder. No port. No command execution. No source writes |
-| Harness to local programs | Approved commands | Started without a shell after a person approves the exact commands. Separate Git copy. Few environment variables. Time limits |
+| Harness to local programs | Approved commands | Started without a shell after a person approves the exact commands. Separate Git copy. Few environment variables. Time limits. With `--sandbox`, checks run in a container |
 | Project folder `.revim` to editor | Records of runs, tasks and connected agents | Fields and sizes are checked. The folder ignores itself in Git |
 | Microphone to transcriber | Sound | Both programs run on this computer. The recording is deleted after use |
 | Extension to AI service | Question and part of the map | Only after consent per project and destination. Secrets removed by pattern |
@@ -38,13 +38,30 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Hostile language description | A project adds a pattern that never finishes, or hides its own code from the map | Descriptions are data with fixed fields, patterns that cannot run away, a size limit, no code, and no way to replace a language Revim reads. Tested with hostile text | A description can leave out what it likes in its own language |
 | Dependency compromise | A bad release of a bundled library | Lockfile, few libraries, `npm audit` | A compromise nobody has reported yet |
 | Lying evidence | A test link that does not test the claim | A link shows "Test linked. Result unknown", never "Confirmed" | A person who confirms without checking |
-| Harness runs something else | A project changes the commands after approval | Approval covers a digest of the exact commands and request | It is not a sandbox: an approved program has your access |
+| Harness runs something else | A project changes the commands after approval | Approval covers a digest of the exact commands and request, and of the sandbox | Without `--sandbox`, an approved program has your access. Agents and scans always do |
 | Hostile update | A false or changed package reaches installed copies | Fixed repository and file name, https, a newer version only, and the checksum GitHub reports. The job that publishes runs no project code and works only from `main` | Whoever controls the repository can publish. The checksum comes from GitHub too, so it does not guard against that. Turn off `revim.autoUpdate` to decide yourself |
 | Hostile tool description | A shared manifest hides an instruction or a script link | Fixed fields only, https links only, never executed, commands shown before a run | A description can still mislead a reader |
 | Request text reaching a shell | `$(…)` in a question sent to an agent | The typed command is fixed. The agent fetches the request through Revim | A person who pastes a request into a shell |
 | False presence | A project contains a note that claims an agent is connected | The process must be running, and only its name and times are shown | A note naming another running process |
 | Inventory misuse | Listing tools reveals habits | Runs only when asked, names only, stays local unless an agent asks for it | An agent passes the list to its provider |
 
+## The sandbox for checks
+
+`revim run --sandbox` expects project code that is hostile: it tries to read secrets, reach the network, change the computer, use every resource or lie about its result. How it works is in [AGENT-HARNESS.md](AGENT-HARNESS.md#sandbox).
+
+| Threat | Protection | What remains |
+|---|---|---|
+| Reading secrets | One folder, a copy. No environment variables, no Docker socket | Secrets that are committed to the project are in the copy. Without a network they can only end up in the output, where known patterns are removed |
+| Leaving over the network | No network | The package step has one. It holds only package files, so names of packages reach the registry. A hostile image could also reach your local network in that step |
+| Changing the computer | Read-only system, an ordinary user instead of root, no capabilities | The kernel is shared, so a flaw in it or in Docker is a way out. On macOS and Windows that kernel belongs to Docker's virtual machine |
+| Tricking Git on the computer | `.git` is not in the copy, and nothing comes back from it | None known |
+| Escaping through links | Links are copied as links. Installed packages are moved only between real folders | None known |
+| Using every resource | Limits on memory, processors, processes, time and `/tmp` | **Disk space is not limited:** a check can fill the disk through its folder until the time limit ends it. The folder is deleted afterwards |
+| Outliving the run | The container is removed on success, failure, time limit and Ctrl+C | If Revim itself is killed, the container keeps running. `docker ps` shows it as `revim-run-…` |
+| Lying about the result | Exit code, output, revision and image are recorded | A check that prints "passed" and exits with 0 is believed. Read what it checks |
+
+If Revim runs as root on Linux, so does the check, without capabilities.
+
 ## Not covered yet
 
-Executable plug-ins, sandboxed execution, remote hosts and shared servers do not exist in Revim. Each needs its own section here **before** it is built. The sandbox design is in [AGENT-HARNESS.md](AGENT-HARNESS.md).
+Executable plug-ins, a sandbox for agents, remote hosts and shared servers do not exist in Revim. Each needs its own section here **before** it is built.

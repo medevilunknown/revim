@@ -38,7 +38,7 @@ Status on 2026-12-26. One row for each part of the completion plan. "Automated" 
 | L21 | Add a tool description without changing the core | Verified | `registry/README.md` | Automated | Descriptions only, no executable adapters |
 | L22 | Keep, use, replace or remove advice | Verified | `packages/core/src/tools.ts` | Automated | Simple rules over the map. No preview of adopting a tool |
 | L23 | Compose, check and run a harness | Stand-in | `packages/core/src/harness.ts`, `packages/cli/src/runner.ts` | Automated, checks run for real | No real agent has been run. Five presets of the nine requested. Straight chains only |
-| L24 | Isolated execution | Partial | `packages/cli/src/runner.ts` | Automated | A separate Git copy protects your files. It is not a sandbox, and containers are not supported |
+| L24 | Isolated execution | Partial | `packages/cli/src/runner.ts`, `packages/cli/src/sandbox.ts` | Automated, with attacks on each limit | `--sandbox` isolates checks in Docker. Agents and scans run outside it, and disk space is not limited |
 | L25 | Unattended runs | Partial | `packages/cli/src/cli.ts` | Automated | One approved run. No scheduler |
 | L26 | Import scanner, test and crash reports | Verified | `packages/core/src/findings.ts` | Automated | SARIF, JUnit XML and stack traces. A crash is placed, its cause is not claimed |
 

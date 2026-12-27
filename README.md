@@ -188,7 +188,8 @@ Revim is an early version. This table separates what works from what is only pla
 | Automatic updates | Built and tested with a stand-in for GitHub, plus a real install into VS Code |
 | VS Code Marketplace | Not published. Install the file from GitHub, or from source |
 | Cost advice | Planned |
-| Agents isolated in a sandbox | Planned. Harness runs use a separate Git copy, which is not a sandbox |
+| Checks isolated in a sandbox | Works from the terminal with Docker: no network, no other files, limited memory and time. [What it does not stop](docs/THREAT-MODEL.md#the-sandbox-for-checks) |
+| Agents isolated in a sandbox | Planned. Agents in a harness run use a separate Git copy, which is not a sandbox |
 
 Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measurements are in the [development record](docs/DEVELOPMENT.md). The [completion ledger](docs/COMPLETION-LEDGER.md) lists every part of the plan, its evidence and what is missing.
 
@@ -218,6 +219,8 @@ node $CLI scan --force my-project      # update it, keeping your edits
 node $CLI validate architecture.revim
 node $CLI export architecture.revim    # one read-only HTML file, works offline
 node $CLI gaps my-project              # what is missing or unconfirmed
+node $CLI harness add checks-only my-project
+node $CLI run checks-only --sandbox --install my-project   # run its tests isolated, in Docker
 node $CLI resources                    # hardware and tools on this computer
 node $CLI edit edits.json my-project   # apply a list of map edits
 node $CLI mcp my-project               # serve the map to an agent
