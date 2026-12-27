@@ -621,7 +621,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     if (!documentModel || readOnly()) return "This view is read-only.";
     const { document: next, errors } = applyEdits(documentModel, edits, { author: "someone using the editor", reason: "Edited in the Vision panel", actor: "person" });
     if (!next) return errors.map(error => error.replace(/^edits\[\d+\]: /, "")).join("; ");
-    commit(document => { Object.assign(document, next); for (const key of ["vision", "requirements"] as const) if (!next[key]) delete document[key]; });
+    commit(document => { Object.assign(document, next); for (const key of ["vision", "requirements", "costs"] as const) if (!next[key]) delete document[key]; });
     return undefined;
   }
   function adopt(next: RevimDocument): void {

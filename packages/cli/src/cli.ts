@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
 import { parseRevim } from "@revim/format";
-import { HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, resolveReference, visionReport, type Intent, type ToolState } from "@revim/core";
+import { costLine, HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, resolveReference, visionReport, type Intent, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
@@ -40,6 +40,7 @@ const HELP = `Revim: see what your AI builds.
   revim export <file.revim> [out]          Write a self-contained, read-only HTML view
   revim edit <edits.json|-> [folder]       Apply a list of map edits. - reads standard input
   revim gaps [folder]                      List requirements and what nobody has confirmed
+  revim costs [folder]                     List what the project costs, each amount with its source and date
   revim changes [--since <commit>] [--until <commit>] [--json] [folder]
                                            Say what changed in the code since a commit (default: the last one)
   revim outline [part] [--folder <folder>] Print the whole map as short text: every file, what it is and what it uses
@@ -263,6 +264,12 @@ async function main(args: string[]): Promise<void> {
       console.log(`\n${REQUIREMENT_STATES[status.state].label}: ${requirement.title} (${requirement.priority ?? "should"})`);
       for (const criterion of status.criteria) console.log(`  ${{ passed: "confirmed", failed: "failed", recheck: "check again", "test-linked": "test linked, result unknown", unchecked: "not checked" }[criterion.state]}: ${criterion.text}`);
     }
+    return;
+  }
+  if (command === "costs") {
+    const costs = new MapStore(rest[0] ?? process.cwd()).read().document.costs ?? [];
+    if (!costs.length) console.log("No costs are recorded yet. That does not mean the project is free to run. Add them in the map's Vision panel.");
+    for (const cost of costs) console.log(costLine(cost, new Date()));
     return;
   }
   if (command === "edit") {

@@ -5,6 +5,7 @@ import { findContradictions } from "./contradictions.js";
 import { validateExplanation, type ExplanationStep, type RevimExplanation, type VisualAction } from "./explanation.js";
 import { connectionsOf, follow } from "./follow.js";
 import { GraphIndex } from "./graph.js";
+import { costsFor, describeCosts } from "./costs.js";
 import { REQUIREMENT_STATES, requirementsFor, visionReport } from "./vision.js";
 import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
 
@@ -83,6 +84,7 @@ export function describeNode(document: RevimDocument, id: string) {
     reliesOn: connectionsOf(index, id, "out").slice(0, 60).map(edge => link(edge, edge.target)), usedBy: connectionsOf(index, id, "in").slice(0, 60).map(edge => link(edge, edge.source)),
     couldAffect: { direct: affected.filter(distance => distance === 1).length, indirect: affected.filter(distance => distance > 1).length, note: "Reachability through recorded connections, not proof of breakage" },
     requirements: requirementsFor(document, index, id).map(({ id: requirement, title, approval }) => ({ id: requirement, title, approval })),
+    ...(document.costs?.length ? { costs: costsFor(document, index, id) } : {}),
     notes: (document.annotations ?? []).filter(item => item.nodeId === id), evidence: (document.evidence ?? []).filter(item => refs.has(item.id)).slice(0, 40)
   };
 }
@@ -115,7 +117,8 @@ const SYSTEM = [
   "Edit objects follow this JSON Schema:",
   JSON.stringify(GRAPH_EDIT_SCHEMA),
   "Detected nodes (ids starting with file:, group:, table: or external:) can be renamed, described and moved into a group you add with add_node, but not removed. When you add a group and then move nodes into it, give the group an explicit id. Mark anything not in the code yet with planned: true.",
-  "Requirements say what the product should do. Take them only from what the reader said; when you propose one yourself, say so. Everything you add is a suggestion that a person must approve. Never say a requirement is met because code is linked to it: name the acceptance criteria that nobody has confirmed. Respect the budget and resources the reader stated."
+  "Requirements say what the product should do. Take them only from what the reader said; when you propose one yourself, say so. Everything you add is a suggestion that a person must approve. Never say a requirement is met because code is linked to it: name the acceptance criteria that nobody has confirmed. Respect the budget and resources the reader stated.",
+  "Money: state an amount only if MAP or FILES holds it, and give its source and date in the same sentence. Never state a price from memory; say it is unknown and where the reader can look it up. An unknown cost is not zero. Do not add amounts of a different kind, currency or unit. Use add_cost only for an amount the reader gave you or that FILES holds."
 ].join("\n");
 
 const MAX_CONTEXT = 90_000;
@@ -127,12 +130,13 @@ export function assistantPrompt(document: RevimDocument, request: AssistantReque
   const map: Record<string, unknown> = {
     ...mapOverview(document, null),
     ...(document.vision || document.requirements?.length ? { requirements: describeVision(document) } : {}),
+    ...(document.costs?.length ? { costs: describeCosts(document).slice(0, 200) } : {}),
     ...(node ? { selected: describeNode(document, node.id) } : {}),
     ...(node?.parentId ? { around: mapOverview(document, node.parentId).parts } : {}),
     ...(everything ? { allNodes: document.nodes.map(({ id, title, parentId, presentation }) => ({ id, title: presentation?.title ?? title, parentId })), allConnections: document.relationships.slice(0, 400).map(({ id }) => id) } : {})
   };
   // Drop the least specific context first instead of cutting JSON in half.
-  for (const key of ["allConnections", "allNodes", "around", "planned", "connections", "requirements"]) if (JSON.stringify(map).length > MAX_CONTEXT) delete map[key];
+  for (const key of ["allConnections", "allNodes", "around", "planned", "connections", "costs", "requirements"]) if (JSON.stringify(map).length > MAX_CONTEXT) delete map[key];
   const files = (request.files ?? []).map(file => `--- ${file.path}\n${redactSecrets(file.content)}`).join("\n");
   return {
     system: SYSTEM,

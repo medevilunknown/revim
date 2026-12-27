@@ -15,7 +15,7 @@ const cut = (value: string, limit: number) => value.length > limit ? `${value.sl
 const oneLine = (value: string, limit = 160) => cut(value.replace(/\s+/g, " ").trim(), limit);
 
 /** Reading the map changes nothing, so it needs no permission. */
-const READS_MAP = ["overview", "outline", "find", "node", "explain", "selection", "vision"].map(name => `mcp__revim__revim_${name}`);
+const READS_MAP = ["overview", "outline", "find", "node", "explain", "selection", "vision", "costs"].map(name => `mcp__revim__revim_${name}`);
 const STYLE = "Your replies appear as plain text in a narrow chat panel inside Revim. Write short paragraphs without tables or headings.";
 const MAX_DETAIL = 6000, MAX_LINE = 32 * 1024 * 1024;
 

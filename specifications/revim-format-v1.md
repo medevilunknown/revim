@@ -15,6 +15,7 @@ not source code. Source code remains authoritative.
 - `evidence`: optional registry of where statements come from.
 - `vision`: optional goal of the product, in a person's words.
 - `requirements`: optional list of what the product should do.
+- `costs`: optional list of what the project costs, each amount with its source and date.
 
 What these mean is in the [semantic graph specification](semantic-graph-v1.md).
 
@@ -82,6 +83,26 @@ A requirement has `id`, `title`, `approval`, `requestedBy` and `criteria`, and o
   no longer matches, the result is shown as "Check again". Changes inside a function do not alter it.
 - `nodeIds` may name parts that no longer exist. That is information and must be kept.
 - The state of a requirement is never stored. Readers compute it, so it cannot go out of date.
+
+## Costs
+
+A cost has `id`, `title`, `kind`, `approval` and `statedBy`. `kind` is `recorded`, `price`, `allocated`,
+`estimated`, `forecast` or `unknown`.
+
+```json
+{
+  "id": "cost:database", "title": "Database", "kind": "recorded", "amount": "25.00", "currency": "USD",
+  "per": "month", "source": "Invoice of December 2026", "checkedAt": "2026-12-01",
+  "approval": "approved", "statedBy": "someone using the editor", "nodeIds": ["file:server/db.ts"]
+}
+```
+
+- Every kind except `unknown` needs `amount`, `currency`, `per`, `source` and `checkedAt`. A document with
+  an amount that lacks one of them is invalid. An `unknown` cost has no `amount`; show it as unknown, not as zero.
+- `amount` is a decimal in text, with at most eight places, so that it is never rounded.
+- `allocated`, `estimated` and `forecast` also need `workedOut`.
+- `provider`, `region`, `allowance`, `minimum` and `nodeIds` are optional. `nodeIds` may name lost parts.
+- A reader shows the source and date wherever it shows the amount.
 
 ## Writing
 

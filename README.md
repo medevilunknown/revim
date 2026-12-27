@@ -189,7 +189,8 @@ Revim is an early version. This table separates what works from what is only pla
 | Windows and Linux | Automated tests pass, including a real VS Code window on Linux. Not tried by hand |
 | Automatic updates | Built and tested with a stand-in for GitHub, plus a real install into VS Code |
 | VS Code Marketplace | Not published. Install the file from GitHub, or from source |
-| Cost advice | Planned |
+| Costs with source and date | Works in the Vision panel, `revim costs` and for agents. Someone enters each amount; Revim looks up no prices |
+| Cost totals, scenarios and advice | Planned |
 | Checks isolated in a sandbox | Works with Docker, from the terminal or with **Prepare in the sandbox** on a harness: no network, no other files, limited memory and time. [What it does not stop](docs/THREAT-MODEL.md#the-sandbox-for-checks) |
 | Agents isolated in a sandbox | Planned. Agents in a harness run use a separate Git copy, which is not a sandbox |
 
@@ -205,7 +206,7 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 - Closing the map stops Claude Code when it is working in the chat.
 - Routes are read without prefixes added in another file or an enclosing group, and Rails `resources` are not expanded.
 - Groups are guessed from folders and package descriptions until you name them.
-- Costs are not analysed. Security and quality problems come only from reports you import.
+- Costs are only what someone recorded. Revim cannot check that a source is right, and adds nothing together. Security and quality problems come only from reports you import.
 - A renamed file keeps its place, name and group, but history still shows it as one part removed and one added.
 - "Implemented" means found in source. It does not mean tested or working.
 
@@ -221,6 +222,7 @@ node $CLI scan --force my-project      # update it, keeping your edits
 node $CLI validate architecture.revim
 node $CLI export architecture.revim    # one read-only HTML file, works offline
 node $CLI gaps my-project              # what is missing or unconfirmed
+node $CLI costs my-project             # recorded costs, each with its source and date
 node $CLI harness add checks-only my-project
 node $CLI run checks-only --sandbox --install my-project   # run its tests isolated, in Docker
 node $CLI resources                    # hardware and tools on this computer

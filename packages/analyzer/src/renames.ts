@@ -16,6 +16,7 @@ export function followRenames(previous: Partial<GeneratedDocument>, generated: G
     })),
     relationships: relationships.map(edge => ({ ...edge, source: id(edge.source), target: id(edge.target) })),
     ...(previous.requirements ? { requirements: previous.requirements.map(item => item.nodeIds ? { ...item, nodeIds: item.nodeIds.map(id) } : item) } : {}),
+    ...(previous.costs ? { costs: previous.costs.map(item => item.nodeIds ? { ...item, nodeIds: item.nodeIds.map(id) } : item) } : {}),
     ...(previous.evidence ? { evidence: previous.evidence.map(item => item.kind === "test" && item.source ? { ...item, source: { ...item.source, path: file(item.source.path) } } : item) } : {}),
     ...(previous.annotations ? { annotations: previous.annotations.map(item => item.nodeId ? { ...item, nodeId: id(item.nodeId) } : item) } : {}),
     ...(previous.views ? { views: previous.views.map(view => ({ ...view, ...(view.scopeId ? { scopeId: id(view.scopeId) } : {}), ...(view.visibleNodeIds ? { visibleNodeIds: view.visibleNodeIds.map(id) } : {}) })) } : {})

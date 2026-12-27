@@ -1,5 +1,6 @@
 import type { RevimStep } from "./harness.js";
 import type { RevimRequirement, RevimVision } from "./vision.js";
+import type { RevimCost } from "./costs.js";
 
 export type RevimKind =
   | "product"
@@ -93,6 +94,8 @@ export interface RevimDocument {
   /** What the product should become. Stated by people; never inferred from code. */
   vision?: RevimVision;
   requirements?: RevimRequirement[];
+  /** What the project costs. Each amount carries its source and date. */
+  costs?: RevimCost[];
   nodes: RevimNode[];
   relationships: RevimRelationship[];
   evidence?: RevimEvidence[];
@@ -171,6 +174,7 @@ export * from "./explain.js";
 export * from "./contradictions.js";
 export * from "./patch.js";
 export * from "./vision.js";
+export * from "./costs.js";
 export * from "./edit.js";
 export * from "./assistant.js";
 export * from "./renames.js";

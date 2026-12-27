@@ -84,3 +84,13 @@ test("group connections stay small however many imports they stand for", () => {
   assert.equal(edge.evidenceRefs.length, 12);
   assert.match(edge.label, /^40 imports/);
 });
+
+test("a cost survives reading the source again and follows a renamed file", () => {
+  const before = customised();
+  const cost = { id: "c", title: "Card fees", kind: "price", amount: "0.25", currency: "EUR", per: "payment", source: "https://example.com/fees", checkedAt: "2026-12-01", approval: "approved", statedBy: "Ada", nodeIds: ["file:src/pay/card.ts"] };
+  before.costs = [cost];
+  assert.deepEqual(mergeGeneratedDocument(analyzeSources("P", files(base)), structuredClone(before)).costs, [cost]);
+  const { "src/pay/card.ts": card, ...rest } = base;
+  const after = analyzeSources("P", files({ ...rest, "src/pay/payment-card.ts": card, "src/pay/shop.ts": 'import { charge } from "./payment-card"; import "react";' }));
+  assert.deepEqual(mergeGeneratedDocument(after, before).costs, [{ ...cost, nodeIds: ["file:src/pay/payment-card.ts"] }]);
+});

@@ -135,3 +135,7 @@ It is exact for the two supported languages and already a dependency. **Revisit*
 ## 1. `.revim` is JSON in a text editor
 
 People can read it, Git can merge it, and VS Code supplies save, undo and backup.
+
+## 32. An amount without a source and date is not a valid cost (2026-12-27)
+
+The rule is in one function that the file format and every edit use, so no surface can store or show a bare amount. This replaces the part of decision 19 about costs. **Not done on purpose:** totals. Two invoices for the same service, or a price beside an invoice, look addable and are not, so a wrong total would be easy to make and hard to notice. **Deviation from the design:** a sixth label, Price, because a provider's price for one unit is neither spending nor an estimate.

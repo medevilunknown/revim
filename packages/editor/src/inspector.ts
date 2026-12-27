@@ -1,11 +1,12 @@
 // Inspector panels: overview, node, connection and history.
-import { CELL, QUESTIONS, coverageSummary, coverageWarning, connectionsOf, follow, insideOf, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
+import { CELL, QUESTIONS, costsFor, coverageSummary, coverageWarning, connectionsOf, follow, insideOf, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
 import { CERTAINTY, PLANES, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { describeDiff, type History } from "./history.js";
 import { createComposer } from "./composer.js";
 import type { EditorHost } from "./host.js";
 import { listIcons } from "./icons.js";
+import { costSummary } from "./costs.js";
 import { createVisionPanel, stateBadge } from "./vision.js";
 import type { ViewEdge } from "./view.js";
 import { createWorkPanels, type WorkActions } from "./work.js";
@@ -108,6 +109,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
     const claims = node.claims ?? [];
     const documented = claims.filter(claim => claim.plane === "documented" || claim.plane === "desired");
     const outgoing = connectionsOf(index, id, "out");
+    const costs = costsFor(ctx.document(), index, id);
     const incoming = connectionsOf(index, id, "in");
     const children = index.children(id);
     const sources = node.sources ?? [];
@@ -139,6 +141,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
       section("how", "How it works", symbols.length ? plural(symbols.length, "export") : undefined,
         symbols.length ? el("div", { class: "rows" }, ...capped(symbols, 6, source => sourceRow(source, source.symbol)))
           : paragraph(children.length ? "Open it to see its parts and how they connect." : "No exported symbols were detected.", "quiet")),
+      costs.length ? section("costs", "Costs", String(costs.length), el("div", { class: "costs" }, ...capped(costs, 6, cost => el("div", { class: "cost" }, el("h4", {}, cost.title), costSummary(cost)))), el("button", { type: "button", class: "text-button", onclick: () => ctx.openVision() }, "Open costs in the Vision panel")) : "",
       section("connections", "Connections", String(outgoing.length + incoming.length), el("div", { class: "rows" },
         ...(outgoing.length || incoming.length ? [
           ...capped(outgoing, 8, edge => nodeRow(index.nodes.get(edge.target), edge.target, relation(edge.kind).out)),

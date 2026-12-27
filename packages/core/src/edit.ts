@@ -2,6 +2,7 @@
 import { GraphIndex } from "./graph.js";
 import { layeredLayout } from "./layout.js";
 import { repairReferences } from "./patch.js";
+import { AMOUNT_FIELDS, newCostProblems, type CostKind, type RevimCost } from "./costs.js";
 import { criterionTests, isInCode, requirementBasis, type RevimPriority, type RevimRequirement } from "./vision.js";
 import type { RevimCertainty, RevimClaim, RevimDocument, RevimKind, RevimNode, RevimPlane, RevimRelationship, RevimTone, SourceReference } from "./index.js";
 
@@ -22,7 +23,12 @@ export type GraphEdit =
   | { op: "update_requirement"; id: string; title?: string; text?: string; priority?: RevimPriority; criteria?: string[]; dependsOn?: string[]; budget?: string; questions?: string[]; approved?: boolean }
   | { op: "remove_requirement"; id: string }
   | { op: "link_requirement"; id: string; nodeIds: string[]; unlink?: boolean }
-  | { op: "check_criterion"; id: string; criterionId: string; result?: "passed" | "failed" | "unchecked"; sources?: SourceReference[] };
+  | { op: "check_criterion"; id: string; criterionId: string; result?: "passed" | "failed" | "unchecked"; sources?: SourceReference[] }
+  | ({ op: "add_cost"; id?: string; title: string; kind: CostKind; nodeIds?: string[] } & CostFields)
+  | ({ op: "update_cost"; id: string; title?: string; kind?: CostKind; nodeIds?: string[]; approved?: boolean } & CostFields)
+  | { op: "remove_cost"; id: string };
+/** `text` says how a share, an estimate or a forecast was worked out. */
+interface CostFields { provider?: string; amount?: string; currency?: string; per?: string; region?: string; allowance?: string; minimum?: string; source?: string; checkedAt?: string; text?: string }
 
 export interface EditOptions {
   /** A person can approve requirements and confirm results. Everyone else can only suggest. Defaults to "agent". */
@@ -48,22 +54,22 @@ export const GRAPH_EDIT_SCHEMA = {
   required: ["op"],
   additionalProperties: false,
   properties: {
-    op: { type: "string", enum: ["add_node", "update_node", "remove_node", "connect", "disconnect", "set_claim", "annotate", "remove_annotation", "describe_project", "arrange", "set_vision", "add_requirement", "update_requirement", "remove_requirement", "link_requirement", "check_criterion"] },
-    id: text("Node id (add_node: optional new id; update_node, remove_node, set_claim, annotate), connection id (disconnect) or annotation id (remove_annotation), requirement id (requirement operations)", 300),
+    op: { type: "string", enum: ["add_node", "update_node", "remove_node", "connect", "disconnect", "set_claim", "annotate", "remove_annotation", "describe_project", "arrange", "set_vision", "add_requirement", "update_requirement", "remove_requirement", "link_requirement", "check_criterion", "add_cost", "update_cost", "remove_cost"] },
+    id: text("Node id (add_node: optional new id; update_node, remove_node, set_claim, annotate), connection id (disconnect) or annotation id (remove_annotation), requirement id (requirement operations) or cost id (cost operations)", 300),
     title: text("Short name", 120),
     summary: text("One or two plain sentences on what it does", 1000),
-    kind: text(`Node kind, one of: ${KINDS.join(", ")}. For connect: uses, depends-on, reads, writes, sends, receives, calls, implements, tests`, 80),
+    kind: text(`Node kind, one of: ${KINDS.join(", ")}. For connect: uses, depends-on, reads, writes, sends, receives, calls, implements, tests. For add_cost: recorded (from an invoice), price (what a provider asks for one unit), allocated, estimated, forecast, or unknown (no amount)`, 80),
     parentId: { type: ["string", "null"], description: "Containing node id. null moves the node to the top level" },
     sources: { type: "array", maxItems: 50, description: "Source files, relative to the project", items: { type: "object", required: ["path"], additionalProperties: false, properties: { path: { type: "string", maxLength: 500 }, line: { type: "integer", minimum: 1 }, symbol: { type: "string", maxLength: 200 } } } },
     planned: { type: "boolean", description: "true when this does not exist in the code yet" },
     tone: { type: "string", enum: ["violet", "blue", "green", "teal", "cyan", "amber", "orange", "pink", "neutral"] },
-    source: text("connect: id of the node that depends, calls or sends", 300),
+    source: text("connect: id of the node that depends, calls or sends. add_cost: where you read the amount, as an https address or the name of an invoice. Never from memory", 300),
     target: text("connect: id of the node it depends on, calls or sends to", 300),
     label: text("Short text shown with the connection", 120),
     evidenceRefs: { type: "array", maxItems: 100, items: { type: "string" }, description: "Existing evidence ids" },
     plane: { type: "string", enum: ["desired", "documented", "built", "deployed", "observed", "verified"] },
     certainty: { type: "string", enum: ["confirmed", "inferred", "proposed", "unknown"] },
-    text: text("Claim or note text; set_vision: what the product should do and for whom; requirements: why it matters", 4000),
+    text: text("Claim or note text; set_vision: what the product should do and for whom; requirements: why it matters; costs: how a share, estimate or forecast was worked out", 4000),
     name: text("Project name", 120),
     description: text("What the project is for", 1000),
     priority: { type: "string", enum: ["must", "should", "could"] },
@@ -72,11 +78,19 @@ export const GRAPH_EDIT_SCHEMA = {
     questions: { ...list("What is still undecided"), maxItems: 30 },
     budget: text("Limit in the person's own words", 300),
     resources: { ...list("Tools, subscriptions, hardware and skills the person said they have"), maxItems: 50 },
-    nodeIds: { ...list("Parts of the map that fulfil the requirement"), maxItems: 100 },
+    nodeIds: { ...list("Parts of the map that fulfil the requirement, or that the cost pays for"), maxItems: 100 },
     unlink: { type: "boolean", description: "link_requirement: true removes the links instead" },
     criterionId: text("check_criterion: id of the criterion", 300),
     result: { type: "string", enum: ["passed", "failed", "unchecked"], description: "check_criterion: only a person can record passed" },
-    approved: { type: "boolean", description: "update_requirement: only a person can approve" },
+    approved: { type: "boolean", description: "update_requirement and update_cost: only a person can approve" },
+    provider: text("Who charges for it", 120),
+    amount: text("Exact amount as text, such as \"25.00\". Leave it out when the cost is unknown", 24),
+    currency: text("Three-letter code, such as USD", 3),
+    per: text("What the amount buys: month, year, once, 1,000 minutes", 60),
+    region: text("Where the price applies", 80),
+    allowance: text("What is free before charges start", 200),
+    minimum: text("Smallest charge", 200),
+    checkedAt: text("Day you read the amount from its source, as YYYY-MM-DD", 10),
     scopeId: { type: ["string", "null"], description: "arrange: the group whose contents to lay out; null or omitted for the top level" }
   }
 } as const;
@@ -152,6 +166,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
   const newcomers: RevimNode[] = [];
   const person = options.actor === "person";
   const requirements = new Map((next.requirements ?? []).map(item => [item.id, item]));
+  const costs = new Map((next.costs ?? []).map(item => [item.id, item]));
   const log = (requirement: RevimRequirement, change: string) => { requirement.history = [...(requirement.history ?? []), { at: now.toISOString(), by: author, change: change.slice(0, 300) }].slice(-50); };
   /** Criteria keep their identity and result while their wording is unchanged. */
   const criteriaFrom = (texts: string[], current: RevimRequirement["criteria"]): RevimRequirement["criteria"] => {
@@ -198,7 +213,61 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
       if (wrong !== undefined) fail(wrong === own ? "a requirement cannot depend on itself" : `no requirement has the id ${wrong}`);
       return wrong === undefined;
     };
+    const needCost = (id: string | undefined): RevimCost | undefined => {
+      const cost = id === undefined ? undefined : costs.get(id);
+      if (!cost) fail(id === undefined ? "id is required" : `no cost has the id ${id}`);
+      else if (!person && cost.approval === "approved") fail(`a person approved the cost "${cost.title}", so it cannot be changed here. Suggest a new one instead`);
+      else return cost;
+      return undefined;
+    };
+    /** Writes the given fields into a cost, and reports what is wrong with the result. An empty field is cleared. */
+    const fillCost = (cost: RevimCost, from: CostFields & { title?: string; kind?: CostKind; nodeIds?: string[] }): boolean => {
+      const { op: _op, id: _id, approved: _approved, text: workedOut, nodeIds, ...fields } = from as typeof from & { op?: string; id?: string; approved?: boolean };
+      const stray = Object.keys(fields).find(key => key !== "title" && key !== "kind" && key !== "provider" && !(AMOUNT_FIELDS as readonly string[]).includes(key));
+      if (stray) { fail(`${stray} does not belong to a cost`); return false; }
+      const target = cost as unknown as Record<string, unknown>;
+      for (const [key, value] of Object.entries({ ...fields, workedOut })) if (value !== undefined) { if (value.trim()) target[key] = value.trim(); else delete target[key]; }
+      if (nodeIds) { if (nodeIds.length) cost.nodeIds = [...new Set(nodeIds)]; else delete cost.nodeIds; }
+      const missing = nodeIds?.find(id => !nodes.has(id)), problems = newCostProblems(cost, now);
+      if (missing) problems.push(`no node has the id ${missing}`);
+      problems.forEach(fail);
+      return !problems.length;
+    };
     switch (edit.op) {
+      case "add_cost": {
+        if (edit.id !== undefined && (!edit.id.trim() || costs.has(edit.id))) return fail(`the id ${edit.id} is already used or empty`);
+        const base = `cost:${slug(edit.title ?? "")}`;
+        let id = edit.id ?? base;
+        for (let suffix = 2; costs.has(id); suffix += 1) id = `${base}-${suffix}`;
+        const cost: RevimCost = { id, title: "", kind: edit.kind, approval: person ? "approved" : "suggested", statedBy: author };
+        if (!fillCost(cost, edit)) return;
+        costs.set(id, cost);
+        changes.push(`${person ? "Added" : "Suggested"} the cost ${cost.title} (${id}).`);
+        return;
+      }
+      case "update_cost": {
+        const cost = needCost(edit.id);
+        if (!cost) return;
+        if (edit.approved !== undefined && !person) return fail("only a person can approve a cost");
+        const { op: _op, id: _id, ...given } = edit;
+        if (!Object.values(given).some(value => value !== undefined)) return fail("nothing to update");
+        const toUnknown = edit.kind === "unknown" && cost.kind !== "unknown";
+        const restated = (["kind", "amount", "currency", "per"] as const).some(key => edit[key] !== undefined && edit[key].trim() !== cost[key]);
+        if (restated && !toUnknown && (edit.source === undefined || edit.checkedAt === undefined)) return fail("a new amount needs the source and the date it was read, not those of the old one");
+        if (toUnknown) for (const key of AMOUNT_FIELDS) delete cost[key];
+        if (!fillCost(cost, edit)) return;
+        if (restated) cost.statedBy = author;
+        if (edit.approved !== undefined) cost.approval = edit.approved ? "approved" : "suggested";
+        changes.push(`${edit.approved ? "Approved" : "Changed"} the cost ${cost.title}.`);
+        return;
+      }
+      case "remove_cost": {
+        const cost = needCost(edit.id);
+        if (!cost) return;
+        costs.delete(cost.id);
+        changes.push(`Removed the cost ${cost.title}.`);
+        return;
+      }
       case "set_vision": {
         if (!edit.text?.trim()) return fail("text is required");
         if (!person && next.vision?.approval === "approved") return fail("a person approved the current vision. Ask them to change it in Revim");
@@ -365,6 +434,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
         next.relationships = next.relationships.filter(edge => edge.source !== node.id && edge.target !== node.id);
         // Removing a part on purpose is not a lost link.
         for (const requirement of requirements.values()) if (requirement.nodeIds?.includes(node.id)) { requirement.nodeIds = requirement.nodeIds.filter(id => id !== node.id); if (!requirement.nodeIds.length) delete requirement.nodeIds; log(requirement, `Unlinked ${nameOf(node)}, which was removed`); }
+        for (const cost of costs.values()) if (cost.nodeIds?.includes(node.id)) { cost.nodeIds = cost.nodeIds.filter(id => id !== node.id); if (!cost.nodeIds.length) delete cost.nodeIds; }
         changes.push(`Removed ${nameOf(node)}.`);
         return;
       }
@@ -448,6 +518,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
   if (errors.length) return { changes: [], errors };
 
   if (requirements.size) next.requirements = [...requirements.values()]; else delete next.requirements;
+  if (costs.size) next.costs = [...costs.values()]; else delete next.costs;
   if (reported) (next.evidence ??= []).push({ id: reportId, kind: "agent-report", summary: `${author}: ${options.reason || "no reason given"}`.slice(0, 500), capturedAt: now.toISOString() });
   placeInFreeSpace(next, newcomers);
   return { document: repairReferences(next), changes, errors };

@@ -50,7 +50,7 @@ Status on 2026-12-26. One row for each part of the completion plan. "Automated" 
 | L31 | Watching for new tool versions and advisories | Needs scheduled network access. The registry only carries the date each entry was checked |
 | L32 | Community submissions beyond a pull request | Needs maintainers who review them |
 | L33 | Projection of a design system on the map | Not started |
-| L34 | Advice on cost and resources | Not started. Prices need a dated source for each provider |
+| L34 | Advice on cost and resources | Started: costs are recorded with source and date. Advice is not started |
 | L35 | Real parsers, data flow and runtime for languages other than TypeScript and JavaScript | They are read as text today. Real parsers are next on the [roadmap](ROADMAP.md) |
 | L36 | Trying Revim on a private product | Needs access and permission from its owner |
 | L37 | Study with five people | Needs people |

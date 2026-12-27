@@ -12,6 +12,7 @@
 | `revim_explain` | Built-in answers, such as what a change could affect |
 | `revim_edit` | Up to 200 edits, applied together or not at all. `dryRun` only checks them |
 | `revim_vision` | The goal, each requirement, and what nobody has confirmed |
+| `revim_costs` | Recorded costs, each with its source, date and the parts it pays for |
 | `revim_resources` | Hardware and tool names of this computer |
 | `revim_undo` | Undo the last edit of this session |
 | `revim_refresh` | Read the source again |

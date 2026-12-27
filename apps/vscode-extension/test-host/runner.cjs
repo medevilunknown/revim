@@ -173,7 +173,15 @@ exports.run = async () => {
     async function visionChecks() {
     // The Vision panel: a person writes down the goal, links code, and is the only one who can confirm a result.
     const requirement = () => (graph().requirements ?? [])[0];
-    const type = async ({ press, send, evaluate }, selector, text) => { await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`); await press(selector); await send('Input.insertText', { text }); };
+    const landed = async (evaluate, selector, text) => { const { value, active, focused } = await evaluate(`const item = document.querySelector(${JSON.stringify(selector)}); return { value: item.value, active: document.activeElement === item, focused: document.hasFocus() }`); assert.ok(value.includes(text), `the text typed into ${selector} is there (it holds "${value}", active ${active}, window focused ${focused})`); };
+    // Another test window can take the keyboard between the click and the text, so the click is repeated when the cursor did not stay.
+    const type = async ({ press, send, evaluate }, selector, text) => {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`); await press(selector);
+        if (await evaluate(`return document.activeElement === document.querySelector(${JSON.stringify(selector)})`)) break;
+      }
+      await send('Input.insertText', { text }); await landed(evaluate, selector, text);
+    };
     const has = (evaluate, text) => evaluate(`return [...document.querySelectorAll('.requirement button')].some(button => button.textContent.trim() === ${JSON.stringify(text)})`);
     await canvas(async tools => {
       await tools.press('[aria-label^="Vision"]');
@@ -204,6 +212,31 @@ exports.run = async () => {
     await write('src/main.ts', 'import { helper } from "./helper";\nexport const main = helper;\n');
     await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.requirement.state-recheck'))`)), 'a change in what the code relies on asks for a new check');
     checks.push('Changing what the linked code relies on asks for the result to be checked again');
+    // A cost is saved only with its source, and the panel shows both beside the amount.
+    // Fields get the focus without a mouse: a window that lies behind another one takes five seconds for each mouse move.
+    const fill = async ({ evaluate, send }, selector, text) => { await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`); await send('Input.insertText', { text }); await landed(evaluate, selector, text); };
+    await canvas(async tools => {
+      await pressText(tools, '[data-section="vision-costs"]', 'Add a cost');
+      await fill(tools, '.cost-form input[placeholder^="For example"]', 'Hosting');
+      await fill(tools, '.cost-form input[placeholder="25.00"]', '12.50');
+      await fill(tools, '.cost-form input[placeholder="USD"]', 'eur');
+      await fill(tools, '.cost-form input[placeholder="month"]', 'month');
+      await pressText(tools, '.cost-form', 'Add cost');
+    });
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return /needs its source/.test(document.querySelector('.cost-form .form-error')?.textContent)`)), 'an amount without a source is refused with the reason');
+    assert.equal(graph().costs, undefined);
+    await canvas(async tools => { await fill(tools, '.cost-form input[placeholder^="https"]', 'https://example.com/pricing'); await pressText(tools, '.cost-form', 'Add cost'); });
+    await eventually(() => graph().costs?.[0]?.amount === '12.50' && graph().costs[0].approval === 'approved', 'the typed cost reaches the document');
+    const { checkedAt } = graph().costs[0];
+    assert.match(checkedAt, /^\d{4}-\d{2}-\d{2}$/);
+    await eventually(() => canvas(({ evaluate }) => evaluate(`const cost = document.querySelector('.cost'); return Boolean(cost && ['EUR 12.50 per month', 'Recorded', 'https://example.com/pricing', '${checkedAt}'].every(text => cost.textContent.includes(text)) && cost.querySelector('a[href="https://example.com/pricing"]'))`)), 'the panel shows the amount with its source and date');
+    // Changing the amount of an old record moves its date to today.
+    const old = { ...graph(), costs: [{ ...graph().costs[0], checkedAt: '2026-01-05' }] };
+    await write('architecture.revim', JSON.stringify(old));
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.cost-outdated'))`)), 'an old amount is marked');
+    await canvas(async tools => { await pressText(tools, '.cost', 'Edit'); await fill(tools, '.cost-form input[placeholder="25.00"]', '1'); await pressText(tools, '.cost-form', 'Save changes'); });
+    await eventually(() => graph().costs[0].amount !== '12.50' && graph().costs[0].checkedAt === checkedAt, 'a changed amount gets a new date');
+    checks.push('A cost typed in the panel is refused without a source, and shown with its source and date');
     }
     async function askChecks() {
     // A stand-in for an AI service. It answers in order and keeps what it was sent.
