@@ -108,7 +108,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
       const ref = `import-site:${file}:${reference.line}`;
       const summary = evidence.get(ref)?.summary;
       // One line can import several modules.
-      if (!summary) record(ref, `imports "${reference.specifier}"`, file, reference.line);
+      if (!summary) record(ref, `imports ${reference.takes?.length ? `${andMore(reference.takes, 6)} from ` : ""}"${reference.specifier}"`, file, reference.line);
       else if (!summary.includes(`"${reference.specifier}"`)) record(ref, `${summary}, "${reference.specifier}"`, file, reference.line);
       evidenceByEdge.set(edgeId, (evidenceByEdge.get(edgeId) ?? new Set()).add(ref));
       }

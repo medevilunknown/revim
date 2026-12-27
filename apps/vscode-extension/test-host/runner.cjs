@@ -231,10 +231,22 @@ exports.run = async () => {
       await canvas(async ({ press, evaluate }) => {
         await evaluate(`window.frameElement.style.width = '600px'`); await delay(300);
         assert.equal(await evaluate(`return getComputedStyle(document.querySelector('.inspector')).position`), 'absolute', 'the narrow layout is in use');
-        await press('.ask .chip'); await press('[data-control="next"]'); await press('[data-control="previous"]'); await press('[data-control="dismiss"]');
+        await press('.ask .chip'); assert.match(await evaluate(`return document.querySelector('.player p').textContent`), /Nothing on this map uses it/); assert.equal(await evaluate(`return Boolean(document.querySelector('[data-control="next"]'))`), false, 'one conclusion needs no steps'); await press('[data-control="dismiss"]');
         await evaluate(`window.frameElement.style.width = '100%'`); await delay(300);
       });
       checks.push('A question button shows its answer on top, also in a narrow window');
+      await write('src/helper.ts', 'export const helper = 2;\n'); await write('src/main.ts', '// The entry.\nimport { helper } from "./helper";\nexport const main = helper;\n');
+      await eventually(() => graph().relationships.some(edge => edge.source === 'file:src/main.ts' && edge.target === 'file:src/helper.ts'), 'the new import is on the map');
+      const helper = '[data-node-id="file:src/helper.ts"]';
+      await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('${helper}'))`)), 'the canvas shows the new file');
+      await canvas(async tools => { await tools.press(helper); await pressText(tools, '.ask', 'What could break if it changes?');
+        assert.match(await tools.evaluate(`return document.querySelector('.player p').textContent`), /^A change to helper\.ts can break 1 file\. It uses it directly\./);
+        assert.match(await tools.evaluate(`return document.querySelector('.player-work').textContent`), /main\.ts:2imports helper from "\.\/helper"/);
+        await tools.press('.player-work button'); });
+      await eventually(() => { const editor = vscode.window.activeTextEditor; return editor?.document.uri.path.endsWith('/src/main.ts') && editor.selection.active.line === 1; }, 'the place behind the answer opens');
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      await canvas(async tools => { await tools.press('[data-control="dismiss"]'); await tools.press(main); });
+      checks.push('An answer shows the work behind it, and each place opens in the code');
       await ask('What is a better name?');
       await player('This is where it starts.');
       const chat = () => canvas(({ evaluate }) => evaluate(`const log = document.querySelector('.work-log'), shown = item => Boolean(item?.getClientRects().length); return { request: log.querySelector('.request').textContent, steps: [...log.querySelectorAll('.steps .done')].map(item => item.textContent), text: log.textContent, working: Boolean(log.querySelector('.working')), title: shown(document.querySelector('.ask > h3')), chips: shown(document.querySelector('.ask > .chips')), box: document.querySelector('.composer textarea').value }`));

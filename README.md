@@ -62,7 +62,7 @@ Setup adds one file to your project, `architecture.revim`, and keeps one that is
 
 ### See what could break
 
-Select any part and pick a question. Revim answers from the map itself, without an AI, and shows the evidence.
+Select any part and pick a question. Revim answers from the map itself, without an AI. The answer says what is at risk and which tests to run, and lists the lines of code behind it. Click one to open it.
 
 ![Asking what could break if posts.ts changes. app.ts and the tests light up, and the answer is marked Confirmed](docs/images/impact.png)
 
@@ -122,7 +122,7 @@ The agent changes the map, never your code through Revim. Every change is checke
 
 Select a part and type a question under **Ask Revim**. If Claude Code is installed, its models are offered right away. **Another AI…** in the model menu switches to any of these:
 
-Your message starts a conversation in the panel. It shows the thinking when the AI shares it, each step and how it ended, and the answer.
+Your message starts a conversation in the panel. It shows the thinking when the AI shares it, each step and how it ended, and the answer. If the answer contradicts itself, the map or an earlier answer, Revim asks the AI to check it once and shows what still does not fit.
 
 | Choice | Needs |
 |---|---|

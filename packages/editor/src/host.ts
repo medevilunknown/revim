@@ -51,7 +51,7 @@ export interface WorkAnswer { allow: boolean; always?: boolean; answers?: string
 /** What happens while the coding agent works, in order. */
 /** `thinking` and `writing` carry the next piece of a text that is still growing; `said` is the whole of what was being written.
  * A step with an `id` is under way until `stepDone`. */
-export type WorkEvent = { kind: "request" | "thinking" | "writing" | "said" | "end"; text: string } | { kind: "step"; text: string; id?: string } | { kind: "stepDone"; id: string; failed?: boolean } | { kind: "question"; question: WorkQuestion } | { kind: "withdrawn"; id: string } | { kind: "clear" };
+export type WorkEvent = { kind: "request" | "thinking" | "writing" | "said" | "warning" | "end"; text: string } | { kind: "step"; text: string; id?: string } | { kind: "stepDone"; id: string; failed?: boolean } | { kind: "question"; question: WorkQuestion } | { kind: "withdrawn"; id: string } | { kind: "clear" };
 
 export type HostMessage =
   | { type: "document"; document: RevimDocument | null; error: string | null; revision?: string;
@@ -60,7 +60,9 @@ export type HostMessage =
   | { type: "history"; snapshots: Snapshot[] }
   | { type: "analysisStatus"; status: "pending" | "current" | "error" | "paused"; message: string }
   | { type: "sourcePreview"; nodeId: string; path?: string; line?: number; lines?: PreviewLine[]; error?: string }
-  | { type: "explanation"; explanation: RevimExplanation; proposal?: Proposal }
+  | { type: "explanation"; explanation: RevimExplanation; proposal?: Proposal;
+      /** Statements in it that cannot both be true. Without them the editor looks for itself. */
+      contradictions?: string[] }
   /** What became of a proposal after the reader pressed its button. */
   | { type: "proposal"; id: string; state: "ready" | "applied"; error?: string }
   | { type: "reveal"; nodeId: string }

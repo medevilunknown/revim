@@ -16,6 +16,8 @@ export interface ImportReference {
   line: number;
   /** Names taken from the module, where the language states them. */
   names?: string[];
+  /** What the statement takes from the module, for a reader. */
+  takes?: string[];
 }
 export interface RouteReference { method: string; path: string; line: number }
 /** A request to a path on the project's own server. */

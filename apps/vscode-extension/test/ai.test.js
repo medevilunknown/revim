@@ -307,6 +307,23 @@ test("thinking, steps and their results are shown while they happen", unix, asyn
   const { args } = log();
   assert.ok(args.includes("--include-partial-messages")); assert.deepEqual(JSON.parse(args[args.indexOf("--settings") + 1]), { showThinkingSummaries: true });
 });
+test("a contradictory answer goes back once, and what stays contradictory is reported", async t => {
+  const says = text => JSON.stringify({ title: "Pay", steps: [{ text, certainty: "inferred", evidenceRefs: [], nodeIds: ["pay"], relationshipIds: [] }], edits: [] });
+  const run = async (...replies) => {
+    let at = 0; const { requests, url } = await serve(t, (_request, response) => chat(response, replies[Math.min(at++, replies.length - 1)])); local(url);
+    vscode.answers.push("Send Map Only");
+    const shop = { ...document(), nodes: [...document().nodes, { id: "bank", kind: "feature", title: "Bank" }] };
+    return { reply: await new ai.Assistant(vscode.context).ask(shop, vscode.Uri.file(folder), "What does pay do?", "pay", new AbortController().signal, { answers: () => ["Pay uses Bank."] }), requests };
+  };
+  const yes = "Pay uses Bank.", no = "Pay does not use Bank.";
+  const both = JSON.stringify({ title: "Pay", steps: [yes, no].map(text => ({ text, certainty: "inferred", evidenceRefs: [], nodeIds: [], relationshipIds: [] })), edits: [] });
+  const fixed = await run(both, says("It is fine."));
+  assert.equal(fixed.requests.length, 2); assert.match(JSON.stringify(fixed.requests[1].body), /Contradiction: /); assert.deepEqual(fixed.reply.contradictions, []);
+  const kept = await run(both, "not json");
+  const old = await run(says(no));
+  assert.match(old.reply.contradictions[0], /an earlier answer said “Pay uses Bank\.”/);
+  assert.match(kept.reply.contradictions[0], /cannot both be true/, "a usable first answer is kept, with its contradiction");
+});
 test("plans and questions of the agent are answered in the chat", unix, async t => {
   const log = standIn(t, "plan-bin", `
     if (count === 1) may("q", "AskUserQuestion", { questions: [{ question: "Which one?", header: "Pick", multiSelect: false, options: [{ label: "A", description: "First" }, { label: "B" }] }] });
