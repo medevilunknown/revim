@@ -716,13 +716,17 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     const lead = targetsOf(next, "reveal")[0] ?? targetsOf(next, "focus")[0] ?? targetsOf(next, "number-steps")[0] ?? targetsOf(next, "highlight-impact")[0] ?? targetsOf(next, "highlight-nodes")[0];
     const node = lead ? index.nodes.get(lead) : undefined;
     if (node) enter(node.parentId ?? null, { keepSelection: true });
+    // A part that this level cannot show would silently be missing from the answer, so the map steps out until all have a place.
+    const named = targetsOf(next, "number-steps").length ? [] : targetsOf(next, "dim-others").filter(id => index.nodes.has(id));
+    while (scopeId && named.some(id => !onCanvas(id))) enter(index.nodes.get(scopeId)?.parentId ?? null, { keepSelection: true });
     decorate();
     const { lit, impact } = visibleTargets(next);
     bringIntoView([...lit, ...impact]);
   }
   /** Explanations may name nodes outside the canvas; those map to the group or portal that stands for them. */
+  const onCanvas = (id: string) => index.lineage(id).flatMap(ancestor => [ancestor, portalId(ancestor)]).find(candidate => cards.has(candidate));
   function visibleTargets(current: ExplanationStep) {
-    const show = (id: string) => index.lineage(id).flatMap(ancestor => [ancestor, portalId(ancestor)]).find(candidate => cards.has(candidate));
+    const show = onCanvas;
     const map = (ids: string[]) => new Set(ids.map(show).filter((id): id is string => Boolean(id)));
     const lit = map(["focus", "highlight-nodes", "reveal", "number-steps", "dim-others"].flatMap(type => targetsOf(current, type)));
     const order = new Map<string, number>();

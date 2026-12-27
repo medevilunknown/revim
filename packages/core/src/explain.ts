@@ -72,6 +72,28 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
       [{ type: "highlight-nodes", nodeIds: [nodeId, ...users].slice(0, MAX_IDS) }, { type: "highlight-relationships", relationshipIds: incoming.map(edge => edge.id).slice(0, MAX_IDS) }, { type: "dim-others", nodeIds: [nodeId, ...users].slice(0, MAX_IDS) }]);
   };
 
+  /** One answer for direct and indirect connections, so that the whole of it is lit at once. */
+  const everything = (direction: "in" | "out") => {
+    const inward = direction === "in", planned = inward ? plannedIn : plannedOut, end = (edge: RevimRelationship) => inward ? edge.source : edge.target;
+    const reached = index.reach(nodeId, direction), all = [...reached.keys()], direct = all.filter(id => reached.get(id) === 1), indirect = all.filter(id => reached.get(id)! > 1);
+    const tests = all.filter(id => index.nodes.get(id)?.kind === "software:test");
+    const shown = [nodeId, ...all].slice(0, MAX_IDS), inside = new Set(shown);
+    const edges = connected(document.relationships, false).filter(edge => inside.has(edge.source) && inside.has(edge.target) && (inward ? edge.target === nodeId || reached.has(edge.target) : edge.source === nodeId || reached.has(edge.source)));
+    const refs = [...new Set(refsOf(edges))].filter(id => known.has(id));
+    const lines = [
+      inward ? all.length ? `${count(all.length, "part")} could be affected.` : `Nothing on this map depends on ${title}. It may be an entry point, or its callers may not be analysed.`
+        : all.length ? `It relies on ${count(all.length, "part")}.` : `${title} has no recorded outgoing dependencies.`,
+      direct.length && `${inward ? "Use it directly" : "Directly"}: ${list(names(direct), 8)}.`,
+      indirect.length && `Through those: ${list(names(indirect), 8)}.`,
+      planned.length && `Planned, not built yet: ${list(names([...new Set(planned.map(end))]))}.`,
+      inward && (tests.length ? `Tests to run after a change: ${list(names(tests))}.` : `No analysed test reaches it, so a problem may go unnoticed.`),
+      inward && all.length > 0 && "This follows the connections on the map. It does not prove that anything breaks."
+    ].filter(Boolean).join("\n");
+    step(lines, all.length ? "inferred" : "unknown", refs, all.length ? [
+      { type: "highlight-nodes", nodeIds: shown }, { type: "highlight-relationships", relationshipIds: edges.map(edge => edge.id).slice(0, MAX_IDS) }, { type: "dim-others", nodeIds: shown },
+      ...(refs.length ? [{ type: "show-evidence" as const, evidenceIds: refs.slice(0, 12) }] : [])] : [focus]);
+  };
+
   if (question === "explain") {
     purpose();
     if (children.length) step(`Inside are ${count(children.length, "part")}: ${list(children.map(child => nameOf(child, child.id)))}.`, "inferred", [], [{ type: "highlight-nodes", nodeIds: children.map(child => child.id).slice(0, MAX_IDS) }, { type: "reveal", nodeIds: [children[0].id] }]);
@@ -81,17 +103,9 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
     purpose();
     usedBy();
   } else if (question === "how") {
-    reliesOn();
-    const all = index.reach(nodeId, "out");
-    const indirect = [...all].filter(([, distance]) => distance > 1).map(([id]) => id);
-    if (indirect.length) step(`Through those it indirectly reaches ${count(indirect.length, "more node")}: ${list(names(indirect))}.`, "inferred", [], [{ type: "highlight-nodes", nodeIds: indirect.slice(0, MAX_IDS) }]);
+    everything("out");
   } else if (question === "impact") {
-    usedBy();
-    const affected = index.reach(nodeId, "in");
-    const indirect = [...affected].filter(([, distance]) => distance > 1).map(([id]) => id);
-    if (indirect.length) step(`${count(indirect.length, "further node")} could be affected indirectly: ${list(names(indirect))}. This is reachability, not proof of breakage.`, "inferred", [], [{ type: "highlight-impact", nodeIds: [...affected.keys()].slice(0, MAX_IDS) }]);
-    const tests = [...affected.keys()].filter(id => index.nodes.get(id)?.kind === "software:test");
-    step(tests.length ? `Run ${list(names(tests))} after changing it. Those tests reach this node through imports; coverage was not measured.` : "No analysed test reaches this node, so a change here may go unnoticed.", tests.length ? "inferred" : "unknown", [], [tests.length ? { type: "highlight-nodes", nodeIds: tests.slice(0, MAX_IDS) } : focus]);
+    everything("in");
   } else if (question === "flow") {
     const downstream = [...index.reach(nodeId, "out")].sort((a, b) => a[1] - b[1]);
     const ordered = [nodeId, ...downstream.map(([id]) => id)];
@@ -99,7 +113,7 @@ export function explainNode(document: RevimDocument, nodeId: string, question: Q
     const depth = Math.max(0, ...downstream.map(([, distance]) => distance));
     for (let level = 1; level <= Math.min(depth, 5); level += 1) {
       const ids = downstream.filter(([, distance]) => distance === level).map(([id]) => id);
-      step(`Step ${level}: ${list(names(ids), 6)}.`, "inferred", [], [{ type: "highlight-nodes", nodeIds: ids.slice(0, MAX_IDS) }]);
+      step(`Step ${level}: ${list(names(ids), 6)}.`, "inferred", [], [{ type: "highlight-nodes", nodeIds: [nodeId, ...ids].slice(0, MAX_IDS) }, { type: "dim-others", nodeIds: [nodeId, ...ids].slice(0, MAX_IDS) }]);
     }
   } else if (question === "evidence") {
     const refs = [...(node.evidenceRefs ?? []), ...(node.claims ?? []).flatMap(claim => claim.evidenceRefs), ...refsOf(outgoing), ...refsOf(incoming)].filter(id => known.has(id));

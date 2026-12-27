@@ -54,9 +54,21 @@ test("every built-in answer satisfies the explanation protocol", () => {
 test("planned connections are never counted as dependencies", () => {
   const document = graph([node("a"), node("b"), node("idea")], [edge("a", "b"), edge("idea", "b", { certainty: "proposed" })]);
   const text = explainNode(document, "b", "impact").steps.map(step => `${step.certainty}: ${step.text}`).join("\n");
-  assert.match(text, /1 node depends on it directly: a\./);
-  assert.match(text, /proposed: Planned, not built yet: idea/);
+  assert.match(text, /1 part could be affected\.\nUse it directly: a\./);
+  assert.match(text, /\nPlanned, not built yet: idea\./);
   assert.deepEqual([...new GraphIndex(document).reach("b", "in").keys()], ["a"]);
+});
+
+test("what could break is one answer that lights every affected part and dims the rest", () => {
+  const document = graph([node("a"), node("b"), node("c"), node("t", { kind: "software:test" }), node("other")], [edge("b", "a"), edge("c", "b"), edge("t", "c"), edge("a", "other")]);
+  const { steps } = explainNode(document, "a", "impact");
+  assert.equal(steps.length, 1);
+  assert.match(steps[0].text, /^3 parts could be affected\.\nUse it directly: b\.\nThrough those: c and t\.\nTests to run after a change: t\.\n/);
+  const of = type => steps[0].actions.find(action => action.type === type);
+  assert.deepEqual(of("highlight-nodes").nodeIds, ["a", "b", "c", "t"]); assert.deepEqual(of("dim-others").nodeIds, ["a", "b", "c", "t"]);
+  assert.deepEqual(of("highlight-relationships").relationshipIds, document.relationships.slice(0, 3).map(item => item.id));
+  const relies = explainNode(document, "c", "how").steps;
+  assert.equal(relies.length, 1); assert.match(relies[0].text, /^It relies on 3 parts\.\nDirectly: b\.\nThrough those: a and other\.$/);
 });
 
 test("the agent prompt marks repository text as data and stays bounded", () => {

@@ -74,12 +74,12 @@ export function createPlayer(root: HTMLElement, ctx: PlayerContext) {
         el("p", { "aria-live": "polite" }, step.text),
         notes.length ? el("details", {}, el("summary", {}, `Evidence and notes (${notes.length})`), el("ul", {}, ...notes.map(note => el("li", {}, note)))) : null,
         suggestion()),
-      el("div", { class: "player-controls" },
+      el("div", { class: "player-controls" }, ...(explanation.steps.length > 1 ? [
         iconButton("undo", "Replay from the start", () => go(0), { "data-control": "replay" }),
         iconButton(playing ? "pause" : "run", playing ? "Pause" : "Play", toggle, { "data-control": "toggle" }),
         iconButton("chevron", "Previous step", () => go(position - 1), { "data-control": "previous", disabled: position === 0 }),
         el("span", {}, `${position + 1} / ${explanation.steps.length}`),
-        iconButton("chevron", "Next step", () => go(position + 1), { "data-control": "next", disabled: last }),
+        iconButton("chevron", "Next step", () => go(position + 1), { "data-control": "next", disabled: last })] : []),
         iconButton("close", "Dismiss explanation (Esc)", dismiss, { "data-control": "dismiss" })));
     root.hidden = false;
     const list = root.querySelector<HTMLDetailsElement>(".player-proposal details");
