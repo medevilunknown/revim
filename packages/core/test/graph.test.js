@@ -85,6 +85,8 @@ test("the work behind an answer names the place in the code, the way an effect t
   assert.ok(!JSON.stringify(step).includes("mail.ts"), JSON.stringify(step));
   assert.deepEqual(step.actions.find(action => action.type === "highlight-relationships").relationshipIds.sort(), ["cart.ts>pay.ts", "sum:Shop>Pay"]);
   const bank = explainNode(document, "bank.ts", "impact").steps[0];
+  // pay.ts is in the same group as bank.ts, so only cart.ts may be placed in Shop.
+  assert.match(bank.text, /^A change to bank\.ts can break 2 files, 1 of them in Shop\. 1 uses it directly, and the effect reaches 1 more through those\./);
   assert.deepEqual(bank.work.find(section => section.title === "Reached through those: Shop").items, [{ text: "cart.ts → pay.ts → bank.ts", source: { path: "src/cart.ts", line: 4 } }]);
   assert.ok(validateExplanation(explainNode(document, "Pay", "impact"), document).valid);
   const forged = explainNode(document, "Pay", "impact"); forged.steps[0].work[0].items[0].source.path = "/etc/passwd";
