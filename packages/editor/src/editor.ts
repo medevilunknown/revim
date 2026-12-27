@@ -716,13 +716,17 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     const lead = targetsOf(next, "reveal")[0] ?? targetsOf(next, "focus")[0] ?? targetsOf(next, "number-steps")[0] ?? targetsOf(next, "highlight-impact")[0] ?? targetsOf(next, "highlight-nodes")[0];
     const node = lead ? index.nodes.get(lead) : undefined;
     if (node) enter(node.parentId ?? null, { keepSelection: true });
+    // A part that this level cannot show would silently be missing from the answer, so the map steps out until all have a place.
+    const named = targetsOf(next, "number-steps").length ? [] : targetsOf(next, "dim-others").filter(id => index.nodes.has(id));
+    while (scopeId && named.some(id => !onCanvas(id))) enter(index.nodes.get(scopeId)?.parentId ?? null, { keepSelection: true });
     decorate();
     const { lit, impact } = visibleTargets(next);
     bringIntoView([...lit, ...impact]);
   }
   /** Explanations may name nodes outside the canvas; those map to the group or portal that stands for them. */
+  const onCanvas = (id: string) => index.lineage(id).flatMap(ancestor => [ancestor, portalId(ancestor)]).find(candidate => cards.has(candidate));
   function visibleTargets(current: ExplanationStep) {
-    const show = (id: string) => index.lineage(id).flatMap(ancestor => [ancestor, portalId(ancestor)]).find(candidate => cards.has(candidate));
+    const show = onCanvas;
     const map = (ids: string[]) => new Set(ids.map(show).filter((id): id is string => Boolean(id)));
     const lit = map(["focus", "highlight-nodes", "reveal", "number-steps", "dim-others"].flatMap(type => targetsOf(current, type)));
     const order = new Map<string, number>();
@@ -1060,12 +1064,14 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       case "history": if (!documentModel) history.snapshots = message.snapshots; break;
       case "document": receiveDocument(message); break;
       case "analysisStatus": setStatus(message.status, message.message); break;
-      case "explanation": if (past) leavePast(); player.play(message.explanation, message.proposal); inspector.composer.speak(message.explanation.steps.map(step => step.text).join(" ")); break;
+      case "explanation": if (past) leavePast(); player.play(message.explanation, message.proposal); break;
       case "proposal": player.settle(message.id, message.state, message.error); break;
       case "voice": inspector.composer.setVoice(message); break;
       case "attached": inspector.composer.attach(message.items); break;
       case "connections": inspector.composer.setConnections(message); break;
       case "assistant": inspector.composer.setAssistant(message.state, message.message); break;
+      case "openChat": if (past) leavePast(); panel = "auto"; setInspector(true); refreshInspector(); if (!inspector.composer.isShown()) { clearSelection(); refreshInspector(); } inspector.composer.begin(); break;
+      case "work": inspector.composer.showWork(message.event); break;
       case "reveal": if (past) leavePast(); reveal(message.nodeId); break;
       case "baseline": if (message.error === undefined) { if (documentModel) openBaseline(message.label, message); } else setStatus("error", message.error); break;
       case "tools": inspector.work.setTools(message); refreshInspector(); break;

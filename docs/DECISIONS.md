@@ -2,6 +2,14 @@
 
 Each entry says what was chosen, why, and what would change it. Newest first.
 
+## 29. Claude Code works in the chat, not in a terminal
+
+Handing work over used to open a terminal, which split one conversation over two places. Revim now runs Claude Code itself and shows its steps, replies, plans and questions above the question box. Everything it would ask in a terminal is asked there, with the full command or change, and nothing goes on until the person answers. Only reading the map is allowed beforehand. "Allow for this task" lasts until the task ends and is never written to settings. An approved plan continues in the mode that asks. The request travels over the program's input, so no shell reads it. Closing the map stops the work, because nobody could answer its questions. This replaces the last part of decision 22. In the side bar, Claude Code leads to the chat. Every mode shows its work in the same conversation: the thoughts the AI shares, each step and how it ended, and the answer. It takes the place of the title and the ready-made questions, which stay in the right-click menu. Codex and Gemini CLI still start in a terminal. **Revisit** when they offer the same permission messages.
+
+## 28. Five more languages, read as text
+
+C#, C/C++, PHP, Ruby and Rust follow the approach of decision 13's Python, Go and Java adapters: no native code, no download, imports and top-level names only. A link that cannot be decided, such as two headers with the same name, is left out and reported. **Revisit** Tree-sitter when names used without an import matter more than installation size.
+
 ## 27. Revim updates itself from GitHub releases
 
 Updating from a terminal left most people on an old version. The Marketplace would do this for us but needs a publisher account that the project does not have. Until then, each change to the extension that reaches `main` and passes its tests becomes a release, and installed copies fetch it. The request carries nothing about the person or project. The new version waits for the next start of VS Code, because replacing a running extension leaves open maps blank. Updates follow VS Code's own switch for extension updates as well as Revim's. **Revisit** when Revim is on the Marketplace: remove this and let VS Code do it.
@@ -24,7 +32,7 @@ VS Code gives extension panels no microphone. Revim records with ffmpeg and tran
 
 ## 22. Claude Code can answer questions, without tools
 
-People who have Claude Code already have a sign-in and a plan. Revim starts it with no tools, no project folder and no extensions, so an answer cannot change anything. Work that changes code runs in a visible terminal instead. Codex and Gemini CLI are left out until the same limits can be set for them.
+People who have Claude Code already have a sign-in and a plan. Revim starts it with no tools, no project folder and no extensions, so an answer cannot change anything. Work that changes code is separate (decision 29). Codex and Gemini CLI are left out until the same limits can be set for them.
 
 ## 21. A running agent leaves a note, and the editor checks the process
 

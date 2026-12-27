@@ -3,9 +3,15 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-// Independent windows, each with its own project and profile, run at the same time. REVIM_HOST_PART runs only one.
-const PARTS = ['live', 'vision', 'project', 'ask'];
-for (const part of process.env.REVIM_HOST_PART ? PARTS.filter(name => name === process.env.REVIM_HOST_PART) : PARTS) run(part);
+// Independent windows, each with its own project and profile, run two at a time: more of them compete for input and time out. The one that checks the cursor needs the keyboard, so it runs alone at the end. REVIM_HOST_PART runs only one.
+const PARTS = ['live', 'vision', 'project', 'ask', ...(process.platform === 'win32' ? [] : ['work'])];
+const waiting = [];
+for (const part of process.env.REVIM_HOST_PART ? PARTS.filter(name => name === process.env.REVIM_HOST_PART) : PARTS) waiting.push(part);
+let running = 0;
+function next() {
+  while (waiting.length && (waiting[0] === 'work' ? running === 0 : running < 2)) { running += 1; run(waiting.shift()); }
+}
+next();
 function run(part) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `revim-host-${part}-`));
   const fixture = path.join(root, 'fixture');
@@ -14,17 +20,23 @@ function run(part) {
   fs.writeFileSync(path.join(fixture, '.revim-host-fixture'), 'isolated integration fixture\n');
   fs.writeFileSync(path.join(fixture, 'src/main.ts'), 'export const main = 1;\n');
   fs.writeFileSync(path.join(root, 'user-data', 'User', 'settings.json'), JSON.stringify({ 'security.workspace.trust.enabled': false, 'telemetry.telemetryLevel': 'off', 'workbench.startupEditor': 'none', 'update.mode': 'none', 'extensions.autoUpdate': false }));
+  // A stand-in for Claude Code. It asks before it changes a file, and stays silent until it is answered.
+  if (part === 'work') {
+    fs.mkdirSync(path.join(root, 'bin'));
+    fs.writeFileSync(path.join(root, 'bin', 'claude'), `#!${process.execPath}\n${fs.readFileSync(path.join(__dirname, 'claude.cjs'), 'utf8')}`, { mode: 0o755 });
+  }
   const installed = { darwin: '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code', win32: path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Microsoft VS Code', 'bin', 'code.cmd'), linux: '/usr/bin/code' };
   const code = process.env.REVIM_VSCODE_PATH || installed[process.platform];
   // The runner uses this port to click inside the canvas. It listens on this computer only while the test runs.
   const port = 20000 + Math.floor(Math.random() * 20000);
   console.log(`Host test artifacts: ${root}`);
-  const child = spawn(code, [`--remote-debugging-port=${port}`, fixture, '--new-window', '--wait', '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', `--user-data-dir=${path.join(root, 'user-data')}`, `--extensions-dir=${path.join(root, 'extensions')}`, `--extensionDevelopmentPath=${path.resolve(__dirname, '..')}`, `--extensionTestsPath=${path.join(__dirname, 'runner.cjs')}`], { stdio: 'inherit', shell: process.platform === 'win32', env: { ...process.env, REVIM_DEBUG_PORT: String(port), REVIM_HOST_PART: part } });
+  const child = spawn(code, [`--remote-debugging-port=${port}`, fixture, '--new-window', '--wait', '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', `--user-data-dir=${path.join(root, 'user-data')}`, `--extensions-dir=${path.join(root, 'extensions')}`, `--extensionDevelopmentPath=${path.resolve(__dirname, '..')}`, `--extensionTestsPath=${path.join(__dirname, 'runner.cjs')}`], { stdio: 'inherit', shell: process.platform === 'win32', env: { ...process.env, PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`, REVIM_DEBUG_PORT: String(port), REVIM_HOST_PART: part } });
   const progress = () => { try { return fs.readFileSync(path.join(fixture, 'host-progress.log'), 'utf8').trim().split('\n').slice(-8).join('\n'); } catch { return 'none'; } };
   const timeout = setTimeout(() => { child.kill('SIGTERM'); console.error(`${part}: timed out after 120 seconds. Last steps:\n${progress()}`); process.exitCode = 1; }, 120000);
   child.on('error', error => { clearTimeout(timeout); console.error(error); process.exitCode = 1; });
   child.on('exit', code => {
     clearTimeout(timeout);
+    running -= 1; next();
     const result = path.join(fixture, 'host-result.json');
     if (fs.existsSync(result)) {
       const report = JSON.parse(fs.readFileSync(result, 'utf8'));

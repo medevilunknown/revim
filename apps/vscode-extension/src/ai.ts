@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { onPath } from "../../../packages/cli/src/resources";
 import { isModelName } from "./agent";
-import { ANSWER_ONLY, EFFORTS, USUAL_MODELS, claudeEnvironment, claudeModels, type KnownModel } from "./claude";
+import { ANSWER_ONLY, EFFORTS, LIVE, USUAL_MODELS, claudeEnvironment, claudeModels, pieceOf, type KnownModel } from "./claude";
 import { GraphIndex, assistantPrompt, readAssistantReply, type AssistantPrompt, type AssistantReply, type RevimDocument } from "@revim/core";
 import type { AiChoice } from "@revim/editor";
 import { languageOf } from "@revim/analyzer";
@@ -16,8 +16,11 @@ type Provider = "claude-code" | "vscode" | "anthropic" | "openai-compatible";
 interface Settings { provider: Provider; model: string; baseUrl: string; effort?: string }
 /** What a reader adds to one question. Files they pick by hand are sent even when they otherwise share only the map. */
 export interface Extras { answerOnly?: boolean; files?: string[]; notes?: string[];
+  /** Told what happens while the answer is on its way. */
+  progress?: Progress;
   /** The conversation so far, as far as it may be sent. */
   earlier?: (source: boolean) => string }
+export interface Progress { step(text: string, id?: string): void; thinking(text: string): void }
 interface Turn { role: "user" | "assistant"; text: string }
 interface Consent { destination: string; source: boolean }
 
@@ -59,22 +62,35 @@ function destinationOf(current: Settings): { id: string; label: string } {
   return { id: url.origin, label: isLocal(url) ? `${current.model} on this computer (${url.host})` : url.host };
 }
 
+function parsed(line: string): Record<string, unknown> | undefined {
+  try { const value: unknown = JSON.parse(line); return typeof value === "object" && value !== null ? value as Record<string, unknown> : undefined; } catch { return undefined; }
+}
+
 /**
  * Asks the Claude Code that is already on this computer, with its own sign-in and plan. It gets no tools, no project
  * folder and no extensions, so it can only answer.
  */
-function askClaudeCode(model: string, effort: string, system: string, prompt: string, cwd: string, signal: AbortSignal): Promise<string> {
+function askClaudeCode(model: string, effort: string, system: string, prompt: string, cwd: string, signal: AbortSignal, progress?: Progress): Promise<string> {
   const env = claudeEnvironment();
-  const args = ["-p", "--output-format", "json", ...ANSWER_ONLY, "--system-prompt", system, ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : [])];
+  const args = ["-p", ...LIVE, ...ANSWER_ONLY, "--system-prompt", system, ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : [])];
   return new Promise((resolve, reject) => {
-    const child = execFile("claude", args, { cwd, env, signal, timeout: TIMEOUT, maxBuffer: MAX_REPLY, windowsHide: true }, (error, stdout, stderr) => {
-      let reply: { result?: unknown; is_error?: boolean } | undefined;
-      try { reply = JSON.parse(stdout); } catch { /* Reported below. */ }
+    const child = execFile("claude", args, { cwd, env, signal, timeout: TIMEOUT, maxBuffer: 8 * MAX_REPLY, windowsHide: true }, (error, stdout, stderr) => {
+      const reply = stdout.split("\n").map(parsed).filter(message => message?.type === "result").at(-1);
       const text = typeof reply?.result === "string" ? reply.result : "";
       if (!error && text && !reply?.is_error) { resolve(text); return; }
       if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") reject(new Error("Claude Code was not found on this computer. Install it, or choose another AI"));
       else if (/unknown option/i.test(stderr)) reject(new Error("this Claude Code is too old for Revim. Update it with: claude update"));
       else reject(new Error(`Claude Code said: ${(text || stderr.trim() || error?.message || "nothing").slice(0, 400)}`));
+    });
+    let rest = "", writing = false;
+    child.stdout?.on("data", (part: string) => {
+      const lines = (rest + part).split("\n"); rest = lines.pop()!;
+      for (const line of lines) {
+        const message = parsed(line), piece = message && pieceOf(message);
+        if (piece?.kind === "thinking") progress?.thinking(piece.text);
+        // The answer arrives in the form Revim reads, so it is shown when it is complete.
+        else if (piece && !writing) { writing = true; progress?.step("Write the answer", "answer"); }
+      }
     });
     child.stdin?.on("error", () => undefined);
     child.stdin?.end(prompt);
@@ -155,11 +171,11 @@ export class Assistant {
     return new Anthropic({ ...(key ? { apiKey: key } : {}), timeout: TIMEOUT, maxRetries: 1 });
   }
 
-  private async complete(current: Settings, prompt: AssistantPrompt, turns: Turn[], signal: AbortSignal): Promise<string> {
+  private async complete(current: Settings, prompt: AssistantPrompt, turns: Turn[], signal: AbortSignal, progress?: Progress): Promise<string> {
     if (current.provider === "claude-code") {
       const place = this.context.globalStorageUri.fsPath;
       await mkdir(place, { recursive: true });
-      return askClaudeCode(current.model, this.effort(current), prompt.system, turns.map(turn => turn.role === "assistant" ? `Your earlier reply:\n${turn.text}` : turn.text).join("\n\n"), place, signal);
+      return askClaudeCode(current.model, this.effort(current), prompt.system, turns.map(turn => turn.role === "assistant" ? `Your earlier reply:\n${turn.text}` : turn.text).join("\n\n"), place, signal, progress);
     }
     if (current.provider === "vscode") {
       const model = (await vscode.lm.selectChatModels(current.model ? { id: current.model } : {}))[0];
@@ -326,20 +342,25 @@ export class Assistant {
     if (!chosen() && !(await this.choose())) return undefined;
     const current = chosen();
     if (!current) return undefined;
+    let sent: string[] = [];
     const build = async (source: boolean) => {
-      const files = [...await this.read(root, extras.files ?? []), ...(source ? await this.sourceFiles(document, root, nodeId) : [])];
-      return assistantPrompt(document, { question, nodeId, files: files.filter((file, at) => files.findIndex(other => other.path === file.path) === at), notes: extras.notes, earlier: extras.earlier?.(source) || undefined, answerOnly: extras.answerOnly });
+      const read = [...await this.read(root, extras.files ?? []), ...(source ? await this.sourceFiles(document, root, nodeId) : [])];
+      const files = read.filter((file, at) => read.findIndex(other => other.path === file.path) === at);
+      sent = files.map(file => file.path);
+      return assistantPrompt(document, { question, nodeId, files, notes: extras.notes, earlier: extras.earlier?.(source) || undefined, answerOnly: extras.answerOnly });
     };
     const consent = await this.consent(current, async source => { const prompt = await build(source); return `# Everything Revim would send\n\n## Rules\n\n${prompt.system}\n\n## Question and context\n\n${prompt.user}`; });
     if (!consent || signal.aborted) return undefined;
     const prompt = await build(consent.source);
-    const author = current.model || current.provider;
+    const author = current.model || current.provider, { progress } = extras;
+    for (const what of ["the map", ...sent]) progress?.step(`Read ${what}`);
     const turns: Turn[] = [{ role: "user", text: prompt.user }];
     try {
-      let reply = readAssistantReply(await this.request(current, prompt, turns, signal), document, author, question);
+      let reply = readAssistantReply(await this.request(current, prompt, turns, signal, progress), document, author, question);
       if (reply.errors.length) {
         turns.push({ role: "user", text: `Problems with that reply:\n- ${reply.errors.slice(0, 20).join("\n- ")}\nSend the complete corrected JSON object.` });
-        reply = readAssistantReply(await this.request(current, prompt, turns, signal), document, author, question);
+        progress?.step("Correct the answer");
+        reply = readAssistantReply(await this.request(current, prompt, turns, signal, progress), document, author, question);
       }
       if (reply.errors.length) throw new Error(`the answer could not be used (${reply.errors[0]})`);
       return { ...reply, ...(extras.answerOnly ? { edits: [], preview: undefined } : {}), author, source: consent.source || Boolean(extras.files?.length) };
@@ -348,8 +369,8 @@ export class Assistant {
       throw new Error(this.explain(error, current));
     }
   }
-  private async request(current: Settings, prompt: AssistantPrompt, turns: Turn[], signal: AbortSignal): Promise<string> {
-    const text = await this.complete(current, prompt, turns, signal);
+  private async request(current: Settings, prompt: AssistantPrompt, turns: Turn[], signal: AbortSignal, progress?: Progress): Promise<string> {
+    const text = await this.complete(current, prompt, turns, signal, progress);
     turns.push({ role: "assistant", text });
     return text;
   }

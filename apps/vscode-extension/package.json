@@ -63,6 +63,11 @@
         "category": "Revim"
       },
       {
+        "command": "revim.openChat",
+        "title": "Open the Chat",
+        "category": "Revim"
+      },
+      {
         "command": "revim.connectAgent",
         "title": "Connect Your Coding Agent",
         "category": "Revim"
