@@ -93,6 +93,8 @@ const SCAN_COMMANDS: Record<string, string[]> = {
   // Named rules, so that Semgrep does not need its usage reporting switched on.
   semgrep: ["semgrep", "scan", "--error", "--config", "p/default", "--metrics", "off"], gitleaks: ["gitleaks", "dir", "."], "osv-scanner": ["osv-scanner", "scan", "source", "-r", "."], trivy: ["trivy", "fs", "--exit-code", "1", "."]
 };
+/** One of the scans above, word for word. They only read files, need the network for their rules or live outside most images, and never run the project's code. */
+export const isKnownScan = (step: RevimStep): boolean => step.type === "check" && Object.values(SCAN_COMMANDS).some(command => JSON.stringify(command) === JSON.stringify(step.run));
 const SCAN_JOBS: Partial<Record<ToolJob, string[]>> = { "static-scan": ["semgrep"], "dependency-scan": ["osv-scanner", "trivy"], "secret-scan": ["gitleaks"] };
 
 /** Builds a harness from what is really here. What is missing is reported, not replaced by an imaginary step. */

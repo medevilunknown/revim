@@ -8,6 +8,7 @@ import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
 import { describeRun, harnessDigest } from "./runner.js";
+import { belongsInside, defaultImage, findSandbox } from "./sandbox.js";
 import { MapStore, projectLanguages } from "./store.js";
 
 declare const REVIM_VERSION: string;
@@ -49,8 +50,11 @@ const HELP = `Revim: see what your AI builds.
                                            Show the agents, tools and checks around the project, and what to keep or add.
                                            --map draws them in engineering.revim; --computer includes tools only this computer has
   revim harness [add <name>] [folder]      List chains of agents and checks, or add one: ${HARNESS_PRESETS.map(item => item.id).join(", ")}
-  revim run <harness> [--do <text>] [--here] [--show] [--approve <code>] [folder]
-                                           Show the exact commands of a harness and run them after you agree
+  revim run <harness> [--do <text>] [--here] [--show] [--approve <code>]
+            [--sandbox [--image <name>] [--install]] [folder]
+                                           Show the exact commands of a harness and run them after you agree.
+                                           --sandbox runs its checks in Docker without network, your files or your settings;
+                                           --install first gets the npm packages they need
   revim languages [--json] [folder]        List every language Revim reads and how far, with those a project describes itself
   revim languages --check <file.json> [sample]
                                            Check a language description and show what it reads in a sample file
@@ -153,19 +157,24 @@ function tools(rest: string[]): void {
 }
 
 async function run(rest: string[]): Promise<void> {
-  const { options, positional } = readOptions(rest, ["do", "approve"], ["here", "show"]);
+  const { options, positional } = readOptions(rest, ["do", "approve", "image"], ["here", "show", "sandbox", "install"]);
   if (!positional[0]) throw new Error("Name a harness. List them with: revim harness");
   const store = new MapStore(positional[1] ?? process.cwd()), harness = store.harness(positional[0]);
   const objective = options.do ?? "", where = options.here ? "here" as const : "copy" as const;
-  const digest = harnessDigest(harness, objective, where);
-  console.log(describeRun(harness, objective, where));
+  if (!options.sandbox && (options.image !== undefined || options.install)) throw new Error("--image and --install belong to --sandbox");
+  if (options.sandbox && options.here) throw new Error("A sandbox always works on a separate copy, so it cannot be combined with --here");
+  const programs = harness.steps.flatMap(node => node.step && belongsInside(node.step) && Array.isArray(node.step.run) ? [String(node.step.run[0])] : []);
+  if (options.sandbox && !programs.length) throw new Error("This harness has no checks that run project code, so there is nothing to put in a sandbox");
+  const sandbox = options.sandbox ? findSandbox(options.image ?? defaultImage(programs), options.install === true) : undefined;
+  const digest = harnessDigest(harness, objective, where, sandbox);
+  console.log(describeRun(harness, objective, where, sandbox));
   if (options.show) { console.log(`\nNothing ran. To run exactly this without a question, for example from a schedule: --approve ${digest}`); return; }
   if (options.approve !== undefined) { if (options.approve !== digest) throw new Error(`The approval ${options.approve} is not for these commands`); }
   else {
     const answer = await ask("\nRun these commands?");
     if (answer !== true) { console.log(answer === undefined ? `Nothing ran, because nobody can answer here. After reading the commands above, add --approve ${digest}` : "Nothing ran."); process.exitCode = 1; return; }
   }
-  const record = await store.run({ harness, objective, where, approvedDigest: digest, confirm: ask, echo: text => { process.stdout.write(text); } });
+  const record = await store.run({ harness, objective, where, sandbox, approvedDigest: digest, confirm: ask, echo: text => { process.stdout.write(text); } });
   console.log(`\n${{ passed: "Every step passed", failed: "A step failed", blocked: "Stopped before the end" }[record.state]}.`);
   for (const step of record.steps) console.log(`  ${{ passed: "passed", failed: "failed", blocked: "stopped", "not-run": "not run" }[step.state]}: ${step.title}${step.attempt > 1 ? ` (try ${step.attempt})` : ""}${step.reason ? `. ${step.reason}` : ""}`);
   if (record.summary) console.log(`\n${record.summary}`);

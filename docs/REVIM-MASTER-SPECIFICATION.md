@@ -1684,7 +1684,8 @@ Measure whether optimization actually improves outcomes.
 
 <!-- status -->
 
-- **Proposed:** Comparison and a default are in [Agent harness](AGENT-HARNESS.md#sandbox-proposed). Revim runs no project code today.
+- **Implemented:** Checks can run in Docker without network, other files or settings. Limits and tests are in [Agent harness](AGENT-HARNESS.md#sandbox).
+- **Proposed:** A sandbox for agents, and stronger isolation.
 
 <!-- /status -->
 

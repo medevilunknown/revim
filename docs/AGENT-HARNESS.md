@@ -1,6 +1,6 @@
 # Agent harness
 
-Specification deliverable 13, for parts 17, 18, 32 and 34. **The first section exists. The rest is a design.**
+Specification deliverable 13, for parts 17, 18, 32 and 34. **The first section and the sandbox for checks exist. The rest is a design.**
 
 ## Today
 
@@ -30,7 +30,7 @@ One state machine, whichever model is used. A step ends when its record exists, 
 | Propose | Planned parts on the map, cost, risk, way back | Agent |
 | Authorise | Approval naming the exact change | Person |
 | Implement | A Git change in a separate working copy | The person's own agent |
-| Check | Command, exit code, environment, revision | Sandbox |
+| Check | Command, exit code, environment, revision | Sandbox (built) |
 | Reconcile | Map updated from source | Revim |
 | Record | Decision and evidence | Revim |
 
@@ -42,7 +42,27 @@ An adapter states what it supports: tools, structured output, context size, stre
 
 Consumer subscriptions are used only through the vendor's own agent or a documented interface. Revim will not extract tokens or work around limits.
 
-## Sandbox (proposed)
+## Sandbox
+
+**Built:** `revim run <harness> --sandbox` runs the checks of a harness in Docker. **Not built:** a sandbox for agents, Podman, and stronger isolation such as gVisor.
+
+| Limit | How |
+|---|---|
+| Files | The container sees one folder: a copy of the project's last commit, with the agent's changes, without `.git`. The rest of the container is read-only, except 512 MB in `/tmp` |
+| Network | None |
+| Settings and sign-ins | No environment variable of the computer is passed on, not even one the step names |
+| Rights | An ordinary user instead of root, no Linux capabilities, no way to gain any |
+| Resources | 2 GB of memory, 2 processors, 512 processes, and the time limit of the step |
+| Result | What a check writes is thrown away, so it cannot change the patch. Checks that follow each other share the copy, so a test can use a build |
+
+- **Image.** `node:<your version>-bookworm-slim` for checks that run `node`, `npm` or `npx`. Otherwise name one with `--image`. Revim never downloads an image: it says which command gets it. The approval covers the exact image. The small Node image has no Git, so tests that call Git need a fuller one, such as `--image node:22-bookworm`.
+- **Packages.** `--install` first runs `npm ci --ignore-scripts` in a container that has a network but holds only `package.json` files and `package-lock.json`. Other package managers are not supported.
+- **Not inside.** Agents, because they need the network and a sign-in. The scans Revim itself suggests, because most need the network and none runs project code. The approval names both.
+- **No isolation, no run.** If Docker is missing, stopped, or on another computer, nothing runs.
+
+Each limit has a test that tries to get past it, in `apps/vscode-extension/test/sandbox.test.js`. Each run records its commands, exit codes, revision and image.
+
+### Why Docker
 
 Threats first: untrusted project code tries to read secrets, reach the network, change the host, use every resource, or lie about its result.
 
@@ -58,9 +78,7 @@ Threats first: untrusted project code tries to read secrets, reach the network, 
 
 Sources for the isolation comparison: [Unit 42 on sandboxed containers](https://unit42.paloaltonetworks.com/making-containers-more-isolated-an-overview-of-sandboxed-container-technologies/) and [Northflank's comparison](https://northflank.com/blog/kata-containers-vs-firecracker-vs-gvisor), a hosting vendor. Neither was measured here.
 
-**Proposed default:** a separate working copy, then a rootless Podman or Docker container with no network, no host folders except that copy, no environment variables, and limits on time, memory and processes. If no container tool is installed, Revim says it cannot isolate the run and does not run it. Container sockets are never passed in.
-
-Before this ships: a test for each limit that tries to break it, a section in the [threat model](THREAT-MODEL.md), and a log of each command, exit code and revision.
+A container is the strongest option that is easy to install on macOS, Windows and Linux. It is meant for a project you know. The remaining risks are in the [threat model](THREAT-MODEL.md#the-sandbox-for-checks).
 
 ## Memory
 
