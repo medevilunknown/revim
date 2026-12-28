@@ -3,6 +3,7 @@ import { GraphIndex } from "./graph.js";
 import { layeredLayout } from "./layout.js";
 import { repairReferences } from "./patch.js";
 import { AMOUNT_FIELDS, newCostProblems, type CostKind, type RevimCost } from "./costs.js";
+import { MAX_SCENARIOS, MAX_USES, newScenarioProblems, plainNumber, type RevimScenario, type ScenarioUse } from "./scenarios.js";
 import { memoryStatus, newMemoryProblems, type MemoryKind, type RevimMemory } from "./memory.js";
 import { criterionTests, isInCode, requirementBasis, type RevimPriority, type RevimRequirement } from "./vision.js";
 import type { RevimCertainty, RevimClaim, RevimDocument, RevimKind, RevimNode, RevimPlane, RevimRelationship, RevimTone, SourceReference } from "./index.js";
@@ -28,6 +29,9 @@ export type GraphEdit =
   | ({ op: "add_cost"; id?: string; title: string; kind: CostKind; nodeIds?: string[] } & CostFields)
   | ({ op: "update_cost"; id: string; title?: string; kind?: CostKind; nodeIds?: string[]; approved?: boolean } & CostFields)
   | { op: "remove_cost"; id: string }
+  | { op: "add_scenario"; id?: string; title: string; text?: string; people?: string; uses?: ScenarioUse[]; without?: string[] }
+  | { op: "update_scenario"; id: string; title?: string; text?: string; people?: string; uses?: ScenarioUse[]; without?: string[]; approved?: boolean }
+  | { op: "remove_scenario"; id: string }
   | ({ op: "add_memory"; id?: string; kind: MemoryKind; text: string } & MemoryFields)
   | ({ op: "update_memory"; id: string; kind?: MemoryKind; text?: string; approved?: boolean; stillTrue?: boolean } & MemoryFields)
   | { op: "remove_memory"; id: string };
@@ -59,8 +63,8 @@ export const GRAPH_EDIT_SCHEMA = {
   required: ["op"],
   additionalProperties: false,
   properties: {
-    op: { type: "string", enum: ["add_node", "update_node", "remove_node", "connect", "disconnect", "set_claim", "annotate", "remove_annotation", "describe_project", "arrange", "set_vision", "add_requirement", "update_requirement", "remove_requirement", "link_requirement", "check_criterion", "add_cost", "update_cost", "remove_cost", "add_memory", "update_memory", "remove_memory"] },
-    id: text("Node id (add_node: optional new id; update_node, remove_node, set_claim, annotate), connection id (disconnect) or annotation id (remove_annotation), requirement id (requirement operations) cost id (cost operations) or note id (memory operations)", 300),
+    op: { type: "string", enum: ["add_node", "update_node", "remove_node", "connect", "disconnect", "set_claim", "annotate", "remove_annotation", "describe_project", "arrange", "set_vision", "add_requirement", "update_requirement", "remove_requirement", "link_requirement", "check_criterion", "add_cost", "update_cost", "remove_cost", "add_scenario", "update_scenario", "remove_scenario", "add_memory", "update_memory", "remove_memory"] },
+    id: text("Node id (add_node: optional new id; update_node, remove_node, set_claim, annotate), connection id (disconnect) or annotation id (remove_annotation), requirement id (requirement operations) cost id (cost operations), scenario id (scenario operations) or note id (memory operations)", 300),
     title: text("Short name", 120),
     summary: text("One or two plain sentences on what it does", 1000),
     kind: text(`Node kind, one of: ${KINDS.join(", ")}. For connect: uses, depends-on, reads, writes, sends, receives, calls, implements, tests. For add_cost: recorded (from an invoice), price (what a provider asks for one unit), allocated, estimated, forecast, or unknown (no amount). For add_memory: decision, rule, fact (learned about this code) or failed (tried and did not work)`, 80),
@@ -88,7 +92,7 @@ export const GRAPH_EDIT_SCHEMA = {
     unlink: { type: "boolean", description: "link_requirement: true removes the links instead" },
     criterionId: text("check_criterion: id of the criterion", 300),
     result: { type: "string", enum: ["passed", "failed", "unchecked"], description: "check_criterion: only a person can record passed" },
-    approved: { type: "boolean", description: "update_requirement, update_cost and update_memory: only a person can approve" },
+    approved: { type: "boolean", description: "update_requirement, update_cost, update_scenario and update_memory: only a person can approve" },
     stillTrue: { type: "boolean", description: "update_memory: a person looked again after the code changed and the note still holds" },
     replaces: { ...list("add_memory: ids of notes that this one contradicts. They keep counting until a person approves this one"), maxItems: 20 },
     provider: text("Who charges for it", 120),
@@ -98,6 +102,9 @@ export const GRAPH_EDIT_SCHEMA = {
     region: text("Where the price applies", 80),
     allowance: text("What is free before charges start", 200),
     minimum: text("Smallest charge", 200),
+    people: text("add_scenario: how many people use it, as a whole number", 20),
+    uses: { type: "array", maxItems: MAX_USES, description: "add_scenario: how much of each recorded price is used in a month. Quantities are assumptions, so say in why where each comes from", items: { type: "object", required: ["costId", "units"], additionalProperties: false, properties: { costId: { type: "string", maxLength: 300, description: "Id of a cost of kind price" }, units: { type: "string", maxLength: 24, description: "Units a month in the unit of the price, such as \"40000\" for a price per 1,000 minutes" }, upTo: { type: "string", maxLength: 24, description: "The most it could be" }, each: { type: "boolean", description: "true when units are for each person" }, why: { type: "string", maxLength: 500 } } } },
+    without: { ...list("add_scenario: ids of recorded costs that would not exist in this scenario"), maxItems: 100 },
     checkedAt: text("Day you read the amount from its source, as YYYY-MM-DD", 10),
     scopeId: { type: ["string", "null"], description: "arrange: the group whose contents to lay out; null or omitted for the top level" }
   }
@@ -130,9 +137,20 @@ function shapeErrors(value: unknown): string[] {
   }
   const { sources, evidenceRefs } = value as { sources?: unknown; evidenceRefs?: unknown };
   if (Array.isArray(evidenceRefs) && evidenceRefs.some(ref => typeof ref !== "string")) errors.push("evidenceRefs must contain strings");
-  for (const key of ["criteria", "dependsOn", "questions", "resources", "nodeIds", "replaces"]) {
+  for (const key of ["criteria", "dependsOn", "questions", "resources", "nodeIds", "replaces", "without"]) {
     const items = (value as Record<string, unknown>)[key];
     if (Array.isArray(items) && items.some(item => typeof item !== "string" || !item.trim() || item.length > 500)) errors.push(`${key} must contain text of 1 to 500 characters`);
+  }
+  const { uses } = value as { uses?: unknown };
+  if (Array.isArray(uses)) for (const use of uses) {
+    const rules = GRAPH_EDIT_SCHEMA.properties.uses.items.properties as Record<string, { type: string; maxLength?: number }>;
+    if (typeof use !== "object" || use === null || Array.isArray(use)) { errors.push("each quantity must be an object"); continue; }
+    for (const [key, item] of Object.entries(use)) {
+      const rule = Object.hasOwn(rules, key) ? rules[key] : undefined;
+      if (!rule) errors.push(`unknown field ${key} in uses`);
+      else if (item !== undefined && (typeof item !== rule.type || (rule.maxLength && (item as string).length > rule.maxLength))) errors.push(`${key} must be a ${rule.type}${rule.maxLength ? ` of at most ${rule.maxLength} characters` : ""}`);
+    }
+    for (const key of ["costId", "units"]) if (typeof (use as Record<string, unknown>)[key] !== "string") errors.push(`each quantity needs ${key}`);
   }
   if (Array.isArray(sources)) for (const source of sources) {
     const { path, line, symbol } = (source ?? {}) as SourceReference;
@@ -174,6 +192,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
   const person = options.actor === "person";
   const requirements = new Map((next.requirements ?? []).map(item => [item.id, item]));
   const costs = new Map((next.costs ?? []).map(item => [item.id, item]));
+  const scenarios = new Map((next.scenarios ?? []).map(item => [item.id, item]));
   const memory = new Map((next.memory ?? []).map(item => [item.id, item]));
   const log = (requirement: RevimRequirement, change: string) => { requirement.history = [...(requirement.history ?? []), { at: now.toISOString(), by: author, change: change.slice(0, 300) }].slice(-50); };
   /** Criteria keep their identity and result while their wording is unchanged. */
@@ -238,6 +257,27 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
       if (nodeIds) { if (nodeIds.length) cost.nodeIds = [...new Set(nodeIds)]; else delete cost.nodeIds; }
       const missing = nodeIds?.find(id => !nodes.has(id)), problems = newCostProblems(cost, now);
       if (missing) problems.push(`no node has the id ${missing}`);
+      problems.forEach(fail);
+      return !problems.length;
+    };
+    const needScenario = (id: string | undefined): RevimScenario | undefined => {
+      const scenario = id === undefined ? undefined : scenarios.get(id);
+      if (!scenario) fail(id === undefined ? "id is required" : `no scenario has the id ${id}`);
+      else if (!person && scenario.approval === "approved") fail(`a person approved the scenario "${scenario.title}", so it cannot be changed here. Suggest a new one instead`);
+      else return scenario;
+      return undefined;
+    };
+    /** Writes the given fields into a scenario, and reports what is wrong with the result. An empty field is cleared. */
+    const fillScenario = (scenario: RevimScenario, from: { title?: string; text?: string; people?: string; uses?: ScenarioUse[]; without?: string[] }): boolean => {
+      const number = (text: string) => plainNumber(text) ?? "not a number";
+      for (const key of ["title", "text"] as const) if (from[key] !== undefined) { if (from[key].trim() || key === "title") scenario[key] = from[key].trim(); else delete scenario[key]; }
+      if (from.people !== undefined) { if (from.people.trim()) scenario.people = number(from.people); else delete scenario.people; }
+      if (from.uses) scenario.uses = from.uses.map(use => ({ costId: use.costId, units: number(use.units), ...(use.upTo?.trim() ? { upTo: number(use.upTo) } : {}), ...(use.each ? { each: true } : {}), ...(use.why?.trim() ? { why: use.why.trim() } : {}) }));
+      if (from.without) { if (from.without.length) scenario.without = [...new Set(from.without)]; else delete scenario.without; }
+      // A price that was removed since is reported beside the result. It must not block other changes.
+      const known = new Map(costs);
+      if (!from.uses && !from.without) for (const id of [...scenario.uses.map(use => use.costId), ...(scenario.without ?? [])]) if (!known.has(id)) known.set(id, { id, title: id, kind: "price", approval: "suggested", statedBy: "" });
+      const problems = newScenarioProblems(scenario, known);
       problems.forEach(fail);
       return !problems.length;
     };
@@ -334,6 +374,36 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
         if (!cost) return;
         costs.delete(cost.id);
         changes.push(`Removed the cost ${cost.title}.`);
+        return;
+      }
+      case "add_scenario": {
+        if (edit.id !== undefined && (!edit.id.trim() || scenarios.has(edit.id))) return fail(`the id ${edit.id} is already used or empty`);
+        if (scenarios.size >= MAX_SCENARIOS) return fail(`at most ${MAX_SCENARIOS} scenarios can be kept. Remove one first`);
+        const base = `scenario:${slug(edit.title ?? "")}`;
+        let id = edit.id ?? base;
+        for (let suffix = 2; scenarios.has(id); suffix += 1) id = `${base}-${suffix}`;
+        const scenario: RevimScenario = { id, title: "", uses: [], approval: person ? "approved" : "suggested", statedBy: author };
+        if (!fillScenario(scenario, edit)) return;
+        scenarios.set(id, scenario);
+        changes.push(`${person ? "Added" : "Suggested"} the scenario ${scenario.title} (${id}).`);
+        return;
+      }
+      case "update_scenario": {
+        const scenario = needScenario(edit.id);
+        if (!scenario) return;
+        if (edit.approved !== undefined && !person) return fail("only a person can approve a scenario");
+        const { op: _op, id: _id, ...given } = edit;
+        if (!Object.values(given).some(value => value !== undefined)) return fail("nothing to update");
+        if (!fillScenario(scenario, edit)) return;
+        if (edit.approved !== undefined) scenario.approval = edit.approved ? "approved" : "suggested";
+        changes.push(`${edit.approved ? "Approved" : "Changed"} the scenario ${scenario.title}.`);
+        return;
+      }
+      case "remove_scenario": {
+        const scenario = needScenario(edit.id);
+        if (!scenario) return;
+        scenarios.delete(scenario.id);
+        changes.push(`Removed the scenario ${scenario.title}.`);
         return;
       }
       case "set_vision": {
@@ -590,6 +660,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
 
   if (requirements.size) next.requirements = [...requirements.values()]; else delete next.requirements;
   if (costs.size) next.costs = [...costs.values()]; else delete next.costs;
+  if (scenarios.size) next.scenarios = [...scenarios.values()]; else delete next.scenarios;
   if (memory.size) next.memory = [...memory.values()]; else delete next.memory;
   if (reported) (next.evidence ??= []).push({ id: reportId, kind: "agent-report", summary: `${author}: ${options.reason || "no reason given"}`.slice(0, 500), capturedAt: now.toISOString() });
   placeInFreeSpace(next, newcomers);

@@ -107,6 +107,12 @@
         "$ref": "#/$defs/cost"
       }
     },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scenario"
+      }
+    },
     "memory": {
       "type": "array",
       "items": {
@@ -115,6 +121,36 @@
     }
   },
   "$defs": {
+    "scenario": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["id", "title", "uses", "approval", "statedBy"],
+      "description": "Quantities to try out against the recorded prices. It holds no amounts.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "text": { "type": "string", "minLength": 1 },
+        "people": { "type": "string", "pattern": "^\\d{1,12}$" },
+        "uses": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["costId", "units"],
+            "properties": {
+              "costId": { "type": "string", "minLength": 1, "description": "A cost of kind price." },
+              "units": { "type": "string", "pattern": "^\\d{1,12}(\\.\\d{1,8})?$", "description": "Units a month, in the unit of the price." },
+              "upTo": { "type": "string", "pattern": "^\\d{1,12}(\\.\\d{1,8})?$" },
+              "each": { "type": "boolean", "description": "The units are for each person." },
+              "why": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "without": { "type": "array", "items": { "type": "string" }, "description": "Costs that would not exist in this scenario." },
+        "approval": { "enum": ["approved", "suggested"] },
+        "statedBy": { "type": "string" }
+      }
+    },
     "languageCount": {
       "type": "object",
       "required": ["language", "files"],

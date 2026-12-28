@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { checkWork, costLine, summarizeCosts, totalLine, GraphIndex, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
+import { checkWork, compareScenarios, scenarioLines, costLine, summarizeCosts, totalLine, GraphIndex, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
@@ -44,7 +44,7 @@ const HELP = `Revim: see what your AI builds.
                                            Draw one Mend program from what its compiler knows, written by: anvil graph file.mend
   revim edit <edits.json|-> [folder]       Apply a list of map edits. - reads standard input
   revim gaps [folder]                      List requirements and what nobody has confirmed
-  revim costs [folder]                     List what the project costs, each amount with its source and date, and what adds up
+  revim costs [folder]                     List what the project costs, each amount with its source and date, and what adds up. Scenarios show what it would cost with other quantities
   revim memory [folder]                    List what was decided and learned, and which of it still counts
   revim changes [--since <commit>] [--until <commit>] [--json] [folder]
                                            Say what changed in the code since a commit (default: the last one)
@@ -298,13 +298,16 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   if (command === "costs") {
-    const costs = new MapStore(rest[0] ?? process.cwd()).read().document.costs ?? [];
+    const { document } = new MapStore(rest[0] ?? process.cwd()).read(), costs = document.costs ?? [];
     if (!costs.length) console.log("No costs are recorded yet. That does not mean the project is free to run. Add them in the map's Vision panel.");
     for (const cost of costs) console.log(costLine(cost, new Date()));
     const { totals, leftOut, advice } = summarizeCosts({ costs });
     if (totals.length) console.log(`\nTogether\n${totals.map(total => `  ${totalLine(total)}`).join("\n")}`);
     if (leftOut.length) console.log(`\nNot counted\n${leftOut.map(item => `  ${item.title}: ${item.why}`).join("\n")}`);
     if (advice.length) console.log(`\nTo look at\n${advice.map(item => `  ${item}`).join("\n")}`);
+    const { results, lowest } = compareScenarios(document);
+    if (results.length) console.log(`\nWhat if. Quantities are assumptions, amounts are the recorded ones\n${results.map(result => scenarioLines(result).map((line, index) => `${index ? "    " : "  "}${line}`).join("\n")).join("\n")}`);
+    if (lowest) console.log(`  Lowest: ${results.find(result => result.id === lowest)!.title}`);
     return;
   }
   if (command === "memory") {

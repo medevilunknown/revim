@@ -201,3 +201,11 @@ A changed number in a JSON or YAML file can matter more than one in code, and Re
 JSON is read by TypeScript's parser. YAML has a small reader of its own for what settings files usually contain. Templates and other rare forms are compared line by line instead. Lock files are left out. New files that Git ignores are left out too, because they are often private. Anything that looks like a password is reported as changed and never shown. **Alternative:** a YAML library, which would be one more dependency for a format that Revim only compares.
 
 **Random changes instead of chosen ones.** Written examples say little, because the same people wrote the analyzer. `npm run benchmark:changes` makes small random changes in real projects and knows the right answer. It showed that 76% were named where the examples said 91%.
+
+## 45. A scenario holds quantities, never amounts (2026-12-28)
+
+**Decision:** A scenario refers to recorded prices and says how much of each is used. Every amount in the result comes from a cost record with its source and date. A price, allowance or minimum that cannot be read for certain is left out or not applied, and the result says so.
+
+**Why:** A second place for prices would grow old unseen. A guessed unit can be wrong by a factor of a thousand, and nobody would notice it in a total.
+
+**Cost:** Prices in steps, and charges for full packages, are not supported. People have to write units in a form that Revim can read.

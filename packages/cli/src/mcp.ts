@@ -1,7 +1,7 @@
 // Local MCP server: lets the coding agent someone already uses read and change the map over stdin and stdout.
 import { CLIENT_INFO_META_KEY, McpServer, fromJsonSchema, type CallToolResult, type ServerContext } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { GRAPH_EDIT_SCHEMA, INTENTS, MAX_EDITS, QUESTIONS, currentFindings, describeChangeset, describeCosts, summarizeCosts, describeMemory, describeNode, describeVision, explainNode, findNodes, GraphIndex, mapOverview, memoryFor, outlineMap, readAssistantReply, type Changeset, type Intent, type Question } from "@revim/core";
+import { compareScenarios, GRAPH_EDIT_SCHEMA, INTENTS, MAX_EDITS, QUESTIONS, currentFindings, describeChangeset, describeCosts, summarizeCosts, describeMemory, describeNode, describeVision, explainNode, findNodes, GraphIndex, mapOverview, memoryFor, outlineMap, readAssistantReply, type Changeset, type Intent, type Question } from "@revim/core";
 import { inventory } from "./resources.js";
 import type { MapStore } from "./store.js";
 
@@ -54,8 +54,8 @@ export function createServer(store: MapStore, version: string): McpServer {
     object({ id: { type: "string" } }, ["id"]), readOnly, input => describeNode(store.read(input.map).document, input.id!));
   tool("revim_vision", "Read the goal and the gaps", "What the product should do, each requirement's acceptance criteria, which parts of the code are linked to it, and what is missing or unconfirmed.",
     object({}), readOnly, input => describeVision(store.read(input.map).document));
-  tool("revim_costs", "Read what the project costs", "Recorded costs and prices, each with its source, date and the parts it pays for. Quote an amount only together with its source and date. Totals hold only approved amounts that really add up; leftOut says why the others do not.",
-    object({}), readOnly, input => { const { document } = store.read(input.map), costs = describeCosts(document); return { costs, ...(costs.length ? summarizeCosts(document) : {}), note: costs.length ? "Costs nobody recorded are missing here, so a total is the least it costs. Use these totals and add nothing yourself" : "Nothing is recorded. That does not mean the project is free to run" }; });
+  tool("revim_costs", "Read what the project costs", "Recorded costs and prices, each with its source, date and the parts it pays for. Quote an amount only together with its source and date. Totals hold only approved amounts that really add up; leftOut says why the others do not. Scenarios apply assumed quantities to the recorded prices: always give the assumptions with the result, and suggest a new one with add_scenario instead of working it out yourself.",
+    object({}), readOnly, input => { const { document } = store.read(input.map), costs = describeCosts(document); return { costs, ...(costs.length ? summarizeCosts(document) : {}), ...(document.scenarios?.length ? { scenarios: compareScenarios(document) } : {}), note: costs.length ? "Costs nobody recorded are missing here, so a total is the least it costs. Use these totals and add nothing yourself" : "Nothing is recorded. That does not mean the project is free to run" }; });
   tool("revim_memory", "Read what was decided and learned", "Decisions, rules, facts learned about the code, and attempts that failed, each with who said so, when, and whether it still counts. Rely only on notes whose state is current. A fact or failed attempt whose code changed since is marked recheck.",
     object({ id: { type: "string", description: "Only notes about this part, something inside or around it, or the whole project" } }), readOnly, input => {
       const { document } = store.read(input.map), index = new GraphIndex(document);
