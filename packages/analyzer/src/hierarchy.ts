@@ -93,7 +93,7 @@ function readmeIntro(content: string): { text: string; line: number } | undefine
 
 /** Group connections stand for many imports; the imports themselves keep the full evidence. */
 const MAX_GROUP_EVIDENCE = 12;
-const DETECTED_EDGE = /^(?:import|request|data-access|table-reference|table-definition):/;
+const DETECTED_EDGE = /^(?:import|code-use|request|data-access|table-reference|table-definition):/;
 /** Summarises detected links at every level where the two files sit in different groups. */
 export function aggregateDependencies(nodes: RevimNode[], relationships: RevimRelationship[]): RevimRelationship[] {
   const index = new GraphIndex({ nodes, relationships } as unknown as RevimDocument);

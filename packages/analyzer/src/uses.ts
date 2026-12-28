@@ -1,6 +1,7 @@
 // Which definition uses which other one, inside a file and across files. Read from syntax; nothing is executed.
 import type { CodeUser } from "@revim/core";
 import ts from "typescript";
+import { ClassIndex, type ClassFacts } from "./classes.js";
 import { digest, type SourceFacts } from "./facts.js";
 
 /** One top-level definition, or a method as `Class.method`. The empty name stands for code that runs when the file loads. */
@@ -18,6 +19,8 @@ export interface Flow {
   modules?: true;
   /** Further imports of the same name, as in the branches of an `if`. */
   others?: Record<string, Binding[]>;
+  /** For a language of classes: what they contain, and what each part asks of others. An empty use stands for these. */
+  classes?: ClassFacts;
 }
 
 const MAX_DEFINITIONS = 2000;
@@ -221,12 +224,15 @@ export class UseGraph {
   private guesses = new Set<string>();
 
   constructor(private readonly facts: Map<string, SourceFacts>, private readonly resolve: (file: string, reference: { specifier: string; line: number }) => string | undefined) {
+    const classes = new ClassIndex([...facts].flatMap(([file, { flow }]) => flow?.classes ? [[file, flow.classes] as [string, ClassFacts]] : []));
     for (const [file, fact] of facts) {
       if (!fact.flow) continue;
       const { byName, busy } = lookup(fact.flow);
       for (const item of busy) {
         const from = file + SEPARATOR + item.name, targets = new Set<string>(), sure = new Set<string>();
+        if (fact.flow.classes) for (const id of classes.uses(file, item.name)) { targets.add(id); sure.add(id); }
         for (const name of item.uses) {
+          if (!name && fact.flow.classes) continue;
           const binding = Object.hasOwn(fact.flow.bindings, name) && !byName.has(name) ? fact.flow.bindings[name] : undefined;
           if (!binding) { targets.add(file + SEPARATOR + name); sure.add(file + SEPARATOR + name); continue; }
           this.guesses.clear();
@@ -319,6 +325,12 @@ export class UseGraph {
 
   /** Whether uses in this file are followed, and the file could be read completely. */
   follows(file: string): boolean { const fact = this.facts.get(file); return Boolean(fact?.flow) && !fact!.problem; }
+  /** For a language of classes, where files of one package need no import: which parts of this file use a part of which other file. */
+  across(file: string): Array<{ from: string; line: number; target: string; name: string }> {
+    const flow = this.facts.get(file)?.flow;
+    if (!flow?.classes) return [];
+    return flow.definitions.flatMap(({ name: from, line }) => (this.uses.get(file + SEPARATOR + from) ?? []).flatMap(id => { const [target, name] = id.split(SEPARATOR); return target === file ? [] : [{ from, line, target, name }]; }));
+  }
   isUsed(file: string, name: string): boolean { return this.usedBy.has(file + SEPARATOR + name); }
   fileOf(file: string, reference: { specifier: string; line: number }): string | undefined { return this.resolve(file, reference); }
   /** The definitions that an exported name stands for, as `file\0name`. */

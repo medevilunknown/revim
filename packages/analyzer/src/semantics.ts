@@ -304,9 +304,10 @@ const WEIGHT: CodeChangeKind[] = ["condition", "value", "removed", "formula", "t
 const weightiest = (changes: Piece[]): Piece[] => [...changes].sort((a, b) => WEIGHT.indexOf(a.kind) - WEIGHT.indexOf(b.kind) || a.line - b.line).slice(0, MAX_CHANGES);
 const YAML: Masking = { line: ["#"], quotes: ["'", '"'] };
 const DEFAULT_STYLE: Record<string, Masking> = { sql: { line: ["--"], block: ["/*", "*/"], quotes: ["'", '"'] } };
-/** Python's own list also names methods, as `Shop.open`. A constant is a definition there, and holds no steps. */
+/** Python's and Java's own lists also name methods, as `Shop.open`. A constant of Python is a definition there, and holds no steps. */
 function symbolsOf(language: LanguageAdapter, file: string, content: string): SourceFacts["symbols"] {
   const { symbols, flow } = language.inspect(file, content), lines = content.split("\n");
+  if (flow?.classes) return flow.definitions.filter(item => item.name).map(({ name, line }) => ({ name, line }));
   return flow?.modules ? flow.definitions.filter(item => item.name && /^\s*(?:@|(?:async\s+)?def\b|class\b)/.test(lines[item.line - 1] ?? "")).map(({ name, line }) => ({ name, line })) : symbols;
 }
 

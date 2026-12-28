@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-28",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "v22.13.1",
+    "java": "OpenJDK 17"
+  },
+  "command": "npm run benchmark:java -- <source folders>",
+  "truth": "The Java compiler's own parser and types (javax.tools and com.sun.source). No code of the projects was run",
+  "limits": "Libraries of the projects were not present, so the compiler could not judge uses that go through a type of theirs. The 3 uses in jsoup that the compiler does not list are of a field with such a type, and are right in the code",
+  "projects": [
+    {
+      "project": "gson",
+      "folder": "gson/src/main/java",
+      "commit": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+      "usedWhileFixing": true,
+      "files": 81,
+      "milliseconds": 202,
+      "types": {
+        "expected": 406,
+        "found": 406,
+        "right": 406,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 406,
+        "found": 406,
+        "right": 406,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 3652,
+        "found": 3610,
+        "right": 3610,
+        "precision": 1,
+        "recall": 0.988499452354874
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "jsoup",
+      "folder": "src/main/java",
+      "commit": "d90d57521d931db7bf7ee464a4c0a1a9293db088",
+      "usedWhileFixing": true,
+      "files": 94,
+      "milliseconds": 333,
+      "types": {
+        "expected": 680,
+        "found": 680,
+        "right": 680,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 680,
+        "found": 680,
+        "right": 680,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 9064,
+        "found": 8937,
+        "right": 8934,
+        "precision": 0.9996643168848607,
+        "recall": 0.985657546337158
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "commons-cli",
+      "folder": "src/main/java",
+      "commit": "21f13ef0a123147e08aca4778d51429a48d3f30a",
+      "usedWhileFixing": true,
+      "files": 36,
+      "milliseconds": 106,
+      "types": {
+        "expected": 120,
+        "found": 120,
+        "right": 120,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 120,
+        "found": 120,
+        "right": 120,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 1582,
+        "found": 1565,
+        "right": 1565,
+        "precision": 1,
+        "recall": 0.9892541087231352
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "javapoet",
+      "folder": "src/main/java",
+      "commit": "b9017a9503b76e11b4ad4c1a9f050e2d29112cb0",
+      "usedWhileFixing": false,
+      "files": 17,
+      "milliseconds": 90,
+      "types": {
+        "expected": 89,
+        "found": 89,
+        "right": 89,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 89,
+        "found": 89,
+        "right": 89,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 1228,
+        "found": 1218,
+        "right": 1218,
+        "precision": 1,
+        "recall": 0.99185667752443
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "slf4j",
+      "folder": "slf4j-api/src/main/java",
+      "commit": "69d28be9fba7a9c0072dfbac8cbee8e40bb965d5",
+      "usedWhileFixing": false,
+      "files": 47,
+      "milliseconds": 100,
+      "types": {
+        "expected": 135,
+        "found": 135,
+        "right": 135,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 135,
+        "found": 135,
+        "right": 135,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 1049,
+        "found": 1042,
+        "right": 1042,
+        "precision": 1,
+        "recall": 0.9933269780743565
+      },
+      "notFollowed": 0
+    }
+  ],
+  "speed": {
+    "command": "npm run benchmark:java -- --speed <source folders>",
+    "about": "The project repeated under other package names up to 2,000 files; median of 11 edits",
+    "results": [
+      {
+        "project": "jsoup",
+        "files": 2000,
+        "lines": 663648,
+        "firstMs": 5421,
+        "updateMs": 506
+      },
+      {
+        "project": "javapoet",
+        "files": 2000,
+        "lines": 602845,
+        "firstMs": 4711,
+        "updateMs": 508
+      },
+      {
+        "project": "slf4j-api",
+        "files": 2000,
+        "lines": 368110,
+        "firstMs": 1815,
+        "updateMs": 205
+      }
+    ]
+  }
+}

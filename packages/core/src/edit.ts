@@ -111,7 +111,7 @@ export const GRAPH_EDIT_SCHEMA = {
 } as const;
 
 export const MAX_EDITS = 200;
-const GENERATED_EDGE = /^(?:import|group-dependency|source-ref|request|data-access|table-reference|table-definition):/;
+const GENERATED_EDGE = /^(?:import|code-use|group-dependency|source-ref|request|data-access|table-reference|table-definition):/;
 const PLANES = ["desired", "documented", "built", "deployed", "observed", "verified"];
 const CERTAINTIES = GRAPH_EDIT_SCHEMA.properties.certainty.enum as readonly string[];
 const NODE_KINDS = [...KINDS, "product", "source"];

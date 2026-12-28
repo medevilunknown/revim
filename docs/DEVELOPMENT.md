@@ -16,6 +16,7 @@ Last updated 2026-12-26.
 | Costs with source and date | Core, format and MCP tests; `revim costs`; a VS Code window test |
 | Cost totals, exact and with what was left out | Core and MCP tests; `revim costs`; a VS Code window test |
 | What uses what in Python | Analyzer tests; compared with Python's own parser on four packages with 2,351 files |
+| What uses what in Java | Analyzer tests; compared with the Java compiler on five projects with 275 files |
 | One agent writes, another session reviews and can send the work back | Harness tests with a stand-in agent; one small real run of Claude Code on 28 December 2026, which passed the review at the first try and stopped at the person's decision. Work sent back has only been tried with the stand-in |
 | New versions and security notices of tools | Tests with a pretend GitHub, and one real question to GitHub |
 | Notes that stop counting when their code changes | Core, format, analyzer and MCP tests; `revim memory`; a VS Code window test that changes a used file |
@@ -105,9 +106,9 @@ Frame rate while dragging has not been measured.
 
 ## Known issues
 
-- Only TypeScript and JavaScript have a full parser. Python has its own reader for statements and names, not for types. The other languages are read as text, to the level in [LANGUAGES.md](LANGUAGES.md).
+- Only TypeScript and JavaScript have a full parser. Python has its own reader for statements and names, not for types. Java has its own reader for declarations, statements and types. The other languages are read as text, to the level in [LANGUAGES.md](LANGUAGES.md).
 - Dart is read as text. Table names are found when written in the call or in a constant of the same file, and nested `GoRoute` paths are listed without their parent.
-- Go, Java, Kotlin, C#, PHP and Swift files that use each other within one package without an import are not connected. Go blank imports are skipped.
+- Go, Kotlin, C#, PHP and Swift files that use each other within one package without an import are not connected. Go blank imports are skipped.
 - Tables and routes whose names are built at run time are not linked. SQL views, functions and triggers are not read.
 - Route prefixes added in another file, such as a mounted Express router, are not included.
 - History shows a rename as one part removed and one added, although the map keeps its layout.

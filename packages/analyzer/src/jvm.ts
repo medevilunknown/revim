@@ -1,3 +1,4 @@
+import { readJavaFlow } from "./classes.js";
 import { lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference } from "./facts.js";
 
 const TYPE = /^(?:(?:public|private|protected|internal|abstract|final|sealed|non-sealed|static|strictfp|open|data|value|inline|annotation|expect|actual)[ \t]+)*(?:class|interface|enum(?:[ \t]+class)?|record|object|@interface|fun[ \t]+interface)[ \t]+(\w+)/gm;
@@ -16,11 +17,11 @@ export const jvm: LanguageAdapter = {
       .filter(match => code[match.index] === "@").map(match => ({ method: match[1].toUpperCase(), path: match[2] || "/", line: lineAt(match.index) }));
     // The comment on the first type documents the file, because Java keeps one public type in each.
     const comment = types[0] && /(\/\*\*(?:(?!\*\/)[\s\S])*\*\/)\s*(?:@[\w.]+(?:\([^)]*\))?\s*)*$/.exec(content.slice(0, types[0].offset));
-    const text = comment && purposeSentence(comment[1]);
+    const text = comment && purposeSentence(comment[1]), flow = file.endsWith(".java") ? readJavaFlow(content) : undefined;
     return withFingerprints({
       imports, symbols: [...types.map(({ name, line }) => ({ name, line })), ...functions], reexports: [], routes,
       package: /^package[ \t]+([\w.]+)/m.exec(code)?.[1] ?? "", uses: new Set(code.match(/\b[A-Z]\w*\b/g) ?? []),
-      ...(text ? { documentation: { text, line: lineAt(comment!.index) } } : {})
+      ...(flow ? { flow } : {}), ...(text ? { documentation: { text, line: lineAt(comment!.index) } } : {})
     }, content, STYLE);
   },
   prepare({ paths, facts }) {

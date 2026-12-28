@@ -365,7 +365,7 @@ async function main(args: string[]): Promise<void> {
   if (paths.length > 1) throw new Error("Provide at most one workspace folder.");
   const result = new MapStore(paths[0] ?? process.cwd()).refresh({ force });
   console.log(`${result.changed ? "Created" : "Already up to date:"} ${result.file}`);
-  console.log(`Analyzed ${result.files} source files; found ${result.imports} import relationships.`);
+  console.log(`Analyzed ${result.files} source files; found ${result.imports} import relationships${result.unimported ? ` and ${result.unimported} between files that use each other without an import` : ""}.`);
   if (result.warning) console.log(`\nWarning: ${result.warning}\n`);
   result.summary.forEach(line => console.log(line));
   if (result.truncated) console.log(`Analysis was limited to the first ${MAX_SOURCE_FILES} files.`);
