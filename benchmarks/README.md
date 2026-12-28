@@ -113,7 +113,7 @@ Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and
 | bbolt `eeed89e`, unseen | 126 | 100.0 / 100.0 | 100.0 / 100.0 |
 
 - The first three were looked at while the reader was made. The last two were measured after it was done, and the reader was not changed for them. For bbolt the comparison itself was corrected: at first it asked about 3 systems only, and files for the others counted as wrong.
-- Packages from outside were not there, so the type checker could not decide every use. The use in cobra that counts as wrong goes through such a package, and the code does have it.
+- Packages from outside were not there, so the type checker could not decide every use. The uses in cobra and gin that count as wrong go through such packages, and the code does have them.
 - A call through an interface counts as a use of the interface, for the type checker and for Revim. Which type answers when the program runs is not said.
 - **Speed misses the target.** Repeated up to 2,000 files, an edit takes about 400 ms in cobra (938,000 lines), 336 ms in gin (519,000) and 281 ms in bbolt (426,000). The target is 100 ms.
 
