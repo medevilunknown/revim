@@ -16,7 +16,7 @@ Last updated 2026-12-26.
 | Costs with source and date | Core, format and MCP tests; `revim costs`; a VS Code window test |
 | Notes that stop counting when their code changes | Core, format, analyzer and MCP tests; `revim memory`; a VS Code window test that changes a used file |
 | Unused code, circular imports, repeated code | Analyzer and MCP tests; `revim inspect`; compared with the TypeScript compiler on five projects; a VS Code window test |
-| What Claude Code did, and a comparison of the code before and after | Core and extension tests; a VS Code window test with a stand-in agent. Not with a real run |
+| What Claude Code did, and a comparison of the code before and after | Core and extension tests; a VS Code window test with a stand-in agent; two small real runs of Claude Code 2.1.358 in a VS Code window on 28 December 2026. Tokens, cost, turns and permissions matched its own messages. In one a command was refused and nothing changed; in the other it corrected a value, and Revim named the old and new one |
 | Master specification and portal | `npm run docs:check`; opened in Chrome without network |
 
 ## First milestone: feature-first exploration

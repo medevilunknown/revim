@@ -190,7 +190,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Handing a selection to an agent, with the context shown first | Works |
 | Notes about decisions, rules, facts and failed attempts, which stop counting when their code changes | Works in the Vision panel, `revim memory` and for agents. Only a person can approve one |
 | Unused code, circular imports and repeated code | Works for TypeScript and JavaScript, on request. [Checked against the compiler](benchmarks/README.md#unused-code-and-circles) on five projects |
-| What the agent did, and what it changed in the code | Works for Claude Code in the chat, with a stand-in. The numbers of a real run have not been seen yet |
+| What the agent did, and what it changed in the code | Works for Claude Code in the chat. Tried with two small real runs, whose recorded numbers matched what Claude Code reported |
 | Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, not a real one |
 | Importing scanner, test and crash reports | Works for SARIF, JUnit XML and stack traces |
 | Claude Code working in the chat | Tested with a stand-in in a real VS Code window, and with one small real task and a follow-up in Claude Code 2.1.337. Larger tasks have not been tried |
