@@ -69,6 +69,8 @@ export interface Task {
   overlaps?: string[];
 }
 
+/** Someone else wrote the map between reading and writing it. */
+class MapChanged extends Error {}
 /** The only way agents reach the disk: `.revim` files inside one folder, validated on the way in and out. */
 export class MapStore {
   readonly root: string;
@@ -107,7 +109,7 @@ export class MapStore {
     try {
       fs.writeFileSync(temporary, text, { flag: "wx" });
       const current = fs.existsSync(file) ? revisionOf(fs.readFileSync(file, "utf8")) : null;
-      if (current !== expected) throw new Error("The map changed while this edit was being prepared. Read it again and retry");
+      if (current !== expected) throw new MapChanged("The map changed while this edit was being prepared. Read it again and retry");
       fs.renameSync(temporary, file);
     } finally { fs.rmSync(temporary, { force: true }); }
     return revisionOf(text);
@@ -364,7 +366,11 @@ export class MapStore {
   }
 
   /** Reads the source again. Names, groups, notes, positions and planned parts are kept. */
+  /** Reads the code and brings the map up to date. An open editor saves the same map, so a map that changed meanwhile is read again. */
   refresh(options: { force?: boolean; map?: string } = {}) {
+    for (let tries = 1; ; tries += 1) try { return this.refreshOnce(options); } catch (error) { if (!(error instanceof MapChanged) || tries === 4) throw error; }
+  }
+  private refreshOnce(options: { force?: boolean; map?: string }) {
     const file = this.locate(options.map);
     const exists = fs.existsSync(file);
     if (exists && options.force === false) throw new Error(`${path.basename(file)} already exists. Use --force to regenerate and preserve compatible manual content.`);
