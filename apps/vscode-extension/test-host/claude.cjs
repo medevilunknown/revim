@@ -32,6 +32,6 @@ process.stdin.on('data', part => {
     done('edit-1', !yes);
     for (const word of text.split(/(?<= )/)) live({ type: 'content_block_delta', delta: { type: 'text_delta', text: word } });
     content({ type: 'text', text });
-    send({ type: 'result', subtype: 'success', is_error: false, result: text });
+    send({ type: 'result', subtype: 'success', is_error: false, result: text, num_turns: 2, total_cost_usd: 0.0123, modelUsage: { 'stand-in': { inputTokens: 1200, outputTokens: 34, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } });
   }
 });

@@ -307,6 +307,35 @@ test("thinking, steps and their results are shown while they happen", unix, asyn
   const { args } = log();
   assert.ok(args.includes("--include-partial-messages")); assert.deepEqual(JSON.parse(args[args.indexOf("--settings") + 1]), { showThinkingSummaries: true });
 });
+test("what the agent reports about its work is kept, and nothing is made up", unix, async t => {
+  standIn(t, "trace-bin", `
+    if (count === 1) {
+      send({ type: "system", subtype: "init", session_id: "s", model: "claude-sonnet", claude_code_version: "2.1.358", permissionMode: "default" });
+      const tool = (id, name, input, parent = null) => send({ type: "assistant", parent_tool_use_id: parent, message: { content: [{ type: "tool_use", id, name, input }] } });
+      tool("1", "Read", { file_path: process.cwd() + "/src/pay.ts" }); tool("2", "Bash", { command: "curl -H token=abcdefghijk x" }); send({ type: "user", parent_tool_use_id: null, message: { content: [{ type: "tool_result", tool_use_id: "2", is_error: true }] } });
+      tool("3", "Read", { file_path: "/x" }, "1"); tool("4", "Edit", { file_path: process.cwd() + "/src/pay.ts" });
+      may("a", "Edit", { file_path: process.cwd() + "/src/pay.ts", old_string: "1", new_string: "2" });
+    }
+    if (count === 2) may("b", "Bash", { command: "rm x" });
+    if (count === 3) finish("Done.", { num_turns: 4, total_cost_usd: 0.0123, usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: { "claude-sonnet": { inputTokens: 10, outputTokens: 20, cacheReadInputTokens: 30, cacheCreationInputTokens: 5 }, "claude-haiku": { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } });`);
+  const { running } = await handOver("Go", {}, { a: { allow: true }, b: { allow: false } });
+  await running.done;
+  const { startedAt, seconds, ...rest } = running.report();
+  assert.ok(Date.parse(startedAt) && seconds >= 0);
+  assert.deepEqual(rest, { agent: "Claude Code", version: "2.1.358", models: ["claude-sonnet", "claude-haiku"], mode: "manual", state: "finished", tools: { Read: 1, Bash: 1, Edit: 1 }, read: ["src/pay.ts"], edited: ["src/pay.ts"], commands: ["curl -H token=[removed] x"], failed: 1, helperSteps: 1, permissions: { asked: 2, allowed: 1, refused: 1 }, turns: 4, tokens: { input: 11, output: 22, cacheRead: 30, cacheWritten: 5 }, cost: { usd: 0.0123 } });
+});
+test("a report without numbers has none", unix, async t => {
+  standIn(t, "silent-bin", 'finish("Hello.");');
+  const { running } = await handOver("Go", {});
+  await running.done;
+  const report = running.report();
+  assert.equal(report.tokens, undefined); assert.equal(report.cost, undefined); assert.deepEqual(report.models, []);
+  standIn(t, "broken-bin", 'send({ type: "result", subtype: "error", is_error: true, result: "No credit", total_cost_usd: -1, usage: { input_tokens: "many" } });');
+  const broken = await handOver("Go", {});
+  await assert.rejects(broken.running.done, /No credit/);
+  const { state, error, cost, tokens } = broken.running.report();
+  assert.deepEqual([state, error, cost, tokens], ["failed", "No credit", undefined, undefined]);
+});
 test("a contradictory answer goes back once, and what stays contradictory is reported", async t => {
   const says = text => JSON.stringify({ title: "Pay", steps: [{ text, certainty: "inferred", evidenceRefs: [], nodeIds: ["pay"], relationshipIds: [] }], edits: [] });
   const run = async (...replies) => {

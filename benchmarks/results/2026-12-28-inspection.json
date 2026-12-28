@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-28",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "v22.13.1"
+  },
+  "command": "npm run benchmark:inspect -- <folders>",
+  "truth": "TypeScript compiler, unused code and imports",
+  "projects": [
+    {
+      "project": "revim",
+      "unusedLocals": {
+        "expected": 0,
+        "found": 0,
+        "right": 0,
+        "precision": null,
+        "recall": null
+      },
+      "unusedExports": {
+        "found": 2,
+        "right": 2,
+        "precision": 1
+      },
+      "circularImports": {
+        "expected": 1,
+        "found": 1,
+        "right": 1
+      },
+      "sameCodeTwice": 0,
+      "filesNotJudged": 0,
+      "commit": "the commit that adds this file"
+    },
+    {
+      "project": "zustand",
+      "unusedLocals": {
+        "expected": 0,
+        "found": 0,
+        "right": 0,
+        "precision": null,
+        "recall": null
+      },
+      "unusedExports": {
+        "found": 0,
+        "right": 0,
+        "precision": null
+      },
+      "circularImports": {
+        "expected": 0,
+        "found": 0,
+        "right": 0
+      },
+      "sameCodeTwice": 0,
+      "filesNotJudged": 0,
+      "commit": "599b8d2"
+    },
+    {
+      "project": "ky",
+      "unusedLocals": {
+        "expected": 1,
+        "found": 1,
+        "right": 1,
+        "precision": 1,
+        "recall": 1
+      },
+      "unusedExports": {
+        "found": 0,
+        "right": 0,
+        "precision": null
+      },
+      "circularImports": {
+        "expected": 0,
+        "found": 0,
+        "right": 0
+      },
+      "sameCodeTwice": 0,
+      "filesNotJudged": 21,
+      "commit": "253f297"
+    },
+    {
+      "project": "hono",
+      "unusedLocals": {
+        "expected": 1,
+        "found": 1,
+        "right": 1,
+        "precision": 1,
+        "recall": 1
+      },
+      "unusedExports": {
+        "found": 9,
+        "right": 9,
+        "precision": 1
+      },
+      "circularImports": {
+        "expected": 4,
+        "found": 4,
+        "right": 4
+      },
+      "sameCodeTwice": 5,
+      "filesNotJudged": 26,
+      "commit": "e0073a7"
+    },
+    {
+      "project": "zod",
+      "unusedLocals": {
+        "expected": 0,
+        "found": 0,
+        "right": 0,
+        "precision": null,
+        "recall": null
+      },
+      "unusedExports": {
+        "found": 5,
+        "right": 5,
+        "precision": 1
+      },
+      "circularImports": {
+        "expected": 1,
+        "found": 1,
+        "right": 1
+      },
+      "sameCodeTwice": 7,
+      "filesNotJudged": 3,
+      "commit": "b500a2e"
+    }
+  ]
+}

@@ -94,3 +94,15 @@ test("a cost with an amount but no source or date is not a valid document", () =
   assert.match(errors([{ ...cost, approval: "maybe" }]), /approval/);
   assert.match(errors({}), /array/);
 });
+
+test("a note without an author, a date or a known kind is not a valid document", () => {
+  const note = { id: "m", kind: "decision", text: "One provider until launch", approval: "approved", statedBy: "Ada", statedAt: "2026-12-28T12:00:00.000Z", nodeIds: ["gone"], replaces: ["gone"] };
+  const document = { ...createEmptyRevim("Sample"), memory: [note] };
+  assert.deepEqual(parseRevim(serializeRevim(document)).memory, [note]);
+  const errors = memory => validateRevim({ ...document, memory }).errors.join("\n");
+  assert.match(errors([{ ...note, statedBy: undefined }]), /memory\[0\][^]*statedBy/);
+  assert.match(errors([{ ...note, statedAt: undefined }]), /memory\[0\][^]*statedAt/);
+  assert.match(errors([{ ...note, kind: "guess" }]), /kind/);
+  assert.match(errors([note, note]), /unique/);
+  assert.match(errors({}), /array/);
+});

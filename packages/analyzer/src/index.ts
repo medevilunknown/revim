@@ -222,6 +222,7 @@ export { describeCode, findRenames } from "@revim/core";
 export * from "./languages.js";
 export { codeChanges, sourceChanges } from "./semantics.js";
 export { UseGraph } from "./uses.js";
+export { inspectCode, type InspectionFinding } from "./inspect.js";
 export { compileTemplate, readPack, type LanguagePack } from "./packs.js";
 export { DATA, UNREAD } from "./library/index.js";
 export type { GeneratedDocument, ImportReference, ImportTarget, LanguageAdapter, Project, SourceFacts, SourceInput } from "./facts.js";

@@ -188,6 +188,9 @@ Revim is an early version. This table separates what works from what is only pla
 | Which value, condition or calculation changed inside a file, old and new | Works for TypeScript and JavaScript by their parser. Other languages are compared line by line |
 | Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript and JavaScript, by name. A value passed along at run time is not followed |
 | Handing a selection to an agent, with the context shown first | Works |
+| Notes about decisions, rules, facts and failed attempts, which stop counting when their code changes | Works in the Vision panel, `revim memory` and for agents. Only a person can approve one |
+| Unused code, circular imports and repeated code | Works for TypeScript and JavaScript, on request. [Checked against the compiler](benchmarks/README.md#unused-code-and-circles) on five projects |
+| What the agent did, and what it changed in the code | Works for Claude Code in the chat, with a stand-in. The numbers of a real run have not been seen yet |
 | Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, not a real one |
 | Importing scanner, test and crash reports | Works for SARIF, JUnit XML and stack traces |
 | Claude Code working in the chat | Tested with a stand-in in a real VS Code window, and with one small real task and a follow-up in Claude Code 2.1.337. Larger tasks have not been tried |
@@ -215,6 +218,8 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 - Routes are read without prefixes added in another file or an enclosing group, and Rails `resources` are not expanded.
 - Groups are guessed from folders and package descriptions until you name them.
 - Costs are only what someone recorded. Revim cannot check that a source is right, and adds nothing together. Security and quality problems come only from reports you import.
+- A note stops counting when the code it is about changes. Revim cannot tell whether the note was right in the first place.
+- "Export not used here" covers only this project. Someone who installs it as a package may use the export.
 - A renamed file keeps its place, name and group, but history still shows it as one part removed and one added.
 - "Implemented" means found in source. It does not mean tested or working.
 
@@ -231,6 +236,8 @@ node $CLI validate architecture.revim
 node $CLI export architecture.revim    # one read-only HTML file, works offline
 node $CLI gaps my-project              # what is missing or unconfirmed
 node $CLI costs my-project             # recorded costs, each with its source and date
+node $CLI memory my-project            # what was decided and learned, and what to check again
+node $CLI inspect my-project           # unused code, circular imports, repeated code
 node $CLI harness add checks-only my-project
 node $CLI run checks-only --sandbox --install my-project   # run its tests isolated, in Docker
 node $CLI resources                    # hardware and tools on this computer

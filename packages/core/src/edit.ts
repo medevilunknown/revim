@@ -3,6 +3,7 @@ import { GraphIndex } from "./graph.js";
 import { layeredLayout } from "./layout.js";
 import { repairReferences } from "./patch.js";
 import { AMOUNT_FIELDS, newCostProblems, type CostKind, type RevimCost } from "./costs.js";
+import { memoryStatus, newMemoryProblems, type MemoryKind, type RevimMemory } from "./memory.js";
 import { criterionTests, isInCode, requirementBasis, type RevimPriority, type RevimRequirement } from "./vision.js";
 import type { RevimCertainty, RevimClaim, RevimDocument, RevimKind, RevimNode, RevimPlane, RevimRelationship, RevimTone, SourceReference } from "./index.js";
 
@@ -26,7 +27,11 @@ export type GraphEdit =
   | { op: "check_criterion"; id: string; criterionId: string; result?: "passed" | "failed" | "unchecked"; sources?: SourceReference[] }
   | ({ op: "add_cost"; id?: string; title: string; kind: CostKind; nodeIds?: string[] } & CostFields)
   | ({ op: "update_cost"; id: string; title?: string; kind?: CostKind; nodeIds?: string[]; approved?: boolean } & CostFields)
-  | { op: "remove_cost"; id: string };
+  | { op: "remove_cost"; id: string }
+  | ({ op: "add_memory"; id?: string; kind: MemoryKind; text: string } & MemoryFields)
+  | ({ op: "update_memory"; id: string; kind?: MemoryKind; text?: string; approved?: boolean; stillTrue?: boolean } & MemoryFields)
+  | { op: "remove_memory"; id: string };
+interface MemoryFields { why?: string; source?: string; nodeIds?: string[]; replaces?: string[] }
 /** `text` says how a share, an estimate or a forecast was worked out. */
 interface CostFields { provider?: string; amount?: string; currency?: string; per?: string; region?: string; allowance?: string; minimum?: string; source?: string; checkedAt?: string; text?: string }
 
@@ -54,22 +59,23 @@ export const GRAPH_EDIT_SCHEMA = {
   required: ["op"],
   additionalProperties: false,
   properties: {
-    op: { type: "string", enum: ["add_node", "update_node", "remove_node", "connect", "disconnect", "set_claim", "annotate", "remove_annotation", "describe_project", "arrange", "set_vision", "add_requirement", "update_requirement", "remove_requirement", "link_requirement", "check_criterion", "add_cost", "update_cost", "remove_cost"] },
-    id: text("Node id (add_node: optional new id; update_node, remove_node, set_claim, annotate), connection id (disconnect) or annotation id (remove_annotation), requirement id (requirement operations) or cost id (cost operations)", 300),
+    op: { type: "string", enum: ["add_node", "update_node", "remove_node", "connect", "disconnect", "set_claim", "annotate", "remove_annotation", "describe_project", "arrange", "set_vision", "add_requirement", "update_requirement", "remove_requirement", "link_requirement", "check_criterion", "add_cost", "update_cost", "remove_cost", "add_memory", "update_memory", "remove_memory"] },
+    id: text("Node id (add_node: optional new id; update_node, remove_node, set_claim, annotate), connection id (disconnect) or annotation id (remove_annotation), requirement id (requirement operations) cost id (cost operations) or note id (memory operations)", 300),
     title: text("Short name", 120),
     summary: text("One or two plain sentences on what it does", 1000),
-    kind: text(`Node kind, one of: ${KINDS.join(", ")}. For connect: uses, depends-on, reads, writes, sends, receives, calls, implements, tests. For add_cost: recorded (from an invoice), price (what a provider asks for one unit), allocated, estimated, forecast, or unknown (no amount)`, 80),
+    kind: text(`Node kind, one of: ${KINDS.join(", ")}. For connect: uses, depends-on, reads, writes, sends, receives, calls, implements, tests. For add_cost: recorded (from an invoice), price (what a provider asks for one unit), allocated, estimated, forecast, or unknown (no amount). For add_memory: decision, rule, fact (learned about this code) or failed (tried and did not work)`, 80),
     parentId: { type: ["string", "null"], description: "Containing node id. null moves the node to the top level" },
     sources: { type: "array", maxItems: 50, description: "Source files, relative to the project", items: { type: "object", required: ["path"], additionalProperties: false, properties: { path: { type: "string", maxLength: 500 }, line: { type: "integer", minimum: 1 }, symbol: { type: "string", maxLength: 200 } } } },
     planned: { type: "boolean", description: "true when this does not exist in the code yet" },
     tone: { type: "string", enum: ["violet", "blue", "green", "teal", "cyan", "amber", "orange", "pink", "neutral"] },
-    source: text("connect: id of the node that depends, calls or sends. add_cost: where you read the amount, as an https address or the name of an invoice. Never from memory", 300),
+    source: text("connect: id of the node that depends, calls or sends. add_cost: where you read the amount, as an https address or the name of an invoice. Never from memory. add_memory: where this was learned, such as a test run or a commit", 300),
     target: text("connect: id of the node it depends on, calls or sends to", 300),
     label: text("Short text shown with the connection", 120),
     evidenceRefs: { type: "array", maxItems: 100, items: { type: "string" }, description: "Existing evidence ids" },
     plane: { type: "string", enum: ["desired", "documented", "built", "deployed", "observed", "verified"] },
     certainty: { type: "string", enum: ["confirmed", "inferred", "proposed", "unknown"] },
-    text: text("Claim or note text; set_vision: what the product should do and for whom; requirements: why it matters; costs: how a share, estimate or forecast was worked out", 4000),
+    text: text("Claim or note text; set_vision: what the product should do and for whom; requirements: why it matters; costs: how a share, estimate or forecast was worked out; add_memory: the decision, rule, fact or failed attempt in one or two sentences", 4000),
+    why: text("add_memory: the reason, in a sentence", 1000),
     name: text("Project name", 120),
     description: text("What the project is for", 1000),
     priority: { type: "string", enum: ["must", "should", "could"] },
@@ -78,11 +84,13 @@ export const GRAPH_EDIT_SCHEMA = {
     questions: { ...list("What is still undecided"), maxItems: 30 },
     budget: text("Limit in the person's own words", 300),
     resources: { ...list("Tools, subscriptions, hardware and skills the person said they have"), maxItems: 50 },
-    nodeIds: { ...list("Parts of the map that fulfil the requirement, or that the cost pays for"), maxItems: 100 },
+    nodeIds: { ...list("Parts of the map that fulfil the requirement, that the cost pays for, or that the note is about. A fact or failed attempt needs at least one"), maxItems: 100 },
     unlink: { type: "boolean", description: "link_requirement: true removes the links instead" },
     criterionId: text("check_criterion: id of the criterion", 300),
     result: { type: "string", enum: ["passed", "failed", "unchecked"], description: "check_criterion: only a person can record passed" },
-    approved: { type: "boolean", description: "update_requirement and update_cost: only a person can approve" },
+    approved: { type: "boolean", description: "update_requirement, update_cost and update_memory: only a person can approve" },
+    stillTrue: { type: "boolean", description: "update_memory: a person looked again after the code changed and the note still holds" },
+    replaces: { ...list("add_memory: ids of notes that this one contradicts. They keep counting until a person approves this one"), maxItems: 20 },
     provider: text("Who charges for it", 120),
     amount: text("Exact amount as text, such as \"25.00\". Leave it out when the cost is unknown", 24),
     currency: text("Three-letter code, such as USD", 3),
@@ -98,7 +106,6 @@ export const GRAPH_EDIT_SCHEMA = {
 export const MAX_EDITS = 200;
 const GENERATED_EDGE = /^(?:import|group-dependency|source-ref|request|data-access|table-reference|table-definition):/;
 const PLANES = ["desired", "documented", "built", "deployed", "observed", "verified"];
-const TONES = GRAPH_EDIT_SCHEMA.properties.tone.enum as readonly string[];
 const CERTAINTIES = GRAPH_EDIT_SCHEMA.properties.certainty.enum as readonly string[];
 const NODE_KINDS = [...KINDS, "product", "source"];
 const EDGE_KINDS = ["uses", "contains", "depends-on", "reads", "writes", "sends", "receives", "imports", "calls", "implements", "tests"];
@@ -123,7 +130,7 @@ function shapeErrors(value: unknown): string[] {
   }
   const { sources, evidenceRefs } = value as { sources?: unknown; evidenceRefs?: unknown };
   if (Array.isArray(evidenceRefs) && evidenceRefs.some(ref => typeof ref !== "string")) errors.push("evidenceRefs must contain strings");
-  for (const key of ["criteria", "dependsOn", "questions", "resources", "nodeIds"]) {
+  for (const key of ["criteria", "dependsOn", "questions", "resources", "nodeIds", "replaces"]) {
     const items = (value as Record<string, unknown>)[key];
     if (Array.isArray(items) && items.some(item => typeof item !== "string" || !item.trim() || item.length > 500)) errors.push(`${key} must contain text of 1 to 500 characters`);
   }
@@ -167,6 +174,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
   const person = options.actor === "person";
   const requirements = new Map((next.requirements ?? []).map(item => [item.id, item]));
   const costs = new Map((next.costs ?? []).map(item => [item.id, item]));
+  const memory = new Map((next.memory ?? []).map(item => [item.id, item]));
   const log = (requirement: RevimRequirement, change: string) => { requirement.history = [...(requirement.history ?? []), { at: now.toISOString(), by: author, change: change.slice(0, 300) }].slice(-50); };
   /** Criteria keep their identity and result while their wording is unchanged. */
   const criteriaFrom = (texts: string[], current: RevimRequirement["criteria"]): RevimRequirement["criteria"] => {
@@ -233,7 +241,67 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
       problems.forEach(fail);
       return !problems.length;
     };
+    const needNote = (id: string | undefined): RevimMemory | undefined => {
+      const note = id === undefined ? undefined : memory.get(id);
+      if (!note) fail(id === undefined ? "id is required" : `no note has the id ${id}`);
+      else if (!person && note.approval === "approved") fail("a person approved this note, so it cannot be changed here. If it is wrong, suggest a new one with replaces");
+      else return note;
+      return undefined;
+    };
+    /** Writes the given fields into a note, and reports what is wrong with the result. An empty field is cleared. */
+    const fillNote = (note: RevimMemory, from: MemoryFields & { kind?: MemoryKind; text?: string }): boolean => {
+      const { op: _op, id: _id, approved: _approved, stillTrue: _still, nodeIds, replaces, ...fields } = from as typeof from & { op?: string; id?: string; approved?: boolean; stillTrue?: boolean };
+      const stray = Object.keys(fields).find(key => !["kind", "text", "why", "source"].includes(key));
+      if (stray) { fail(`${stray} does not belong to a note`); return false; }
+      const target = note as unknown as Record<string, unknown>;
+      for (const [key, value] of Object.entries(fields)) if (value !== undefined) { if (value.trim()) target[key] = value.trim(); else delete target[key]; }
+      for (const [key, value] of [["nodeIds", nodeIds], ["replaces", replaces]] as const) if (value) { if (value.length) note[key] = [...new Set(value)]; else delete note[key]; }
+      const missing = nodeIds?.find(id => !nodes.has(id)), unknown = replaces?.find(id => id === note.id || !memory.has(id)), problems = newMemoryProblems(note);
+      if (missing) problems.push(`no node has the id ${missing}`);
+      if (unknown) problems.push(unknown === note.id ? "a note cannot replace itself" : `no note has the id ${unknown}`);
+      problems.forEach(fail);
+      return !problems.length;
+    };
+    /** Ties a note to its parts as they are now. */
+    const settleNote = (note: RevimMemory) => { if (note.nodeIds) note.basis = requirementBasis(new GraphIndex(next), note.nodeIds); else delete note.basis; };
     switch (edit.op) {
+      case "add_memory": {
+        if (edit.id !== undefined && (!edit.id.trim() || memory.has(edit.id))) return fail(`the id ${edit.id} is already used or empty`);
+        const base = `memory:${slug((edit.text ?? "").split(/\s+/).slice(0, 6).join(" "))}`;
+        let id = edit.id ?? base;
+        for (let suffix = 2; memory.has(id); suffix += 1) id = `${base}-${suffix}`;
+        const note: RevimMemory = { id, kind: edit.kind, text: "", approval: person ? "approved" : "suggested", statedBy: author, statedAt: now.toISOString() };
+        if (!fillNote(note, edit)) return;
+        settleNote(note);
+        memory.set(id, note);
+        changes.push(`${person ? "Remembered" : "Suggested to remember"}: ${note.text.slice(0, 120)} (${id}).`);
+        return;
+      }
+      case "update_memory": {
+        const note = needNote(edit.id);
+        if (!note) return;
+        if ((edit.approved !== undefined || edit.stillTrue !== undefined) && !person) return fail("only a person can approve a note or say that it still holds");
+        const { op: _op, id: _id, ...given } = edit;
+        if (!Object.values(given).some(value => value !== undefined)) return fail("nothing to update");
+        const looked = edit.stillTrue === true || edit.approved === true || edit.text !== undefined;
+        if (edit.nodeIds && !looked && note.nodeIds && memoryStatus(new GraphIndex(next), note).changed) return fail("the code changed since this was written. Say first whether it still holds, with stillTrue");
+        if (edit.stillTrue && (edit.nodeIds ?? note.nodeIds ?? []).some(id => !nodes.has(id))) return fail("a part it is about is gone. Link the part that took its place");
+        if (!fillNote(note, edit)) return;
+        if (looked || edit.nodeIds) settleNote(note);
+        if (looked) note.statedAt = now.toISOString();
+        if (edit.text !== undefined) note.statedBy = author;
+        if (edit.approved !== undefined) note.approval = edit.approved ? "approved" : "suggested";
+        changes.push(`${edit.approved ? "Approved" : edit.stillTrue ? "Confirmed again" : "Changed"} the note: ${note.text.slice(0, 120)}.`);
+        return;
+      }
+      case "remove_memory": {
+        const note = needNote(edit.id);
+        if (!note) return;
+        memory.delete(note.id);
+        for (const other of memory.values()) if (other.replaces?.includes(note.id)) { other.replaces = other.replaces.filter(id => id !== note.id); if (!other.replaces.length) delete other.replaces; }
+        changes.push(`Forgot the note: ${note.text.slice(0, 120)}.`);
+        return;
+      }
       case "add_cost": {
         if (edit.id !== undefined && (!edit.id.trim() || costs.has(edit.id))) return fail(`the id ${edit.id} is already used or empty`);
         const base = `cost:${slug(edit.title ?? "")}`;
@@ -428,6 +496,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
         const node = need(edit.id);
         if (!node) return;
         if (generated(node)) return fail(`${nameOf(node)} was found in source. Remove it from the code, or regroup it here`);
+        const held = [...memory.values()].filter(note => note.nodeIds?.includes(node.id)).map(note => ({ note, changed: memoryStatus(new GraphIndex(next), note).changed }));
         nodes.delete(node.id);
         next.nodes = next.nodes.filter(item => item !== node);
         for (const child of next.nodes) if (child.parentId === node.id) { if (node.parentId) child.parentId = node.parentId; else delete child.parentId; newcomers.push(child); }
@@ -435,6 +504,8 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
         // Removing a part on purpose is not a lost link.
         for (const requirement of requirements.values()) if (requirement.nodeIds?.includes(node.id)) { requirement.nodeIds = requirement.nodeIds.filter(id => id !== node.id); if (!requirement.nodeIds.length) delete requirement.nodeIds; log(requirement, `Unlinked ${nameOf(node)}, which was removed`); }
         for (const cost of costs.values()) if (cost.nodeIds?.includes(node.id)) { cost.nodeIds = cost.nodeIds.filter(id => id !== node.id); if (!cost.nodeIds.length) delete cost.nodeIds; }
+        // Taking a planned part away does not make a note untrue, but it must not hide that the code changed earlier.
+        for (const { note, changed } of held) { note.nodeIds = note.nodeIds!.filter(id => id !== node.id); if (!note.nodeIds.length) delete note.nodeIds; if (!changed) settleNote(note); }
         changes.push(`Removed ${nameOf(node)}.`);
         return;
       }
@@ -519,6 +590,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
 
   if (requirements.size) next.requirements = [...requirements.values()]; else delete next.requirements;
   if (costs.size) next.costs = [...costs.values()]; else delete next.costs;
+  if (memory.size) next.memory = [...memory.values()]; else delete next.memory;
   if (reported) (next.evidence ??= []).push({ id: reportId, kind: "agent-report", summary: `${author}: ${options.reason || "no reason given"}`.slice(0, 500), capturedAt: now.toISOString() });
   placeInFreeSpace(next, newcomers);
   return { document: repairReferences(next), changes, errors };

@@ -38,7 +38,9 @@ async function canvas(use) {
         const mouse = (type, x, y, pressed = true) => send('Input.dispatchMouseEvent', { type, x, y, button: pressed ? 'left' : 'none', buttons: pressed && type !== 'mouseReleased' ? 1 : 0, clickCount: 1 });
         const centre = selector => evaluate(`const item = document.querySelector(${JSON.stringify(selector)}); if (!item) return null; const box = item.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 24) };`);
         const press = async (selector, dx = 0, dy = 0) => {
-          const at = await centre(selector);
+          // A live update may be moving things, so the pointer goes where the target stays.
+          let at = await centre(selector);
+          for (let tries = 0; tries < 20; tries += 1) { const before = at; await delay(60); at = await centre(selector); if (before && at && before.x === at.x && before.y === at.y) break; }
           assert.ok(at, `${selector} is on the canvas`);
           const cover = await evaluate(`const item = document.querySelector(${JSON.stringify(selector)}), top = document.elementFromPoint(${at.x}, ${at.y}); return item.contains(top) ? '' : (top?.className || top?.tagName || 'nothing') + ' in a view ' + innerWidth + ' px wide';`);
           assert.equal(cover, '', `${selector} can be clicked, but something is on top of it`);
@@ -60,6 +62,7 @@ exports.run = async () => {
   const started = Date.now(), checks = { list: [], push(text) { this.list.push(text); note(text); } };
   note = text => appendFileSync(path.join(folder.uri.fsPath, 'host-progress.log'), `${((Date.now() - started) / 1000).toFixed(1)} s  ${text}\n`);
   const resultPath = path.join(folder.uri.fsPath, 'host-result.json');
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: folder.uri.fsPath, stdio: 'pipe' });
   const write = (name, content) => vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder.uri, name), Buffer.from(content));
   try {
     const extension = vscode.extensions.getExtension('revim.revim-vscode');
@@ -237,6 +240,21 @@ exports.run = async () => {
     await canvas(async tools => { await pressText(tools, '.cost', 'Edit'); await fill(tools, '.cost-form input[placeholder="25.00"]', '1'); await pressText(tools, '.cost-form', 'Save changes'); });
     await eventually(() => graph().costs[0].amount !== '12.50' && graph().costs[0].checkedAt === checkedAt, 'a changed amount gets a new date');
     checks.push('A cost typed in the panel is refused without a source, and shown with its source and date');
+    // A note about the selected part counts until its code changes, and a person can say that it still holds.
+    await canvas(async tools => {
+      await pressText(tools, '[data-section="vision-memory"]', 'Remember something');
+      await fill(tools, '.memory-form textarea', 'The value is fixed');
+      await tools.evaluate(`const kind = document.querySelector('.memory-form select'); kind.value = 'fact'; kind.dispatchEvent(new Event('change', { bubbles: true }))`);
+      await pressText(tools, '.memory-form', 'Remember this');
+    });
+    await eventually(() => graph().memory?.[0]?.nodeIds?.[0] === 'file:src/main.ts' && graph().memory[0].approval === 'approved', 'the note reaches the document with the selected part');
+    const note = text => eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelector('.memory .badge')?.textContent === ${JSON.stringify(text)}`)), `the note says ${text}`);
+    await note('Counts');
+    await write('src/helper.ts', 'export const helper = 43;\n');
+    await note('Check again');
+    await canvas(tools => pressText(tools, '.memory', 'Still true'));
+    await note('Counts');
+    checks.push('A note about a part stops counting when its code changes, until a person says that it still holds');
     }
     async function askChecks() {
     // A stand-in for an AI service. It answers in order and keeps what it was sent.
@@ -324,8 +342,11 @@ exports.run = async () => {
     } finally { server.closeAllConnections(); server.close(); }
     }
     async function workChecks() {
+      // The values inside a file are compared with what Git knows.
+      git('init', '-q'); git('add', 'src'); git('commit', '-qm', 'Before');
       const source = async () => String(await fs.readFile(path.join(folder.uri.fsPath, 'src/main.ts')));
-      const log = text => eventually(() => canvas(({ evaluate }) => evaluate(`return (document.querySelector('.work-log')?.textContent ?? '').includes(${JSON.stringify(text)})`)), `the chat shows ${text}`);
+      const told = async (wait, label) => { try { await wait; } catch (error) { throw new Error(`${error.message}. The panel shows: ${await canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').innerText.slice(0, 1500)`))}`); } };
+      const log = text => told(eventually(() => canvas(({ evaluate }) => evaluate(`return (document.querySelector('.work-log')?.textContent ?? '').includes(${JSON.stringify(text)})`)), `the chat shows ${text}`));
       const start = text => canvas(async tools => { await tools.press('.composer textarea'); await tools.send('Input.insertText', { text }); await pressText(tools, '.composer', 'Start'); });
       // What the Claude Code row in the side bar does: once with the panel hidden, once with the map closed.
       const ready = () => eventually(() => canvas(({ evaluate }) => evaluate(`return document.activeElement === document.querySelector('.composer textarea') && document.querySelector('.composer .picker').textContent.includes('Manual')`)), 'the chat is open and ready to type in');
@@ -358,7 +379,7 @@ exports.run = async () => {
       assert.equal(await source(), 'export const main = 1;\n', 'nothing changes while the question waits');
       await canvas(async ({ evaluate }) => { assert.match(await evaluate(`return document.querySelector('.work-question pre').textContent`), /- main = 1\n\+ main = 2/); assert.equal(await evaluate(`return document.querySelector('.composer textarea').value`), ''); });
       await canvas(tools => pressText(tools, '.work-question', "Don't allow"));
-      await log('I left it alone.'); await log('Done.');
+      await log('I left it alone.'); await log('The code is the same as before.'); await log('Done.');
       const over = await trace();
       assert.deepEqual(over.steps[1], ['failed', 'Edit src/main.ts did not work']); assert.equal(over.working, undefined, 'nothing says that it is still working');
       checks.push('The chat shows the thinking, each step and how it ended');
@@ -367,10 +388,18 @@ exports.run = async () => {
       await start('Make main 2 now');
       await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.work-question'))`)), 'the second question');
       if (process.env.REVIM_HOST_SHOT) await canvas(async ({ send }) => { const { result } = await send('Page.captureScreenshot'); if (result?.data) await fs.writeFile(process.env.REVIM_HOST_SHOT, Buffer.from(result.data, 'base64')); });
+      // A redraw must not move the conversation, not even for one frame: a click would land beside the button.
+      const [place, after] = await canvas(({ evaluate }) => evaluate(`const at = () => document.querySelector('.work-log').scrollTop, before = at(); window.dispatchEvent(new MessageEvent('message', { data: { type: 'openChat' } })); return [before, at()]`));
+      assert.ok(place > 0, 'the conversation is long enough to scroll'); assert.equal(after, place, 'the conversation stays where it was when the panel is drawn again');
       await canvas(tools => pressText(tools, '.work-question', 'Allow'));
       await log('I changed main to 2.');
       await eventually(async () => await source() === 'export const main = 2;\n', 'the allowed change is made');
       checks.push('An allowed change is made, with every step in the chat');
+      await told(eventually(() => canvas(({ evaluate }) => evaluate(`const found = [...document.querySelectorAll('.work-log .checked')].pop(); return /src\\/main\\.ts: main: 1 . 2/.test(found?.textContent ?? '')`)), 'the code itself says what changed'));
+      await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); });
+      await told(eventually(() => canvas(({ evaluate }) => evaluate(`const text = document.querySelector('.inspector').textContent; return text.includes('Make main 2 now') && text.includes('1,200 tokens in, 34 out') && text.includes('1 allowed, 0 refused')`)), 'the history tells how the work went'));
+      await canvas(async tools => { await tools.press(main); });
+      checks.push('After the work Revim compares the code itself, and keeps what the agent reported');
       await start('Please wait');
       await log('Still here.');
       await canvas(tools => pressText(tools, '.composer', 'Stop'));
@@ -380,7 +409,6 @@ exports.run = async () => {
       checks.push('No terminal is used');
     }
     async function projectChecks() {
-    const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: folder.uri.fsPath, stdio: 'pipe' });
     git('init', '-q'); git('add', 'src'); git('commit', '-qm', 'Before');
     await write('src/main.ts', 'export const main = 43;\n');
     const panel = text => eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').textContent.includes(${JSON.stringify(text)})`)), `the panel shows ${text}`);
@@ -393,8 +421,21 @@ exports.run = async () => {
       assert.match(await tools.evaluate(`return document.querySelector('.inspector textarea').value`), /About main \(src\/main\.ts, line 1\)\. It was: 1\. It is now: 43\./);
     });
     checks.push('A changed value shows old and new, and can be handed to the agent');
+    await write('src/main.ts', 'export const main = 43;\nfunction forgotten() { return main; }\n');
+    await canvas(async tools => { await tools.press('[aria-label="More actions"]'); await pressText(tools, '.menu', 'Look for unused and repeated code'); });
+    await eventually(async () => { try { return JSON.parse(await fs.readFile(path.join(folder.uri.fsPath, '.revim', 'findings.json'), 'utf8')).some(run => run.findings.some(item => /forgotten/.test(item.text))); } catch { return false; } }, 'the inspection is kept');
+    await canvas(async tools => { await reveal(tools); await tools.press(main); });
+    await panel('Nothing in this file uses forgotten');
+    checks.push('Looking for unused code shows it on the part');
+    await write('src/main.ts', 'export const main = 43;\n');
     await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
     await panel('1 file changed in 1 area');
+    const banner = text => eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelector('.canvas > .banner').textContent.includes(${JSON.stringify(text)})`)), `the bar above the map says ${text}`);
+    await write('src/main.ts', 'export const main = 1;\n');
+    await banner('Nothing changed that Revim can see');
+    await write('src/main.ts', 'export const main = 43;\n');
+    await banner('1 file changed in 1 area');
+    checks.push('The bar above a comparison follows the code while it changes');
     await canvas(async tools => { assert.ok(await tools.evaluate(`return Boolean(document.querySelector('.stage [data-change]'))`), 'the canvas marks the change'); await reveal(tools); await tools.press(main); await tools.press('.ask .chip');
       assert.ok(await tools.evaluate(`return !document.querySelector('.player').hidden && !document.querySelector('.in-past')`), 'a question asked while comparing is answered on the current map'); });
     checks.push('Comparing with the last commit shows what changed on the canvas and in words');

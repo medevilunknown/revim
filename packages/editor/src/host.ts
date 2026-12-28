@@ -1,5 +1,5 @@
 // The complete contract between the editor and whatever embeds it.
-import type { Changeset, CodeByPath, FindingRun, RevimDocument, RevimExplanation, RevimNode, RevimRelationship, SourceReference, ToolAdvice, ToolStatus } from "@revim/core";
+import type { AgentReport, Changeset, CodeByPath, FindingRun, RevimDocument, RevimExplanation, RevimNode, RevimRelationship, SourceReference, ToolAdvice, ToolStatus } from "@revim/core";
 
 export interface PreviewLine { number: number; text: string }
 
@@ -18,7 +18,7 @@ export interface Snapshot {
 }
 
 /** Work that an agent said it started and finished, and what changed in between. */
-export interface TaskRecord { id: string; title: string; request?: string; author: string; startedAt: string; finishedAt?: string; changeset?: Changeset; overlaps?: string[] }
+export interface TaskRecord { id: string; title: string; request?: string; author: string; startedAt: string; finishedAt?: string; changeset?: Changeset; overlaps?: string[]; /** What the agent said about its own work, when it ran in the question box. */ report?: AgentReport }
 export interface RunSummary { id: string; flowId: string; objective: string; startedAt: string; state: "passed" | "failed" | "blocked"; steps: Array<{ nodeId: string; title: string; state: "passed" | "failed" | "blocked" | "not-run"; attempt: number; seconds: number; reason?: string; output?: string }>; patch?: string; summary?: string; /** Present when the checks were isolated. */ sandbox?: object }
 
 /** A coding agent whose Revim server is running in this project now. */
@@ -50,8 +50,8 @@ export interface WorkQuestion { id: string; kind: "permission" | "plan" | "choic
 export interface WorkAnswer { allow: boolean; always?: boolean; answers?: string[] }
 /** What happens while the coding agent works, in order. */
 /** `thinking` and `writing` carry the next piece of a text that is still growing; `said` is the whole of what was being written.
- * A step with an `id` is under way until `stepDone`. */
-export type WorkEvent = { kind: "request" | "thinking" | "writing" | "said" | "warning" | "end"; text: string } | { kind: "step"; text: string; id?: string } | { kind: "stepDone"; id: string; failed?: boolean } | { kind: "question"; question: WorkQuestion } | { kind: "withdrawn"; id: string } | { kind: "clear" };
+ * `checked` is what Revim itself found in the code afterwards, one finding on each line. A step with an `id` is under way until `stepDone`. */
+export type WorkEvent = { kind: "request" | "thinking" | "writing" | "said" | "warning" | "checked" | "end"; text: string } | { kind: "step"; text: string; id?: string } | { kind: "stepDone"; id: string; failed?: boolean } | { kind: "question"; question: WorkQuestion } | { kind: "withdrawn"; id: string } | { kind: "clear" };
 
 export type HostMessage =
   | { type: "document"; document: RevimDocument | null; error: string | null; revision?: string;
@@ -121,6 +121,8 @@ export type EditorMessage =
   | { type: "addHarness"; preset: string }
   | { type: "prepareRun"; flowId: string; /** Checks run in Docker, without network or other files. */ sandbox?: boolean }
   | { type: "importReport" }
+  /** Asks for what Revim itself can say about the code. The answer comes as records. */
+  | { type: "inspectCode" }
   | { type: "openLink"; toolId: string };
 
 export interface EditorHost {

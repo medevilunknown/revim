@@ -1,5 +1,5 @@
 // Inspector panels: overview, node, connection and history.
-import { CELL, QUESTIONS, costsFor, coverageSummary, coverageWarning, connectionsOf, follow, insideOf, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
+import { CELL, QUESTIONS, costsFor, coverageSummary, coverageWarning, connectionsOf, follow, insideOf, memoryFor, memoryStatus, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
 import { CERTAINTY, PLANES, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { describeDiff, type History } from "./history.js";
@@ -7,6 +7,7 @@ import { createComposer } from "./composer.js";
 import type { EditorHost } from "./host.js";
 import { listIcons } from "./icons.js";
 import { costSummary } from "./costs.js";
+import { memorySummary } from "./memory.js";
 import { createVisionPanel, stateBadge } from "./vision.js";
 import type { ViewEdge } from "./view.js";
 import { createWorkPanels, type WorkActions } from "./work.js";
@@ -110,6 +111,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
     const documented = claims.filter(claim => claim.plane === "documented" || claim.plane === "desired");
     const outgoing = connectionsOf(index, id, "out");
     const costs = costsFor(ctx.document(), index, id);
+    const notes = memoryFor(ctx.document(), index, id).filter(note => note.nodeIds?.length && memoryStatus(index, note).state !== "replaced");
     const incoming = connectionsOf(index, id, "in");
     const children = index.children(id);
     const sources = node.sources ?? [];
@@ -137,6 +139,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
         ...(documented.length ? documented.map(claim => el("div", { class: "claim" }, paragraph(claim.text), badge(claim.certainty)))
           : [paragraph("No comment, manifest or requirement states a purpose. Revim does not guess one.", "quiet")])),
       requirementsOf(id),
+      notes.length ? section("memory", "Decided and learned", String(notes.length), el("div", { class: "costs" }, ...capped(notes, 6, note => el("div", { class: "cost" }, memorySummary(index, note)))), el("button", { type: "button", class: "text-button", onclick: () => ctx.openVision() }, "Open notes in the Vision panel")) : "",
       work.problemsOf(id) ?? "",
       section("how", "How it works", symbols.length ? plural(symbols.length, "export") : undefined,
         symbols.length ? el("div", { class: "rows" }, ...capped(symbols, 6, source => sourceRow(source, source.symbol)))

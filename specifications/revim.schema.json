@@ -106,6 +106,12 @@
       "items": {
         "$ref": "#/$defs/cost"
       }
+    },
+    "memory": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/memory"
+      }
     }
   },
   "$defs": {
@@ -781,6 +787,25 @@
             }
           }
         }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Something people decided or learned about the project.",
+      "required": ["id", "kind", "text", "approval", "statedBy", "statedAt"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["decision", "rule", "fact", "failed"] },
+        "text": { "type": "string", "minLength": 1 },
+        "why": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1, "description": "Where this was learned." },
+        "approval": { "enum": ["approved", "suggested"] },
+        "statedBy": { "type": "string" },
+        "statedAt": { "type": "string", "description": "When it was written, or when a person last said that it still holds." },
+        "nodeIds": { "type": "array", "items": { "type": "string" }, "description": "Parts this is about. Parts that have disappeared are kept, because that is news." },
+        "basis": { "type": "string", "minLength": 1, "description": "Fingerprint of those parts when this was written or last confirmed." },
+        "replaces": { "type": "array", "items": { "type": "string" }, "description": "Notes that this one takes the place of once it is approved." }
       }
     },
     "criterion": {

@@ -58,6 +58,21 @@ Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and
 
 **Which change was made (RB-06).** Of 33 small changes in 12 languages and formats, 30 were named, which is 91% and below the target of 95%. Missed: a value in plain JSON, a value in a YAML file of no known kind, and a test assertion replaced by a weaker one, which appears as one removed and one added. Of 11 rewrites that change nothing, 1 was reported as a change: a renamed local variable. The [examples](../scripts/bench/changes.json) were written by the same project that wrote the analyzer.
 
+## Unused code and circles
+
+Measured on 28 December 2026 with `npm run benchmark:inspect` on the same five projects (part of RB-14). [All numbers](results/2026-12-28-inspection.json). The TypeScript compiler gives the right answers.
+
+| What Revim reports | Right | Missed |
+|---|---:|---:|
+| Code inside a file that nothing uses | 2 of 2 | 0 |
+| An export that no file in the project uses | 16 of 16 | Not measured |
+| Files that import each other in a circle | 6 of 6 | 0 |
+
+- The numbers are small, because these projects are well kept. They do not support a percentage for other projects.
+- 50 files (ky 21, hono 26, zod 3) hold imports the checker could not follow, so it did not judge them completely.
+- Repeated code, found 12 times in hono and zod, was not judged by anything independent.
+- TypeScript only. Security problems are not looked for.
+
 ## Reproduce
 
 From the repository root after installing the project's dependencies:
@@ -65,6 +80,7 @@ From the repository root after installing the project's dependencies:
 ```sh
 npm run benchmark
 npm run benchmark:accuracy -- path/to/project another/project
+npm run benchmark:inspect -- path/to/project another/project
 ```
 
 See the [development record](../docs/DEVELOPMENT.md) for the existing command. Record commit, hardware, OS, runtime, dependency versions, fixture, repetitions, raw samples, failures and analysis coverage. Keep historical results separate.
@@ -130,4 +146,4 @@ Change a commission from 5% to 8%, authorization AND to OR, session expiry from 
 
 Pin public project commits and tool versions. Use independently reviewed ground truth, compiler output and hidden tests. Separate static and runtime analysis, cold and warm runs, and different hardware. Compare identical agent/model versions and budgets where possible; report deviations. Test one agent, two agents (same or different providers), and larger teams at equal total budget as well as equal per-agent budget. Report raw results, uncertainty, failures and limitations; no aggregate ranking without transparent weights. Human studies require consenting real participants. Paid runs and private repositories require authorization. Security tests run only in disposable authorized environments.
 
-The current implementation status is tracked in the [completion ledger](../docs/COMPLETION-LEDGER.md). Tracks RB-01, RB-02 and parts of RB-06, RB-07 and RB-16 have results. The others have not been run.
+The current implementation status is tracked in the [completion ledger](../docs/COMPLETION-LEDGER.md). Tracks RB-01, RB-02 and parts of RB-06, RB-07, RB-14 and RB-16 have results. The others have not been run.

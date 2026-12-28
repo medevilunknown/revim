@@ -157,3 +157,17 @@ Revim agreed with the checker on every use in its own code, and that said little
 **A confirmation now rests on what the code uses.** Before, a requirement linked to `login.ts` stayed confirmed when the constant it uses in `config.ts` changed. Uses are followed from definition to definition, not from file to file, because one changed line in a shared file would otherwise put nearly everything in doubt. Moving a definition changes nothing. Confirmations recorded earlier keep their old rule until they are checked again.
 
 **Facts and guesses.** "24 times as much" follows from two numbers. "1 hour, now 24 hours" follows only from a name that ends in a unit, so it says so. Revim does not say what a change will cause. **Alternative:** the TypeScript type checker, which also knows the class of an object. It needs the whole project resolved and is slower. For names it agreed with this approach on all 2,516 uses in Revim's own code. Decision 35 has the results on other projects. **Revisit** when methods called on passed objects matter.
+
+## 36. A note counts only while a person has approved it and its code is unchanged (2026-12-28)
+
+Agents forget between sessions, and a wrong memory is worse than none. Revim keeps four kinds of note: decisions, rules, facts and failed attempts. Facts and failed attempts must name a part of the map. They stop counting when that part or code it uses changes, until a person says that they still hold. Decisions and rules keep counting, marked "code changed since", because a changed file does not undo a decision. A note that contradicts an older one replaces it only after a person approves it.
+
+The context handed to an agent holds the notes that count, and only the number of the others. `revim_memory` lists all of them, each with its state. **Alternative:** a store that finds notes by similar wording. It cannot tell that a note is out of date, and it needs a model. **Not measured:** whether notes make an agent better.
+
+## 37. The code is compared after the agent's work, whatever the agent says (2026-12-28)
+
+Revim notes how the code is before Claude Code starts and compares it afterwards. The chat shows the result as a separate step. What the agent used, ran and was allowed to do comes from Claude Code's own messages. A number it does not report is left out and never estimated. The record stays in `.revim` on this computer. Someone else's change during the work is included, because Revim cannot tell who saved a file.
+
+## 38. Unused code is reported only where the graph of uses can know it (2026-12-28)
+
+"Not used" and "Export not used here" are different statements, because a package may be used by projects Revim cannot see. Files whose uses cannot be followed are named as not judged. Nothing is removed automatically. **Limit:** TypeScript and JavaScript only.

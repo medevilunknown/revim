@@ -138,7 +138,7 @@ export function createComposer(host: EditorHost) {
   const element = el("div", {}, log.element, form, note);
   /** The same box moves between panels, so a half-typed question survives live updates. */
   const show = (nodeId: string | undefined, title: string) => {
-    subject = nodeId; question.placeholder = `Ask about ${title}, or describe a change`; log.moved();
+    subject = nodeId; question.placeholder = `Ask about ${title}, or describe a change`;
     // The caller is about to move this box into a new panel, which takes the cursor out of it.
     const typing = document.activeElement;
     if (typing instanceof HTMLElement && element.contains(typing)) queueMicrotask(() => { if (typing.isConnected && document.activeElement === document.body) typing.focus({ preventScroll: true }); });
@@ -153,5 +153,5 @@ export function createComposer(host: EditorHost) {
     addEventListener("focus", again);
     setTimeout(() => removeEventListener("focus", again), 3000);
   }
-  return { show, begin, isShown: () => element.isConnected, showWork, setAssistant, setConnections, setVoice, attach };
+  return { show, begin, isShown: () => element.isConnected, showWork, setAssistant, setConnections, setVoice, attach, moved: log.moved };
 }

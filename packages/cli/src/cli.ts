@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { costLine, HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, visionReport, type Intent, type ToolState } from "@revim/core";
+import { checkWork, costLine, GraphIndex, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
@@ -43,12 +43,15 @@ const HELP = `Revim: see what your AI builds.
   revim edit <edits.json|-> [folder]       Apply a list of map edits. - reads standard input
   revim gaps [folder]                      List requirements and what nobody has confirmed
   revim costs [folder]                     List what the project costs, each amount with its source and date
+  revim memory [folder]                    List what was decided and learned, and which of it still counts
   revim changes [--since <commit>] [--until <commit>] [--json] [folder]
                                            Say what changed in the code since a commit (default: the last one)
   revim outline [part] [--folder <folder>] Print the whole map as short text: every file, what it is and what it uses
   revim context <part> [--do <text>] [--intent <name>] [folder]
                                            Print focused context for an agent. Names no secrets, holds no source code
   revim import <report> [folder]           Add a SARIF, JUnit XML or stack trace report to the map
+  revim inspect [folder]                   List what nothing uses, what needs itself to load and what exists twice.
+                                           Reads TypeScript and JavaScript. The results also show on the map
   revim tools [--all] [--json] [--map] [--computer] [folder]
                                            Show the agents, tools and checks around the project, and what to keep or add.
                                            --map draws them in engineering.revim; --computer includes tools only this computer has
@@ -83,7 +86,7 @@ function readOptions<V extends string, F extends string>(args: string[], values:
 
 /** What the editor asks for, in a process of its own so that a large project never blocks VS Code. One JSON answer on standard output. */
 function bridge(root: string, action: string): void {
-  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}") as { map?: string; since?: string; references?: unknown; objective?: unknown; preset?: string; file?: string };
+  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}") as { map?: string; since?: string; references?: unknown; objective?: unknown; preset?: string; file?: string; id?: string; request?: string; nodeId?: string; report?: AgentReport };
   const store = new MapStore(root);
   const answer = ((): unknown => {
     switch (action) {
@@ -97,6 +100,10 @@ function bridge(root: string, action: string): void {
       case "harness": return store.addHarness(String(input.preset));
       case "changes": { const { from, changeset, after } = store.changes(); const names = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.title])); return { text: `Since ${from.commit.slice(0, 7)} ${from.subject}:\n${describeChangeset(changeset, { nameOf: id => names.get(id) ?? id, limit: 40, code: false })}` }; }
       case "select": store.share(input.references, input.objective); return {};
+      case "work-start": return { id: store.startTask(String(input.request).replace(/\s+/g, " ").trim(), "Claude Code", String(input.request)).id };
+      case "work-drop": store.dropTask(String(input.id)); return {};
+      case "work-finish": { const { task, document } = store.finish(input.id, input.map, input.report); return { lines: checkWork(task.changeset!, new GraphIndex(document), input.nodeId) }; }
+      case "inspect": { const { findings, omitted } = store.inspect(input.map); return { found: findings.length + omitted }; }
       case "import": return store.importReport(fs.readFileSync(String(input.file), "utf8")).map(run => ({ tool: run.tool, findings: run.findings.length, placed: run.findings.filter(item => item.path).length, passed: run.passed }));
       default: throw new Error(`Unknown request ${action}`);
     }
@@ -258,6 +265,12 @@ async function main(args: string[]): Promise<void> {
     console.log("Kept in .revim on this computer. Git ignores that folder.");
     return;
   }
+  if (command === "inspect") {
+    const { findings, omitted, limits } = new MapStore(rest[0] ?? process.cwd()).inspect();
+    for (const item of findings) console.log(`${item.path}:${item.line}  ${item.name}. ${item.text}`);
+    console.log(`${findings.length ? `\n${findings.length + omitted} to look at. They also show on the map` : "Nothing stood out"}. ${limits}`);
+    return;
+  }
   if (command === "gaps") {
     const { vision, requirements } = visionReport(new MapStore(rest[0] ?? process.cwd()).read().document);
     console.log(vision ? `Goal${vision.approval === "suggested" ? " (suggested, not approved)" : ""}: ${vision.statement}` : "No vision is recorded yet.");
@@ -272,6 +285,15 @@ async function main(args: string[]): Promise<void> {
     const costs = new MapStore(rest[0] ?? process.cwd()).read().document.costs ?? [];
     if (!costs.length) console.log("No costs are recorded yet. That does not mean the project is free to run. Add them in the map's Vision panel.");
     for (const cost of costs) console.log(costLine(cost, new Date()));
+    return;
+  }
+  if (command === "memory") {
+    const { document } = new MapStore(rest[0] ?? process.cwd()).read(), index = new GraphIndex(document), notes = document.memory ?? [];
+    if (!notes.length) console.log("Nothing is recorded yet. Add a decision, a rule or something you learned in the map's Vision panel.");
+    for (const state of Object.keys(MEMORY_STATES) as MemoryState[]) {
+      const found = notes.filter(note => memoryStatus(index, note).state === state);
+      if (found.length) console.log(`${MEMORY_STATES[state].label}\n${found.map(note => `  ${memoryLine(index, note)}`).join("\n")}`);
+    }
     return;
   }
   if (command === "edit") {

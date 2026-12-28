@@ -1,5 +1,5 @@
 // What the project costs. Every amount carries its source and date; Revim never looks up a price or adds amounts together.
-import { redact } from "./context.js";
+import { redact } from "./redact.js";
 import type { GraphIndex } from "./graph.js";
 import type { RevimDocument } from "./index.js";
 import { concerns, type RevimApproval } from "./vision.js";

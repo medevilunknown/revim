@@ -112,6 +112,9 @@ export function requirementBasis(index: GraphIndex, nodeIds: string[], testPaths
   return `${used}:${hash(shape)}${hash([...code].sort().join("\n"))}`;
 }
 
+/** True while nothing that an earlier basis rests on has changed. It is compared in the form it was written in. */
+export const basisHolds = (index: GraphIndex, nodeIds: string[], basis: string, testPaths: string[] = []): boolean => basis === requirementBasis(index, nodeIds, testPaths, basis.startsWith("3:") ? 3 : basis.startsWith("2:") ? 2 : 1);
+
 /** Test files linked to a criterion. */
 export function criterionTests(document: Pick<RevimDocument, "evidence">, criterion: RevimCriterion): string[] {
   const refs = new Set(criterion.evidenceRefs ?? []);
@@ -122,11 +125,11 @@ export function requirementStatus(index: GraphIndex, requirement: RevimRequireme
   const evidence = new Map((index.document.evidence ?? []).map(item => [item.id, item]));
   const linked = (requirement.nodeIds ?? []).map(id => index.nodes.get(id));
   const lostNodeIds = (requirement.nodeIds ?? []).filter(id => !index.nodes.has(id));
-  const current = (criterion: RevimCriterion) => requirementBasis(index, requirement.nodeIds ?? [], criterionTests(index.document, criterion), criterion.basis?.startsWith("3:") ? 3 : criterion.basis?.startsWith("2:") ? 2 : 1);
+  const holds = (criterion: RevimCriterion) => criterion.basis !== undefined && basisHolds(index, requirement.nodeIds ?? [], criterion.basis, criterionTests(index.document, criterion));
   const criteria = requirement.criteria.map(criterion => {
     const { id, text, result, evidenceRefs } = criterion;
     const tested = (evidenceRefs ?? []).some(ref => { const item = evidence.get(ref); return item?.kind === "test" && (!item.source || index.nodes.has(`file:${item.source.path}`)); });
-    const state: CriterionState = result === "failed" ? "failed" : result === "passed" ? criterion.basis === current(criterion) ? "passed" : "recheck" : tested ? "test-linked" : "unchecked";
+    const state: CriterionState = result === "failed" ? "failed" : result === "passed" ? holds(criterion) ? "passed" : "recheck" : tested ? "test-linked" : "unchecked";
     return { id, text, state };
   });
   const known = linked.filter((node): node is RevimNode => Boolean(node));

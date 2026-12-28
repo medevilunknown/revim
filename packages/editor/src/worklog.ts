@@ -123,6 +123,7 @@ export function createWorkLog(answer: (id: string, answer: WorkAnswer) => void) 
         case "step": step(event.text, event.id); break;
         case "stepDone": stepDone(event.id, event.failed); break;
         case "said": said(event.text); break;
+        case "checked": append(el("div", { class: "checked" }, el("strong", {}, "What changed in the code"), ...event.text.split("\n").map(line => el("p", {}, line)))); break;
         case "warning": append(el("p", { class: "warning", role: "alert" }, event.text)); break;
         case "question": atEnd = true; ask(event.question); break;
         case "withdrawn": close(event.id, "No longer needed."); break;
@@ -132,7 +133,7 @@ export function createWorkLog(answer: (id: string, answer: WorkAnswer) => void) 
       if (timer) tick();
       settle();
     },
-    /** The box moves between panels, which would otherwise scroll it back to the top. */
-    moved(): void { requestAnimationFrame(settle); }
+    /** The box moves between panels, which scrolls it back to the top. Waiting for the next frame would let a click land beside its button. */
+    moved(): void { if (element.isConnected) settle(); }
   };
 }

@@ -68,6 +68,35 @@ function resolver(root, known, configs) {
   };
 }
 
+/** Definitions that TypeScript's own `noUnusedLocals` reports, and files that load each other in the JavaScript it writes. */
+export function checkerProblems(root, sources, configs = []) {
+  const files = sources.map(source => path.join(root, source.path)), known = new Set(sources.map(source => source.path)), resolve = resolver(root, known, configs), inside = file => path.relative(root, file).split(path.sep).join("/");
+  const options = { target: 99, module: 99, moduleResolution: 100, jsx: 1, noLib: true, types: [], skipLibCheck: true, noUnusedLocals: true, outDir: path.join(root, "__out__"), rootDir: root };
+  const host = { ...ts.createCompilerHost(options, true), resolveModuleNameLiterals: (names, file) => names.map(name => resolve(name.text, file)) };
+  const program = ts.createProgram(files, options, host), unused = new Set(), loads = new Map();
+  for (const { path: file } of sources) {
+    const source = program.getSourceFile(path.join(root, file));
+    for (const item of program.getSemanticDiagnostics(source)) if ([6133, 6196].includes(item.code)) {
+      let node = source; for (let next = node; next; next = ts.forEachChild(node, child => child.pos <= item.start && item.start < child.end ? child : undefined)) node = next;
+      const owner = ts.isIdentifier(node) ? node.parent : ts.isVariableStatement(node) ? node.declarationList.declarations[0] : node;
+      if (isTop(owner) && !ts.isBindingElement(owner) && owner.name && ts.isIdentifier(owner.name)) unused.add(key(file, owner.name.text));
+    }
+    const targets = new Set();
+    program.emit(source, (name, text) => {
+      if (!/\.[cm]?jsx?$/.test(name)) return;
+      for (const statement of ts.createSourceFile(name, text, 99).statements) if ((ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) && statement.moduleSpecifier) {
+        const { resolvedModule } = resolve(statement.moduleSpecifier.text, path.join(root, file)), target = resolvedModule && inside(resolvedModule.resolvedFileName);
+        if (known.has(target) && target !== file) targets.add(target);
+      }
+    });
+    loads.set(file, targets);
+  }
+  const reach = start => { const seen = new Set(), queue = [start]; for (const at of queue) for (const target of loads.get(at) ?? []) if (!seen.has(target)) { seen.add(target); queue.push(target); } return seen; };
+  const reached = new Map([...loads.keys()].map(file => [file, reach(file)]));
+  const knots = new Set([...reached].filter(([file, all]) => all.has(file)).map(([file, all]) => [...all].filter(other => reached.get(other).has(file)).sort().join(", ")));
+  return { unused, knots };
+}
+
 /** Direct uses between top-level definitions as `file#name > file#name`, and the place of every definition. */
 export function checkerUses(root, sources, configs = []) {
   const files = sources.map(source => path.join(root, source.path)), known = new Set(sources.map(source => source.path)), resolve = resolver(root, known, configs);
