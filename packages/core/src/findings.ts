@@ -12,6 +12,8 @@ export interface Finding {
   text: string;
   path?: string;
   line?: number;
+  /** The part of the map this is about, when the tool knows it more exactly than by file. */
+  nodeId?: string;
   /** Digest of the file when this was imported. A different digest now means the result may be out of date. */
   fingerprint?: string;
 }
@@ -31,7 +33,7 @@ export interface FindingRun {
 }
 export const FINDING_LIMIT = 2000;
 
-type Raw = Omit<Finding, "id" | "fingerprint">;
+type Raw = Omit<Finding, "id" | "fingerprint" | "nodeId">;
 interface Parsed { tool: string; kind: FindingRun["kind"]; findings: Raw[]; passed?: number; skipped?: number }
 const record = (value: unknown): Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const items = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.map(record) : [];
@@ -149,14 +151,14 @@ export function readReport(text: string, document: RevimDocument, options: { roo
   });
 }
 
-export interface PlacedFinding extends Finding { run: FindingRun; stale: boolean; nodeId?: string }
+export interface PlacedFinding extends Finding { run: FindingRun; stale: boolean }
 /** The latest run of each tool, with results on files that changed since marked as out of date. */
 export function currentFindings(document: RevimDocument, runs: FindingRun[]): PlacedFinding[] {
   const latest = new Map<string, FindingRun>();
   for (const run of runs) { const key = `${run.kind}:${run.tool}`; if (!latest.has(key) || latest.get(key)!.importedAt <= run.importedAt) latest.set(key, run); }
   const nodes = new Map(document.nodes.map(node => [node.id, node]));
   return [...latest.values()].flatMap(run => run.findings.map(finding => {
-    const node = finding.path ? nodes.get(`file:${finding.path}`) : undefined;
+    const node = finding.nodeId ? nodes.get(finding.nodeId) : finding.path ? nodes.get(`file:${finding.path}`) : undefined;
     return { ...finding, run, ...(node ? { nodeId: node.id } : {}), stale: Boolean(finding.path) && (!node || finding.fingerprint !== undefined && finding.fingerprint !== fileFingerprint(node)) };
   }));
 }

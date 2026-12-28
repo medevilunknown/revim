@@ -25,8 +25,8 @@ interfaces and research opportunities until concrete integrations are validated.
 | Storage | `.revim` files, VS Code document and webview state | User-owned files; no database or telemetry service |
 | Native references | `specifications/revim-format-v1.md` | Portable relative paths; artifact/cross-document federation not yet implemented |
 
-The editor imports no VS Code API. Two hosts run it: the extension webview and the
-static HTML export. No package under `packages/` does either.
+The editor imports no VS Code API. Three hosts run it: the extension webview, the
+static HTML export and a frame for one program inside another page. No package under `packages/` does either.
 The `RevimDomainAdapter` interface has no implementation yet; languages use the
 narrower `LanguageAdapter`. [architecture.revim](../architecture.revim) shows this structure;
 open it in Revim. Reasons for the main choices are in [DECISIONS.md](DECISIONS.md).

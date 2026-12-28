@@ -2,8 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
-import { parseRevim } from "@revim/format";
-import { costLine, HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, resolveReference, visionReport, type Intent, type ToolState } from "@revim/core";
+import { parseRevim, serializeRevim } from "@revim/format";
+import { costLine, HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, visionReport, type Intent, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
@@ -38,6 +38,8 @@ const HELP = `Revim: see what your AI builds.
   revim [scan] [--force] [folder]          Read source files and write architecture.revim
   revim validate <file.revim>              Check a document against format 1.0
   revim export <file.revim> [out]          Write a self-contained, read-only HTML view
+  revim program [--force] <graph.json|-> [out.revim]
+                                           Draw one Mend program from what its compiler knows, written by: anvil graph file.mend
   revim edit <edits.json|-> [folder]       Apply a list of map edits. - reads standard input
   revim gaps [folder]                      List requirements and what nobody has confirmed
   revim costs [folder]                     List what the project costs, each amount with its source and date
@@ -276,6 +278,18 @@ async function main(args: string[]): Promise<void> {
     if (!rest[0]) throw new Error("Name a JSON file of edits, or - to read standard input.");
     const result = new MapStore(rest[1] ?? process.cwd()).edit(JSON.parse(fs.readFileSync(rest[0] === "-" ? 0 : rest[0], "utf8")), { author: "Command line", reason: "Edited from the command line" });
     result.changes.forEach(change => console.log(change));
+    return;
+  }
+  if (command === "program") {
+    const { options, positional: [input, target] } = readOptions(rest, [], ["force"]);
+    if (!input) throw new Error("Name a graph written with: anvil graph file.mend > graph.json. Use - to read standard input.");
+    if (input === "-" && !target) throw new Error("Name the file to write as well: revim program - out.revim");
+    const output = target ?? input.replace(/(?:\.json)?$/, ".revim");
+    if (fs.existsSync(output) && !options.force) throw new Error(`${output} exists already. Use --force to replace it.`);
+    const { document, findings } = readProgram(JSON.parse(fs.readFileSync(input === "-" ? 0 : input, "utf8")));
+    fs.writeFileSync(output, serializeRevim(document));
+    console.log(`Wrote ${output}: ${document.nodes.length} functions, ${document.relationships.length} calls.`);
+    for (const item of findings.flatMap(run => run.findings)) console.log(`  ${item.level === "error" ? "Broken" : "  because"}: ${item.text}, line ${item.line}`);
     return;
   }
   if (command === "validate" || command === "export") {

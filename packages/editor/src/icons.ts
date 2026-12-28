@@ -119,7 +119,7 @@ const kindIcons: Record<string, string> = {
   product: "project", application: "module", system: "system", feature: "feature", subfeature: "feature",
   component: "component", logic: "logic", source: "file", service: "service", data: "data", event: "event", external: "external",
   "software:test": "test", "software:screen": "screen", "software:api": "api", "software:config": "config",
-  "software:command": "command", "software:auth": "auth", "software:module": "module", "software:table": "table", "notebook:cell": "cell",
+  "software:command": "command", "software:auth": "auth", "software:module": "module", "software:table": "table", "notebook:cell": "cell", "program:function": "logic",
   "tool:agent": "agent", "tool:model-runtime": "model", "tool:instructions": "instructions", "tool:mcp-server": "plug", "tool:scanner": "scanner", "tool:quality": "quality", "tool:library": "dependency",
   "tool:service": "service", "tool:design-system": "design", "tool:cli": "command", "tool:script": "command", "tool:hook": "hook", "tool:workflow": "workflow", "harness:flow": "harness", "harness:step": "run"
 };

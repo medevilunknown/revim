@@ -2,7 +2,7 @@
 
 This page is written by `npm run docs` from the readers in the code. Do not edit it by hand.
 
-Revim reads 97 programming languages and 33 formats for layout, interfaces, infrastructure, builds and policies. **Reading is not full understanding.** The levels below say how far it goes, and each one is proved by a sample in `packages/analyzer/test/packs.test.js` or by the tests of the seven older readers.
+Revim reads 98 programming languages and 33 formats for layout, interfaces, infrastructure, builds and policies. **Reading is not full understanding.** The levels below say how far it goes, and each one is proved by a sample in `packages/analyzer/test/packs.test.js` or by the tests of the seven older readers.
 
 ## What the levels mean
 
@@ -69,6 +69,7 @@ Revim reads 97 programming languages and 33 formats for layout, interfaces, infr
 | Lean | `*.lean` | Partly | Partly | - | Partly | - |
 | Lua | `*.lua`, `*.luau` | Partly | Partly | - | Partly | Partly |
 | MATLAB | `*.m` | Partly | - | - | Partly | - |
+| Mend | `*.mend` | Partly | - | - | Partly | - |
 | Metal | `*.metal` | Partly | Partly | - | Partly | - |
 | Mojo | `*.mojo` | Partly | Partly | - | Partly | - |
 | MoonBit | `*.mbt` | Partly | - | - | - | - |
@@ -194,6 +195,7 @@ Revim reads 97 programming languages and 33 formats for layout, interfaces, infr
 - **Lean:** Revim does not check proofs.
 - **Lua:** Roblox requires that name an instance, not a file, are not linked.
 - **Maven:** Libraries are not listed.
+- **Mend:** Calls and effects are not read from the text. The compiler knows them exactly: revim program draws what anvil graph writes.
 - **MoonBit:** Packages are folders, and links to them are not drawn.
 - **Odin:** Imports of a folder in the project are not linked.
 - **OpenAPI and AsyncAPI:** Addresses are listed, but not joined to the code that serves them, because a description is not the server.
@@ -275,6 +277,7 @@ A shared map must not make every language look like JavaScript. These are the di
 | Lean | functional, proof |  |  | Checked by the Lean kernel, or compiled |
 | Lua | procedural, scripting | Garbage collection | Coroutines | Interpreted, often inside another program |
 | MATLAB | procedural, scientific |  |  | Interpreted |
+| Mend | procedural, systems | Fixed-size values on the stack, no heap yet |  | Compiled through C by Anvil |
 | Metal | shader, parallel |  |  | Run by an Apple GPU |
 | Mojo | systems, parallel | Ownership |  | Compiled for processors and GPUs |
 | MoonBit | functional | Garbage collection or reference counting |  | Compiled for WebAssembly, JavaScript or machine code |
