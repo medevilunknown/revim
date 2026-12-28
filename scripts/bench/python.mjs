@@ -9,11 +9,8 @@ export function comparePython(folder) {
   const unread = new Set(truth.unread), sources = paths.filter(item => !unread.has(item)).map(item => ({ path: item, content: fs.readFileSync(path.join(root, item), "utf8") }));
   const { uses, graph } = revimUses(sources, []), files = use => use.split(" > ").map(id => id.slice(0, id.indexOf("#"))), across = set => new Set([...set].filter(use => files(use)[0] !== files(use)[1]));
   const strip = set => new Set([...set].filter(use => !use.endsWith("#")));
-  const expected = strip(truth.uses), found = strip(uses), whole = new Set();
-  // `patch(os, "getcwd")` hands on a whole module. Revim counts all of it, Python's names alone do not say what is taken.
-  for (const { path: file } of sources) { const flow = graph.facts.get(file)?.flow; for (const item of flow?.definitions ?? []) for (const name of item.uses) { const binding = flow.bindings[name]; if (binding) { const all = graph.behindBinding(file, binding, new Set()).map(id => id.split("\0")), one = new Set(all.map(id => id[0])); for (const target of one) { const names = graph.facts.get(target)?.flow?.definitions.filter(entry => !entry.name.includes(".")).length ?? 0; if (names > 1 && all.filter(id => id[0] === target).length >= names) whole.add(`${file}#${item.name.split(".")[0]} > ${target}`); } } } }
-  const named = new Set([...found].filter(use => expected.has(use) || !whole.has(use.slice(0, use.lastIndexOf("#")))));
-  return { files: sources.length, unread: unread.size, notFollowed: sources.filter(item => !graph.follows(item.path)).map(item => item.path), all: score(expected, found), betweenFiles: score(across(expected), across(found)), betweenFilesByName: score(across(expected), across(named)), missed: [...expected].filter(use => !found.has(use)), extra: [...named].filter(use => !expected.has(use)) };
+  const expected = strip(truth.uses), found = strip(uses);
+  return { files: sources.length, unread: unread.size, notFollowed: sources.filter(item => !graph.follows(item.path)).map(item => item.path), all: score(expected, found), betweenFiles: score(across(expected), across(found)), missed: [...expected].filter(use => !found.has(use)), extra: [...found].filter(use => !expected.has(use)) };
 }
 if (import.meta.filename === process.argv[1]) for (const folder of process.argv.slice(2)) {
   const { missed, extra, notFollowed, ...result } = comparePython(path.resolve(folder)), show = Number(process.env.SHOW ?? 0), some = list => list.filter((_, index) => index % Math.max(1, Math.floor(list.length / show)) === 0).slice(0, show);

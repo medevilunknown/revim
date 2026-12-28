@@ -31,7 +31,7 @@ It runs on your computer. There is no account and no telemetry, and nothing abou
 
 ## Benchmarks
 
-[RevimBench](benchmarks/README.md) measures how fast Revim is and how often it is right about what uses what. The picture shows 26 December 2026; [later speeds](benchmarks/README.md#speed-since-then) are listed there. No other tool has been measured yet.
+[RevimBench](benchmarks/README.md) measures how fast Revim is and how often it is right about what uses what. The picture shows 26 December 2026; [later speeds](benchmarks/README.md#speed-since-then) are listed there. On one question, which files use a definition, it was [compared with GitNexus and Serena](benchmarks/README.md#compared-with-gitnexus-and-serena).
 
 ![Recorded Revim indexing performance](benchmarks/indexing.svg)
 
@@ -186,7 +186,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
 | What changed since a commit, in words and on the map | Works |
 | Which value, condition or calculation changed inside a file, old and new | Works for TypeScript and JavaScript by their parser. Other languages are compared line by line |
-| Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript, JavaScript and Python, by name. [Checked against the TypeScript checker and Python's own parser](benchmarks/README.md#accuracy). A value passed along at run time is not followed |
+| Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript, JavaScript and Python, by name. [Checked against the TypeScript checker and Python's own parser](benchmarks/README.md#accuracy). Code that hands on a whole library is listed apart, as "could also be used by". A value passed along at run time is not followed |
 | Handing a selection to an agent, with the context shown first | Works |
 | Notes about decisions, rules, facts and failed attempts, which stop counting when their code changes | Works in the Vision panel, `revim memory` and for agents. Only a person can approve one |
 | Unused code, circular imports and repeated code | Works for TypeScript and JavaScript, on request. [Checked against the compiler](benchmarks/README.md#unused-code-and-circles) on five projects |

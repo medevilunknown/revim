@@ -61,13 +61,18 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
   /** One difference inside the code: what it was, what it is, and who uses it. */
   function codeBox(part: PartChange, item: CodeChange): Node {
     const place = item.name ?? item.in ?? "", users = item.users ?? [], more = item.moreUsers ?? 0, open = host.capabilities.source && part.path && part.state !== "removed" && item.kind !== "removed";
-    const files = [...new Map(users.map(user => [user.path, users.filter(other => other.path === user.path).map(other => other.symbol || "on load")])).entries()];
+    // Certain users come first in the list, so places that were left out belong to the last group.
+    const could = users.some(user => user.maybe);
+    const usersRow = (label: string, list: typeof users, left: number): Node | null => {
+      const files = [...new Map(list.map(user => [user.path, list.filter(other => other.path === user.path).map(other => other.symbol || "on load")])).entries()];
+      return files.length ? el("div", { class: "code-users" }, el("small", {}, label), ...files.slice(0, 4).map(([path, symbols]) => { const id = `file:${path}`, name = `${symbols.slice(0, 2).join(", ")}${symbols.length > 2 ? ` and ${symbols.length - 2} more` : ""}`; return ctx.index().nodes.has(id) ? el("button", { type: "button", class: "chip", title: path, onclick: () => ctx.reveal(id) }, name) : el("span", { class: "chip", title: path }, name); }), files.length > 4 || left ? el("small", {}, `and ${plural(files.slice(4).reduce((sum, [, symbols]) => sum + symbols.length, 0) + left, "more place")}`) : null) : null;
+    };
     return el("div", { class: `code-change ${item.kind}`, role: "group", "aria-label": `${CODE_KINDS[item.kind]} ${place}` },
       el("div", { class: "code-change-head" }, el("b", {}, place || CODE_KINDS[item.kind]), el("small", {}, [place ? CODE_KINDS[item.kind] : "", item.name && item.in ? `in ${item.in}` : ""].filter(Boolean).join(" ")),
         open ? el("button", { type: "button", class: "text-button", title: `Open ${part.path}, line ${item.line}`, onclick: () => host.post({ type: "openSource", source: { path: part.path!, line: item.line } }) }, `Line ${item.line}`) : null),
       item.secret ? text("Changed. It looks like a password or key, so it is not shown.", "quiet") : el("div", { class: "before-after" }, item.before === undefined ? null : el("del", { "aria-label": `Before: ${item.before}` }, item.before), item.after === undefined ? null : el("ins", { "aria-label": `Now: ${item.after}` }, item.after)),
       item.note ? text(item.note, "code-note") : null,
-      files.length ? el("div", { class: "code-users" }, el("small", {}, "Used by"), ...files.slice(0, 4).map(([path, symbols]) => { const id = `file:${path}`, name = `${symbols.slice(0, 2).join(", ")}${symbols.length > 2 ? ` and ${symbols.length - 2} more` : ""}`; return ctx.index().nodes.has(id) ? el("button", { type: "button", class: "chip", title: path, onclick: () => ctx.reveal(id) }, name) : el("span", { class: "chip", title: path }, name); }), files.length > 4 || more ? el("small", {}, `and ${plural(files.slice(4).reduce((sum, [, symbols]) => sum + symbols.length, 0) + more, "more place")}`) : null) : null,
+usersRow("Used by", users.filter(user => !user.maybe), could ? 0 : more), usersRow("Could also be used by", users.filter(user => user.maybe), more),
       part.state !== "removed" && ctx.index().nodes.has(part.nodeId) ? el("button", { type: "button", class: "text-button", onclick: () => ctx.workOnCode(part.nodeId, codeRequest(part, item)) }, icon("send"), "Change this with your agent") : null);
   }
   function codeRequest(part: PartChange, item: CodeChange): string {

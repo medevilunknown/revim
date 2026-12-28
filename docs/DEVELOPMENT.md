@@ -69,6 +69,7 @@ All 15 deliverables are implemented. The table says how each was checked, becaus
 | `npm run test:host` | Integration test in the VS Code installed on this computer |
 | `npm run benchmark` | Indexing times on generated projects |
 | `npm run benchmark:accuracy -- <folders>` | What Revim says uses what, against TypeScript's own type checker |
+| `scripts/bench/others/` | The same question asked of other tools. [How to run it](../benchmarks/README.md#reproduce) |
 | `npm run docs`, `npm run docs:check` | Build the master artifact, or check that it is current |
 | `npm run assets` | Rebuild icons, artwork, manifest and catalog (PNG files need Chrome) |
 | `npm run setup [folder]` | Build, install into VS Code, map the folder and open it |

@@ -3,7 +3,7 @@ import type { ChangeFact } from "./changes.js";
 
 export type CodeChangeKind = "condition" | "value" | "formula" | "type" | "added" | "removed" | "order";
 /** Code that uses a definition. An empty symbol is code that runs when the file loads. */
-export interface CodeUser { path: string; symbol: string; line: number; /** 1 names it directly; more goes through others. */ distance: number }
+export interface CodeUser { path: string; symbol: string; line: number; /** 1 names it directly; more goes through others. */ distance: number; /** It hands on the whole file as one value, or a name was not found, so it could use this. */ maybe?: true }
 export interface CodeChange {
   kind: CodeChangeKind;
   /** The function, class or method it is in. */
@@ -28,13 +28,19 @@ export interface CodeChange {
 export const CODE_KINDS: Record<CodeChangeKind, string> = { condition: "Condition", value: "Value", formula: "Calculation", type: "Type", added: "Added", removed: "Removed", order: "Order" };
 
 export const userName = (user: CodeUser): string => `${user.symbol || "the code that runs on load"} in ${user.path}`;
+/** Certain users come first in the list, so what is left out after an uncertain one is uncertain too. */
+function usersText(change: CodeChange): string {
+  const users = change.users ?? [], sure = users.filter(user => !user.maybe), could = users.filter(user => user.maybe), left = change.moreUsers ?? 0;
+  const some = (list: typeof users, more: number) => { const rest = Math.max(0, list.length - 3) + more; return `${list.slice(0, 3).map(userName).join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`; };
+  return `${sure.length ? ` Used by ${some(sure, could.length ? 0 : left)}.` : ""}${could.length ? ` Could also be used by ${some(could, left)}.` : ""}`;
+}
 /** One line for a terminal or an agent. */
 export function describeCode(change: CodeChange, options: { users?: boolean } = {}): string {
   const whole = Boolean(change.name) && change.before === undefined && change.after === undefined && !change.secret && (change.kind === "added" || change.kind === "removed");
   const where = change.in && change.in !== change.name ? `${change.in}, ` : "", name = whole ? "" : change.name ? `${change.name}: ` : change.kind === "condition" ? "condition: " : "";
   const what = whole ? `${change.kind === "added" ? "adds" : "removes"} ${change.name}` : change.secret ? "changed (looks secret, so it is not shown)" : change.kind === "added" ? `adds ${change.after ?? ""}`.trim() : change.kind === "removed" ? `removes ${change.before ?? ""}`.trim() : change.kind === "order" ? "the same steps in another order" : `${change.before ?? "nothing"} → ${change.after ?? "nothing"}`;
-  const users = options.users === false ? [] : change.users ?? [], rest = users.length - 3 + (change.moreUsers ?? 0);
-  return `${where}${name}${what}${change.note ? ` (${change.note})` : ""}, line ${change.line}.${users.length ? ` Used by ${users.slice(0, 3).map(userName).join(", ")}${rest > 0 ? ` and ${rest} more` : ""}.` : ""}`;
+  const users = options.users === false ? "" : usersText(change);
+  return `${where}${name}${what}${change.note ? ` (${change.note})` : ""}, line ${change.line}.${users}`;
 }
 
 /** The facts that lift a file above others in a list. The pieces themselves carry the detail. */

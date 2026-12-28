@@ -1,6 +1,6 @@
 # RevimBench
 
-Reproducible engineering intelligence evaluation. It holds measurements of Revim and a plan for comparing it with other tools. It is not a competitive leaderboard.
+Reproducible engineering intelligence evaluation. It holds measurements of Revim, a first comparison with two other tools on one question, and a plan for the rest. It is not a competitive leaderboard.
 
 ![Revim indexing performance: 100 files 39/4 ms, 500 files 149/25 ms, 2,000 files 765/276 ms](indexing.svg)
 
@@ -38,34 +38,35 @@ The first reading is slower than the baseline, because each file is read in more
 
 ## Accuracy
 
-Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and the mistakes](results/2026-12-28-accuracy.json).
+Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and the mistakes](results/2026-12-28-accuracy-after.json).
 
 **What uses what (RB-06), and what needs another look after a change (RB-07, RB-16).** The right answers come from TypeScript's own type checker. For the second part, 40 definitions in each project were changed one at a time.
 
 | Project | Files | Uses between files: precision | Recall | Needs another look: recall | Precision, at least |
 |---|---:|---:|---:|---:|---:|
-| revim `c41a3c6` | 98 | 100.0% | 100.0% | 100.0% | 100.0% |
+| revim `6ccc0d3` | 106 | 100.0% | 100.0% | 100.0% | 100.0% |
 | zustand `599b8d2` | 34 | 100.0% | 100.0% | 100.0% | 100.0% |
 | ky `253f297` | 99 | 99.2% | 100.0% | 100.0% | 95.3% |
-| hono `e0073a7` | 415 | 94.3% | 100.0% | 100.0% | 93.2% |
-| zod `b500a2e` | 515 | 36.8% | 99.2% | 100.0% | 91.1% |
+| hono `e0073a7` | 415 | 99.8% | 100.0% | 100.0% | 93.2% |
+| zod `b500a2e` | 515 | 99.2% | 99.2% | 100.0% | 91.1% |
 
 - Precision is how much of what Revim says is right. Recall is how much of what is there it finds.
-- A few places in zod pass the whole library on as a value. Any part of it could be used there, so Revim counts all of it. That is why the precision is low.
+- Some code hands on a whole library as one value. Any part of it could be used there. Revim lists those as "could also be used by", and the table leaves them out. The last two columns include them, so nothing that needs another look is lost.
+- Until this was separated, all of them counted as uses, and precision was 36.8% for zod and 94.3% for hono. [The numbers from before](results/2026-12-28-accuracy.json).
 - The checker could not follow some imports of packages whose built files are missing. Uses it could not judge are counted apart, and the last column is a lower bound.
 - A class counts as one definition. Methods called on an object that was passed in are not compared.
 - These projects were also used to find and fix mistakes, so they are not an unseen test.
 
-**What uses what in Python (RB-04, RB-06).** Measured on 28 December 2026 with `npm run benchmark:python`. [All numbers](results/2026-12-28-python.json). The right answers come from Python's own parser and symbol table (`ast` and `symtable`, Python 3.12.8), which read the code without running it. Only uses between files are listed.
+**What uses what in Python (RB-04, RB-06).** Measured on 28 December 2026 with `npm run benchmark:python`. [All numbers](results/2026-12-28-python-after.json). The right answers come from Python's own parser and symbol table (`ast` and `symtable`, Python 3.12.8), which read the code without running it. Only uses between files are listed.
 
-| Package | Files | Precision by name | Recall | Precision, counting whole modules |
-|---|---:|---:|---:|---:|
-| attrs 26.1.0 | 13 | 100.0% | 100.0% | 87.6% |
-| fontTools 4.63.0 | 337 | 99.8% | 100.0% | 79.6% |
-| matplotlib 3.10.9 | 247 | 99.0% | 100.0% | 81.3% |
-| Python 3.12.8 standard library | 1,754 | 99.3% | 99.97% | 49.4% |
+| Package | Files | Precision | Recall |
+|---|---:|---:|---:|
+| attrs 26.1.0 | 13 | 100.0% | 100.0% |
+| fontTools 4.63.0 | 337 | 99.8% | 100.0% |
+| matplotlib 3.10.9 | 247 | 99.0% | 100.0% |
+| Python 3.12.8 standard library | 1,754 | 99.1% | 99.9% |
 
-- When code hands on a whole module, as in `patch(os, "getcwd")`, any part of it could be used, so Revim counts all of it. The last column includes those, and the others leave them out.
+- When code hands on a whole module, as in `patch(os, "getcwd")`, any part of it could be used. Revim lists those separately, and the table leaves them out. Counted as uses, they brought precision for the standard library down to 49.4%. [The numbers from before](results/2026-12-28-python.json).
 - Methods called on an object that was passed in are not followed by Revim, and not expected by the comparison either.
 - 7 files of the standard library are broken on purpose, and Python itself cannot read them.
 - These packages were also used to find and fix mistakes, so they are not an unseen test.
@@ -87,6 +88,60 @@ Measured on 28 December 2026 with `npm run benchmark:inspect` on the same five p
 - Repeated code, found 12 times in hono and zod, was not judged by anything independent.
 - TypeScript only. Security problems are not looked for.
 
+## Compared with GitNexus and Serena
+
+Measured on 28 December 2026 on one Apple M2 with 8 GB. [All numbers](results/2026-12-28-comparison.json). One question was asked: **which other files use this top-level definition?** TypeScript's own type checker gives the right answers. Every tool was asked about the same 300 random definitions of each project, or all of them where there are fewer.
+
+Each cell is precision / recall in percent.
+
+| Project | Files | Revim | GitNexus 1.6.12 | Serena 2.1.0 |
+|---|---:|---:|---:|---:|
+| unstorage `5781aae` | 94 | 100.0 / 100.0 | 100.0 / 54.9 | 100.0 / 84.4 |
+| valtio `1ba9a31` | 116 | 100.0 / 100.0 | 83.7 / 84.7 | 96.3 / 94.0 |
+| zustand `599b8d2` | 34 | 100.0 / 100.0 | 100.0 / 12.9 | 100.0 / 92.5 |
+| ky `253f297` | 99 | 98.9 / 100.0 | 100.0 / 46.7 | 100.0 / 44.1 |
+| jotai `40d93a0` | 109 | 100.0 / 100.0 | 100.0 / 62.9 | 100.0 / 91.5 |
+| h3 `238aa8a` | 188 | 99.4 / 100.0 | 99.3 / 44.4 | 85.2 / 100.0 |
+| hono `e0073a7` | 415 | 100.0 / 100.0 | 75.4 / 46.8 | 98.8 / 79.5 |
+| zod `b500a2e` | 515 | 100.0 / 98.3 | 39.5 / 24.3 | 99.7 / 88.3 |
+
+Functions and classes only, without types and constants:
+
+| Project | Right answers | Revim | GitNexus 1.6.12 | Serena 2.1.0 |
+|---|---:|---:|---:|---:|
+| unstorage | 152 | 100.0 / 100.0 | 100.0 / 98.7 | 100.0 / 100.0 |
+| valtio | 219 | 100.0 / 100.0 | 100.0 / 92.7 | 100.0 / 93.2 |
+| zustand | 9 | 100.0 / 100.0 | 100.0 / 88.9 | 100.0 / 100.0 |
+| ky | 108 | 99.1 / 100.0 | 100.0 / 61.1 | 100.0 / 19.4 |
+| jotai | 216 | 100.0 / 100.0 | 100.0 / 90.7 | 100.0 / 88.4 |
+| h3 | 155 | 100.0 / 100.0 | 100.0 / 94.8 | 99.4 / 100.0 |
+| hono | 29 | 100.0 / 100.0 | 100.0 / 65.5 | 100.0 / 82.8 |
+| zod | 281 | 100.0 / 97.9 | 100.0 / 32.0 | 99.6 / 83.6 |
+
+**This does not say which tool is better.** It is one question, and Revim has advantages here:
+
+- Revim was improved on six of these projects, with the same judge. Only unstorage and valtio were new to it. Both are small.
+- GitNexus records almost no uses of types, and its own `impact` command says so. The second table is the fairer one for it. It also groups code and works out flows, which was not compared.
+- Serena asks a language server, which follows the project's own settings. In ky the tests are outside those settings, which explains most of what it missed there. The packages the projects depend on were not installed, and with them Serena may find more.
+- Serena also follows methods on objects, renames and edits code. None of that was compared. Some of its extra answers in h3 come from names taken out of an object, where the direction of the use is a matter of definition.
+- Links that Revim marks "could also be used by" are left out of its scores. With them its recall is 100% in all eight projects, and its precision falls most in zod (34.7%), h3 (56.7%) and valtio (57.3%).
+- A file that only imports or passes on a name counts neither for nor against any tool.
+
+**Time and space**, one run each. Serena keeps a language server running and was asked one question at a time: its median answer took 0.11 to 0.33 seconds.
+
+| Project | Revim, first reading | GitNexus, first reading | Revim, stored | GitNexus, stored |
+|---|---:|---:|---:|---:|
+| zustand | 0.4 s, 179 MB | 8.4 s, 842 MB | 0.2 MB | 30 MB |
+| ky | 0.6 s, 216 MB | 12.0 s, 1,093 MB | 0.3 MB | 51 MB |
+| jotai | 0.5 s, 184 MB | 9.4 s, 875 MB | 0.5 MB | 46 MB |
+| h3 | 0.8 s, 215 MB | 20.4 s, 754 MB | 0.7 MB | 75 MB |
+| hono | 1.2 s, 264 MB | 21.3 s, 861 MB | 1.5 MB | 114 MB |
+| zod | 1.5 s, 316 MB | 19.0 s, 1,139 MB | 1.4 MB | 144 MB |
+
+GitNexus ran without its text search. The two do not store the same things, so the times and sizes describe them and do not rank them.
+
+GitNexus is under the PolyForm Noncommercial licence 1.0.0 and Serena under GPL-3.0-or-later. Both were installed separately for this measurement. No code of either is in Revim.
+
 ## Reproduce
 
 From the repository root after installing the project's dependencies:
@@ -98,11 +153,21 @@ npm run benchmark:inspect -- path/to/project another/project
 npm run benchmark:python -- path/to/package
 ```
 
+For the comparison, install the other tools yourself, read their licences, and use a separate folder:
+
+```sh
+node scripts/bench/others/truth.mjs path/to/project results/project.json
+python scripts/bench/others/serena_uses.py path/to/serena path/to/project questions.json results/serena-project.json
+node scripts/bench/others/compare.mjs results project
+```
+
+`questions.json` holds the `definitions` to ask about. GitNexus is read from `results/gn-project.json`, the answer of its `cypher` command with the type, confidence, source file, target file and target name of every link.
+
 See the [development record](../docs/DEVELOPMENT.md) for the existing command. Record commit, hardware, OS, runtime, dependency versions, fixture, repetitions, raw samples, failures and analysis coverage. Keep historical results separate.
 
 ## Competitor evaluation queue
 
-All head-to-head results are **not run**. These are candidate tools, not claims of feature parity or verified current capabilities.
+Only [one question](#compared-with-gitnexus-and-serena) has been compared so far, with GitNexus and Serena. Everything else in this table is **not run**. These are candidate tools, not claims of feature parity or verified current capabilities.
 
 | Track | Candidates | Evaluation |
 |---|---|---|

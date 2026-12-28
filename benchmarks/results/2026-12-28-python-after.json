@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-28",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "v22.13.1",
+    "python": "3.12.8"
+  },
+  "command": "npm run benchmark:python -- <packages>",
+  "truth": "Python's ast and symtable modules. No code was run",
+  "counts": "Certain uses only. Uses that Revim calls \"could use\" are left out",
+  "projects": [
+    {
+      "project": "attrs 26.1.0",
+      "files": 13,
+      "unread": 0,
+      "all": {
+        "expected": 277,
+        "found": 277,
+        "right": 277,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 99,
+        "found": 99,
+        "right": 99,
+        "precision": 1,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "fontTools 4.63.0",
+      "files": 337,
+      "unread": 0,
+      "all": {
+        "expected": 6186,
+        "found": 6205,
+        "right": 6186,
+        "precision": 0.9969379532634972,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 2771,
+        "found": 2776,
+        "right": 2771,
+        "precision": 0.9981988472622478,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "matplotlib 3.10.9",
+      "files": 247,
+      "unread": 0,
+      "all": {
+        "expected": 10080,
+        "found": 10184,
+        "right": 10080,
+        "precision": 0.9897879025923016,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 7295,
+        "found": 7372,
+        "right": 7295,
+        "precision": 0.9895550732501357,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "Python 3.12.8 standard library",
+      "files": 1754,
+      "unread": 7,
+      "all": {
+        "expected": 52386,
+        "found": 52808,
+        "right": 52330,
+        "precision": 0.9909483411604303,
+        "recall": 0.9989310121024702
+      },
+      "betweenFiles": {
+        "expected": 30898,
+        "found": 31152,
+        "right": 30859,
+        "precision": 0.9905945043656909,
+        "recall": 0.9987377823807366
+      },
+      "notFollowed": 0
+    }
+  ]
+}
