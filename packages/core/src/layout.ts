@@ -16,10 +16,12 @@ export function layeredLayout(
   const byId = new Map([...nodes].sort((a, b) => a.id.localeCompare(b.id)).map(node => [node.id, node]));
   const out = new Map<string, string[]>([...byId.keys()].map(id => [id, []]));
   const incoming = new Map<string, string[]>([...byId.keys()].map(id => [id, []]));
+  // Sorting comes last: a caller may pass every edge of a project for a scope of ten nodes.
+  const inside = edges.filter(({ source, target }) => source !== target && byId.has(source) && byId.has(target));
   const seen = new Set<string>();
-  for (const { source, target } of [...edges].sort((a, b) => a.source.localeCompare(b.source) || a.target.localeCompare(b.target))) {
+  for (const { source, target } of inside.sort((a, b) => a.source.localeCompare(b.source) || a.target.localeCompare(b.target))) {
     const key = JSON.stringify([source, target]);
-    if (source === target || !byId.has(source) || !byId.has(target) || seen.has(key)) continue;
+    if (seen.has(key)) continue;
     seen.add(key);
     out.get(source)!.push(target);
     incoming.get(target)!.push(source);

@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-28",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "22.13.1",
+    "statistic": "median of three; where two runs were made, both are given as [first, second]"
+  },
+  "command": "node scripts/benchmark.mjs",
+  "versions": [
+    {
+      "revim": "2cb17e3",
+      "about": "The version of the recorded baseline, measured again",
+      "synthetic": [
+        {
+          "files": 100,
+          "analyzeMs": [
+            32,
+            35
+          ],
+          "updateMs": [
+            4,
+            4
+          ]
+        },
+        {
+          "files": 500,
+          "analyzeMs": [
+            151,
+            154
+          ],
+          "updateMs": [
+            25,
+            25
+          ]
+        },
+        {
+          "files": 2000,
+          "analyzeMs": [
+            770,
+            768
+          ],
+          "updateMs": [
+            280,
+            281
+          ]
+        }
+      ]
+    },
+    {
+      "revim": "f74e148",
+      "about": "main",
+      "synthetic": [
+        {
+          "files": 100,
+          "analyzeMs": [
+            46,
+            47
+          ],
+          "updateMs": [
+            5,
+            5
+          ]
+        },
+        {
+          "files": 500,
+          "analyzeMs": [
+            239,
+            241
+          ],
+          "updateMs": [
+            28,
+            29
+          ]
+        },
+        {
+          "files": 2000,
+          "analyzeMs": [
+            1133,
+            1134
+          ],
+          "updateMs": [
+            293,
+            308
+          ]
+        }
+      ]
+    },
+    {
+      "revim": "c41a3c6",
+      "about": "Pull request 17, which also reads what uses what",
+      "synthetic": [
+        {
+          "files": 100,
+          "analyzeMs": [
+            67,
+            69
+          ],
+          "updateMs": [
+            7,
+            7
+          ]
+        },
+        {
+          "files": 500,
+          "analyzeMs": [
+            347,
+            345
+          ],
+          "updateMs": [
+            43,
+            44
+          ]
+        },
+        {
+          "files": 2000,
+          "analyzeMs": [
+            1567,
+            1562
+          ],
+          "updateMs": [
+            387,
+            383
+          ]
+        }
+      ]
+    },
+    {
+      "revim": "c41a3c6 with the changes of this benchmark",
+      "about": "After the improvements",
+      "synthetic": [
+        {
+          "files": 100,
+          "analyzeMs": [
+            68
+          ],
+          "updateMs": [
+            4
+          ]
+        },
+        {
+          "files": 500,
+          "analyzeMs": [
+            336
+          ],
+          "updateMs": [
+            14
+          ]
+        },
+        {
+          "files": 2000,
+          "analyzeMs": [
+            1336,
+            1322
+          ],
+          "updateMs": [
+            52,
+            61
+          ]
+        }
+      ]
+    }
+  ]
+}

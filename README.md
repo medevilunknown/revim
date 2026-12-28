@@ -31,7 +31,7 @@ It runs on your computer. There is no account and no telemetry, and nothing abou
 
 ## Benchmarks
 
-[RevimBench](benchmarks/README.md) tracks recorded indexing performance and the planned head-to-head evaluation of engineering tools. Competitor measurements have not yet been run.
+[RevimBench](benchmarks/README.md) measures how fast Revim is and how often it is right about what uses what. The picture shows 26 December 2026; [later speeds](benchmarks/README.md#speed-since-then) are listed there. No other tool has been measured yet.
 
 ![Recorded Revim indexing performance](benchmarks/indexing.svg)
 

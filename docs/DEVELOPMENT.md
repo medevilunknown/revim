@@ -61,6 +61,7 @@ All 15 deliverables are implemented. The table says how each was checked, becaus
 | `npm run check` | Build and run every unit test |
 | `npm run test:host` | Integration test in the VS Code installed on this computer |
 | `npm run benchmark` | Indexing times on generated projects |
+| `npm run benchmark:accuracy -- <folders>` | What Revim says uses what, against TypeScript's own type checker |
 | `npm run docs`, `npm run docs:check` | Build the master artifact, or check that it is current |
 | `npm run assets` | Rebuild icons, artwork, manifest and catalog (PNG files need Chrome) |
 | `npm run setup [folder]` | Build, install into VS Code, map the folder and open it |
@@ -99,7 +100,6 @@ Frame rate while dragging has not been measured.
 - Only TypeScript and JavaScript have a real parser. The other languages are read as text, to the level in [LANGUAGES.md](LANGUAGES.md).
 - Dart is read as text. Table names are found when written in the call or in a constant of the same file, and nested `GoRoute` paths are listed without their parent.
 - Go, Java, Kotlin, C#, PHP and Swift files that use each other within one package without an import are not connected. Go blank imports are skipped.
-- A confirmed requirement is not questioned when only the inside of a function changes.
 - Tables and routes whose names are built at run time are not linked. SQL views, functions and triggers are not read.
 - Route prefixes added in another file, such as a mounted Express router, are not included.
 - History shows a rename as one part removed and one added, although the map keeps its layout.
@@ -107,7 +107,7 @@ Frame rate while dragging has not been measured.
 
 ## Technical debt
 
-- An update parses only changed files but rebuilds the whole graph. That is most of the 276 ms at 2,000 files.
+- An update parses only changed files but rebuilds the whole graph. The [current times](../benchmarks/README.md) are kept with the benchmarks.
 - Documents take about 3.7 KB per file on generated projects and 4.5 KB on the Python library.
 - The extension and the command line each bundle the TypeScript compiler, which makes the package 2.4 MB.
 
@@ -116,7 +116,7 @@ Frame rate while dragging has not been measured.
 - Screen readers. Labels, keyboard use and a text outline exist, but nobody has tested them with one.
 - Comprehension. No study has been run, so no claim is made that people understand code faster.
 - Windows and Linux by hand. Unit tests pass on both in CI, and the VS Code window test passes on Linux. The window test has not run on Windows, and `npm run setup` has not run on either. Remote and web versions of VS Code are untested.
-- Answers from a real model. Claude, Copilot and Ollama were not called; only stand-in servers were.
+- Answers from a real model through the question box. Only stand-in servers were called. Claude Code did one small real task in the chat.
 - A full session in which a real agent decides to use the tools.
 
 ## Next actions

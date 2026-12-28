@@ -228,10 +228,9 @@ function resolveSourcePath(base: string, knownPaths: Set<string>): string | unde
     candidates.push(`${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.cts`);
   } else if (extension === ".jsx") {
     candidates.push(`${base.slice(0, -extension.length)}.tsx`);
-  } else if (!/\.[^/]+$/.test(base)) {
-    candidates.push(...extensions.map(extension => `${base}${extension}`));
-    candidates.push(...extensions.map(extension => `${base}/index${extension}`));
   }
+  // "./user.service" has a dot and no extension, so what follows a dot does not end the search.
+  candidates.push(...extensions.map(extension => `${base}${extension}`), ...extensions.map(extension => `${base}/index${extension}`));
   return candidates.find(candidate => knownPaths.has(candidate));
 }
 
@@ -381,7 +380,8 @@ export const typescript: LanguageAdapter = {
     const packages = workspacePackages(configFiles.filter(isManifest));
     const aliases = parsePathAliasConfigs(configFiles.filter(file => /^[tj]sconfig[\w.-]*\.json$/.test(path.posix.basename(file.path))), packages);
     return (importer, { specifier }) => {
-      const beside = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier));
+      // "./" and "../" name a folder, and a path that ends in a slash matches no file.
+      const beside = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier)).replace(/(?<=.)\/$/, "");
       const file = specifier.startsWith(".")
         ? resolveSourcePath(beside, paths) ?? builtFrom(beside, paths)
         : pathAliasTarget(importer, specifier, paths, aliases) ?? workspaceTarget(specifier, packages, paths);

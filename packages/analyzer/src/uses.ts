@@ -17,20 +17,30 @@ export interface Flow {
 }
 
 const MAX_DEFINITIONS = 2000;
+/** `a.b.c.d` is followed this far. Modules inside modules are rarely deeper. */
+const MAX_CHAIN = 4;
 const has = (node: ts.Node, kind: ts.SyntaxKind) => ts.canHaveModifiers(node) && (ts.getModifiers(node)?.some(modifier => modifier.kind === kind) ?? false);
 const requireOf = (node: ts.Expression | undefined): string | undefined => {
   if (!node) return undefined;
   const value = ts.isAwaitExpression(node) ? node.expression : node;
   return ts.isCallExpression(value) && value.arguments.length === 1 && ts.isStringLiteralLike(value.arguments[0]) && (value.expression.kind === ts.SyntaxKind.ImportKeyword || ts.isIdentifier(value.expression) && value.expression.text === "require") ? value.arguments[0].text : undefined;
 };
+/** `{ a, b: c }` as pairs of the name here and the name there, or nothing when it is written in another way. */
+function partsOf(name: ts.BindingName): Array<[string, string]> | undefined {
+  if (!ts.isObjectBindingPattern(name) || !name.elements.every(part => !part.dotDotDotToken && !part.initializer && ts.isIdentifier(part.name) && (!part.propertyName || ts.isIdentifier(part.propertyName)))) return undefined;
+  return name.elements.map(part => [(part.name as ts.Identifier).text, ((part.propertyName ?? part.name) as ts.Identifier).text]);
+}
 function namesIn(name: ts.BindingName, into: Set<string>): void {
   if (ts.isIdentifier(name)) into.add(name.text);
   else for (const item of name.elements) if (!ts.isOmittedExpression(item)) namesIn(item.name, into);
 }
 
+/** The name a class member can be asked for by. A quoted or computed name has none, and counts for the class as a whole. */
+const memberName = (member: ts.ClassElement) => ts.isConstructorDeclaration(member) ? "constructor" : member.name && (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name)) ? member.name.text : undefined;
 /** Names declared directly in a function or block. They hide a definition of the same name outside it. */
 function declaredIn(scope: ts.Node): Set<string> | undefined {
   const names = new Set<string>();
+  if ("typeParameters" in scope) (scope.typeParameters as ts.NodeArray<ts.TypeParameterDeclaration> | undefined)?.forEach(item => names.add(item.name.text));
   if (ts.isFunctionLike(scope)) {
     scope.parameters.forEach(item => namesIn(item.name, names));
     if (ts.isFunctionExpression(scope) && scope.name) names.add(scope.name.text);
@@ -42,12 +52,16 @@ function declaredIn(scope: ts.Node): Set<string> | undefined {
     const statements = ts.isBlock(scope) ? scope.statements : scope.clauses.flatMap(clause => [...clause.statements]);
     for (const statement of statements) {
       if (ts.isVariableStatement(statement)) statement.declarationList.declarations.forEach(item => namesIn(item.name, names));
-      else if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name) names.add(statement.name.text);
+      else if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement) || ts.isEnumDeclaration(statement)) && statement.name) names.add(statement.name.text);
     }
   } else if (ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) {
     if (scope.initializer && ts.isVariableDeclarationList(scope.initializer)) scope.initializer.declarations.forEach(item => namesIn(item.name, names));
   } else if (ts.isCatchClause(scope)) { if (scope.variableDeclaration) namesIn(scope.variableDeclaration.name, names); }
-  else return undefined;
+  else if (ts.isMappedTypeNode(scope)) names.add(scope.typeParameter.name.text);
+  else if (ts.isConditionalTypeNode(scope)) {
+    const inferred = (node: ts.Node): void => { if (ts.isInferTypeNode(node)) names.add(node.typeParameter.name.text); ts.forEachChild(node, inferred); };
+    inferred(scope.extendsType);
+  }
   return names.size ? names : undefined;
 }
 
@@ -74,16 +88,16 @@ export function readFlow(source: ts.SourceFile, print: (from: number, to: number
       else for (const item of statement.exportClause.elements) { const inner = (item.propertyName ?? item.name).text; flow.exports[item.name.text] = from ? { ...from, name: inner } : inner; }
     } else if (ts.isVariableStatement(statement)) {
       for (const item of statement.declarationList.declarations) {
-        const specifier = requireOf(item.initializer), line = lineOf(item);
+        const specifier = requireOf(item.initializer), line = lineOf(item), parts = specifier === undefined ? undefined : partsOf(item.name);
         if (specifier !== undefined && ts.isIdentifier(item.name)) flow.bindings[item.name.text] = { specifier, line, name: "*" };
-        else if (specifier !== undefined && ts.isObjectBindingPattern(item.name) && item.name.elements.every(part => !part.dotDotDotToken && ts.isIdentifier(part.name) && (!part.propertyName || ts.isIdentifier(part.propertyName)))) for (const part of item.name.elements) flow.bindings[(part.name as ts.Identifier).text] = { specifier, line, name: ((part.propertyName ?? part.name) as ts.Identifier).text };
+        else if (parts) for (const [here, there] of parts) flow.bindings[here] = { specifier: specifier!, line, name: there };
         else { const names = new Set<string>(); namesIn(item.name, names); for (const name of names) define(name, item); }
       }
     } else if (ts.isClassDeclaration(statement)) {
       const name = statement.name?.text ?? "default", members: string[] = [];
       for (const member of statement.members) {
-        const own = ts.isConstructorDeclaration(member) ? "constructor" : member.name && (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name)) ? member.name.text : undefined;
-        if (own && !members.includes(`${name}.${own}`)) { define(`${name}.${own}`, member, undefined, name); members.push(`${name}.${own}`); }
+        const own = memberName(member);
+        if (own) { define(`${name}.${own}`, member, undefined, name); if (!members.includes(`${name}.${own}`)) members.push(`${name}.${own}`); }
       }
       define(name, statement, members);
       if (has(statement, ts.SyntaxKind.DefaultKeyword)) flow.exports.default = name;
@@ -96,12 +110,35 @@ export function readFlow(source: ts.SourceFile, print: (from: number, to: number
     } else loading.push(statement);
   }
 
-  const usesOf = (root: ts.Node, owner?: string): string[] => {
+  const usesOf = (root: ts.Node, owner?: string, within?: ts.Node): string[] => {
     const found = new Set<string>();
     const visit = (node: ts.Node, hidden: ReadonlySet<string>): void => {
       if (ts.isIdentifier(node)) { if (!hidden.has(node.text) && (known.has(node.text) || node.text in flow.bindings)) found.add(node.text); return; }
+      const take = (specifier: string, name: string) => { const key = `import ${specifier} ${name}`; flow.bindings[key] = { specifier, line: lineOf(node), name }; found.add(key); };
       const loaded = ts.isCallExpression(node) ? requireOf(node) : undefined;
-      if (loaded !== undefined) { const key = `import ${loaded} *`; flow.bindings[key] = { specifier: loaded, line: lineOf(node), name: "*" }; found.add(key); return; }
+      if (loaded !== undefined) { take(loaded, "*"); return; }
+      if (ts.isVariableDeclaration(node)) {
+        const from = requireOf(node.initializer), parts = from === undefined ? undefined : partsOf(node.name);
+        if (parts) { parts.forEach(([, name]) => take(from!, name)); return; }
+      }
+      if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+        let first = node.qualifier; while (first && ts.isQualifiedName(first)) first = first.left;
+        take(node.argument.literal.text, first?.text ?? "*"); node.typeArguments?.forEach(item => visit(item, hidden)); return;
+      }
+      if (ts.isPropertyAccessExpression(node) || ts.isQualifiedName(node)) {
+        const [whole, part] = ts.isPropertyAccessExpression(node) ? [node.expression, node.name.text] : [node.left, node.right.text];
+        const from = ts.isParenthesizedExpression(whole) ? requireOf(whole.expression) : ts.isCallExpression(whole) ? requireOf(whole) : undefined;
+        if (from !== undefined && !(ts.isCallExpression(whole) && whole.expression.kind === ts.SyntaxKind.ImportKeyword)) { take(from, part); return; }
+        // `m.one` of an imported module `m` says more than `m`. What `m` is shows only when the files are put together.
+        const chain = [part];
+        let first: ts.Node = whole;
+        while (ts.isPropertyAccessExpression(first) || ts.isQualifiedName(first)) { const inner: ts.PropertyAccessExpression | ts.QualifiedName = first; chain.unshift(ts.isPropertyAccessExpression(inner) ? inner.name.text : inner.right.text); first = ts.isPropertyAccessExpression(inner) ? inner.expression : inner.left; }
+        const binding = ts.isIdentifier(first) && !hidden.has(first.text) && !known.has(first.text) ? flow.bindings[first.text] : undefined;
+        if (binding?.name) {
+          const rest = chain.slice(0, MAX_CHAIN).join("."), key = `${(first as ts.Identifier).text}.${rest}`;
+          flow.bindings[key] = { ...binding, name: binding.name === "*" ? rest : `${binding.name}.${rest}` }; found.add(key); return;
+        }
+      }
       if (ts.isPropertyAccessExpression(node)) {
         if (owner && node.expression.kind === ts.SyntaxKind.ThisKeyword) found.add(`${owner}.${node.name.text}`);
         visit(node.expression, hidden); return;
@@ -116,7 +153,7 @@ export function readFlow(source: ts.SourceFile, print: (from: number, to: number
         visit(child, inner);
       });
     };
-    visit(root, new Set());
+    visit(root, within && declaredIn(within) || new Set());
     return [...found];
   };
   /** `router.get(…)` and `config.limit = 5` change what `router` and `config` are. */
@@ -130,11 +167,26 @@ export function readFlow(source: ts.SourceFile, print: (from: number, to: number
   };
   const altered = new Set(loading.flatMap(statement => alters(statement) ?? []));
   const members = new Set(pieces.filter(piece => piece.owner).map(piece => piece.name));
+  const adds = (node: ts.Node): string[] => {
+    if (!ts.isModuleDeclaration(node) || !ts.isStringLiteral(node.name) || !node.body || !ts.isModuleBlock(node.body)) return [];
+    const specifier = node.name.text;
+    return node.body.statements.flatMap(item => {
+      if (!ts.isInterfaceDeclaration(item)) return [];
+      const key = `import ${specifier} ${item.name.text}`;
+      flow.bindings[key] = { specifier, line: lineOf(item), name: item.name.text };
+      return [key];
+    });
+  };
+  const merged = new Map<string, Definition & { prints: string[] }>();
   for (const { name, node, also, owner } of pieces.slice(0, MAX_DEFINITIONS)) {
     // The parts of a class speak for themselves, so the class only relies on them and on what its head names.
-    const uses = also && ts.isClassDeclaration(node) ? [...also, ...(node.heritageClauses ?? []).flatMap(clause => usesOf(clause)), ...node.members.filter(member => !member.name && !ts.isConstructorDeclaration(member)).flatMap(member => usesOf(member, name))] : usesOf(node, owner);
-    flow.definitions.push({ name, line: lineOf(node), fingerprint: print(node.getStart(source), node.end), uses: [...new Set([...uses, ...(altered.has(name) ? [""] : [])])].filter(use => use !== name && (use === "" || known.has(use) || members.has(use) || use in flow.bindings)) });
+    const uses = also && ts.isClassDeclaration(node) ? [...also, ...[...(node.modifiers ?? []), ...(node.typeParameters ?? []), ...(node.heritageClauses ?? [])].flatMap(part => usesOf(part, undefined, node)), ...node.members.filter(member => !memberName(member)).flatMap(member => [...usesOf(member, name, node), ...(member.name && ts.isComputedPropertyName(member.name) ? usesOf(member.name, name, node) : [])])] : [...usesOf(node, owner, owner ? node.parent : undefined), ...adds(node)];
+    const kept = [...uses, ...(altered.has(name) ? [""] : [])].filter(use => use !== name && (use === "" || known.has(use) || members.has(use) || use in flow.bindings));
+    const earlier = merged.get(name), fingerprint = print(node.getStart(source), node.end);
+    // The signatures of an overloaded function and the parts of a merged type are one definition.
+    if (earlier) { earlier.uses.push(...kept); earlier.prints.push(fingerprint); } else merged.set(name, { name, line: lineOf(node), fingerprint, uses: kept, prints: [fingerprint] });
   }
+  for (const { prints, uses, ...item } of merged.values()) flow.definitions.push({ ...item, fingerprint: prints.length > 1 ? digest(prints.join("\n")) : item.fingerprint, uses: [...new Set(uses)] });
   const sideEffects = Object.keys(flow.bindings).filter(name => flow.bindings[name].name === "");
   if (loading.length || sideEffects.length) flow.definitions.push({ name: "", line: loading[0] ? lineOf(loading[0]) : 1, fingerprint: digest(loading.map(statement => print(statement.getStart(source), statement.end)).join("\n")), uses: [...new Set([...sideEffects, ...loading.flatMap(statement => usesOf(statement))])] });
   return flow;
@@ -142,50 +194,84 @@ export function readFlow(source: ts.SourceFile, print: (from: number, to: number
 
 const SEPARATOR = "\0";
 export const MAX_USERS = 200;
+type Definitions = { byName: Map<string, Flow["definitions"][number]>; busy: Flow["definitions"] };
+const LOOKUPS = new WeakMap<Flow, Definitions>();
+/** The definitions of one file by name, and those that use something. Kept as long as the file is unchanged. */
+function lookup(flow: Flow): Definitions {
+  let found = LOOKUPS.get(flow);
+  if (!found) {
+    const byName = new Map(flow.definitions.map(item => [item.name, item]));
+    LOOKUPS.set(flow, found = { byName, busy: [...byName.values()].filter(item => item.uses.length) });
+  }
+  return found;
+}
 /** What uses what in the whole project, for files whose definitions Revim could read. */
 export class UseGraph {
+  /** Only definitions that use something. Most do not, and looking those up when needed keeps a save quick. */
   private readonly uses = new Map<string, string[]>();
   private readonly usedBy = new Map<string, string[]>();
-  private readonly prints = new Map<string, string>();
-  private readonly lines = new Map<string, number>();
 
   constructor(private readonly facts: Map<string, SourceFacts>, private readonly resolve: (file: string, reference: { specifier: string; line: number }) => string | undefined) {
-    const byName = new Map([...facts].map(([file, fact]) => [file, new Set(fact.flow?.definitions.map(item => item.name))]));
     for (const [file, fact] of facts) {
-      if (!fact.flow) { this.prints.set(file + SEPARATOR, fact.fingerprint ?? ""); continue; }
-      for (const item of fact.flow.definitions) {
-        const from = file + SEPARATOR + item.name;
-        if (!item.uses.length) { this.prints.set(from, `${item.name} ${item.fingerprint}`); this.lines.set(from, item.line); this.uses.set(from, []); continue; }
-        const targets = new Set<string>();
+      if (!fact.flow) continue;
+      const { byName, busy } = lookup(fact.flow);
+      for (const item of busy) {
+        const from = file + SEPARATOR + item.name, targets = new Set<string>();
         for (const name of item.uses) {
-          const binding = Object.hasOwn(fact.flow.bindings, name) && !byName.get(file)!.has(name) ? fact.flow.bindings[name] : undefined;
+          const binding = Object.hasOwn(fact.flow.bindings, name) && !byName.has(name) ? fact.flow.bindings[name] : undefined;
           if (!binding) targets.add(file + SEPARATOR + name);
-          else { const target = resolve(file, binding); if (target) for (const id of this.exported(target, binding.name, byName, new Set())) targets.add(id); }
+          else { const target = resolve(file, binding); if (target) for (const id of this.exported(target, binding.name, new Set())) targets.add(id); }
         }
         targets.delete(from);
-        this.prints.set(from, `${item.name} ${item.fingerprint}`); this.lines.set(from, item.line); this.uses.set(from, [...targets]);
+        if (targets.size) this.uses.set(from, [...targets]);
       }
     }
     for (const [from, targets] of this.uses) for (const target of targets) { const list = this.usedBy.get(target); if (list) list.push(from); else this.usedBy.set(target, [from]); }
   }
 
+  private definition(id: string) {
+    const at = id.indexOf(SEPARATOR), flow = this.facts.get(id.slice(0, at))?.flow;
+    return flow && lookup(flow).byName.get(id.slice(at + 1));
+  }
+  /** What a definition says itself. A file whose definitions Revim cannot read speaks as a whole. */
+  private print(id: string): string {
+    const item = this.definition(id);
+    if (item) return `${item.name} ${item.fingerprint}`;
+    const file = this.facts.get(id.slice(0, id.indexOf(SEPARATOR)));
+    return file && !file.flow && id.endsWith(SEPARATOR) ? file.fingerprint ?? "" : "";
+  }
+
   /** The definitions behind an exported name. Unknown names stand for the whole file, because missing a use is worse than naming one too many. */
-  private exported(file: string, name: string, byName: Map<string, Set<string>>, seen: Set<string>): string[] {
+  private exported(file: string, name: string, seen: Set<string>): string[] {
     const key = file + SEPARATOR + name, flow = this.facts.get(file)?.flow;
     if (seen.has(key)) return [];
     seen.add(key);
     if (!flow) return [file + SEPARATOR];
-    if (name === "") return byName.get(file)!.has("") ? [file + SEPARATOR] : [];
+    if (name === "") return lookup(flow).byName.has("") ? [file + SEPARATOR] : [];
     const everything = () => [...flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name), ...Object.values(flow.exports).flatMap(item => typeof item === "string" ? [] : follow(item)), ...flow.stars.flatMap(star => follow({ ...star, name: "*" }))];
-    const follow = (item: Binding): string[] => { const target = this.resolve(file, item); return target ? this.exported(target, item.name, byName, seen) : []; };
+    const follow = (item: Binding): string[] => { const target = this.resolve(file, item); return target ? this.exported(target, item.name, seen) : []; };
     if (name === "*") return everything();
+    // `m.one`, where `m` is itself passed on as a whole module. Otherwise the part belongs to `m`.
+    const dot = name.indexOf(".");
+    if (dot > 0) { const head = this.wholeModule(file, name.slice(0, dot), new Set()); return this.exported(head ?? file, head ? name.slice(dot + 1) : name.slice(0, dot), seen); }
     const stated = Object.hasOwn(flow.exports, name) ? flow.exports[name] : undefined;
     if (stated !== undefined && typeof stated !== "string") return follow(stated);
     const local = stated ?? name;
-    if (byName.get(file)!.has(local)) return [file + SEPARATOR + local];
+    if (lookup(flow).byName.has(local)) return [file + SEPARATOR + local];
     if (Object.hasOwn(flow.bindings, local) && stated !== undefined) return follow(flow.bindings[local]);
-    const passed = flow.stars.flatMap(star => { const target = this.resolve(file, star); return target && this.offers(target, name, new Set()) ? this.exported(target, name, byName, seen) : []; });
+    const passed = flow.stars.flatMap(star => { const target = this.resolve(file, star); return target && this.offers(target, name, new Set()) ? this.exported(target, name, seen) : []; });
     return passed.length ? passed : everything();
+  }
+  /** The file that a name stands for, when it stands for a module as a whole. */
+  private wholeModule(file: string, name: string, seen: Set<string>): string | undefined {
+    const flow = this.facts.get(file)?.flow;
+    if (!flow || seen.has(file)) return undefined;
+    seen.add(file);
+    const stated = Object.hasOwn(flow.exports, name) ? flow.exports[name] : undefined, item = typeof stated === "string" ? Object.hasOwn(flow.bindings, stated) ? flow.bindings[stated] : undefined : stated;
+    if (item) { const target = this.resolve(file, item); return !target ? undefined : item.name === "*" ? target : this.wholeModule(target, item.name, seen); }
+    if (stated !== undefined || lookup(flow).byName.has(name)) return undefined;
+    for (const star of flow.stars) { const target = this.resolve(file, star), found = target && this.wholeModule(target, name, seen); if (found) return found; }
+    return undefined;
   }
   private offers(file: string, name: string, seen: Set<string>): boolean {
     const flow = this.facts.get(file)?.flow;
@@ -201,7 +287,7 @@ export class UseGraph {
       if (distance.has(user)) continue;
       distance.set(user, distance.get(queue[at])! + 1); queue.push(user);
       const [path, symbol] = user.split(SEPARATOR);
-      found.push({ path, symbol, line: this.lines.get(user) ?? 1, distance: distance.get(user)! });
+      found.push({ path, symbol, line: this.definition(user)?.line ?? 1, distance: distance.get(user)! });
     }
     return found;
   }
@@ -214,14 +300,14 @@ export class UseGraph {
     const summary = new Map<string, string>(), order = new Map<string, number>(), low = new Map<string, number>(), stack: string[] = [], waiting = new Set<string>();
     for (const root of this.uses.keys()) {
       if (order.has(root)) continue;
-      // Most definitions use nothing else, and their own digest says it all.
-      if (!this.uses.get(root)!.length) { order.set(root, order.size); summary.set(root, this.prints.get(root) ?? ""); continue; }
       const work: Array<{ id: string; next: number }> = [{ id: root, next: 0 }];
       while (work.length) {
         const top = work[work.length - 1], targets = this.uses.get(top.id) ?? [];
         if (top.next === 0) { order.set(top.id, order.size); low.set(top.id, order.get(top.id)!); stack.push(top.id); waiting.add(top.id); }
         if (top.next < targets.length) {
           const target = targets[top.next]; top.next += 1;
+          // A definition that uses nothing else is summed up by its own digest.
+          if (!this.uses.has(target)) continue;
           if (!order.has(target)) work.push({ id: target, next: 0 });
           else if (waiting.has(target)) low.set(top.id, Math.min(low.get(top.id)!, order.get(target)!));
           // The first visit is told by `next` being 0, so a node is only entered once.
@@ -233,9 +319,8 @@ export class UseGraph {
         if (low.get(top.id) !== order.get(top.id)) continue;
         const circle = stack.splice(stack.indexOf(top.id)), inside = new Set(circle);
         circle.forEach(id => waiting.delete(id));
-        if (!targets.length) { summary.set(top.id, this.prints.get(top.id) ?? ""); continue; }
-        const outside = new Set(circle.flatMap(id => this.uses.get(id) ?? []).filter(id => !inside.has(id)).map(id => summary.get(id) ?? this.prints.get(id) ?? ""));
-        const value = digest([...circle.map(id => this.prints.get(id) ?? "").sort(), ...[...outside].sort()].join("\n"));
+        const outside = new Set(circle.flatMap(id => this.uses.get(id) ?? []).filter(id => !inside.has(id)).map(id => summary.get(id) ?? this.print(id)));
+        const value = digest([...circle.map(id => this.print(id)).sort(), ...[...outside].sort()].join("\n"));
         circle.forEach(id => summary.set(id, value));
       }
     }
@@ -243,7 +328,7 @@ export class UseGraph {
     for (const [file, fact] of this.facts) {
       if (!fact.flow) continue;
       const own = file + SEPARATOR, used = new Set<string>();
-      for (const item of fact.flow.definitions) for (const id of this.uses.get(own + item.name) ?? []) if (!id.startsWith(own)) used.add(summary.get(id) ?? this.prints.get(id) ?? "");
+      for (const item of lookup(fact.flow).busy) for (const id of this.uses.get(own + item.name) ?? []) if (!id.startsWith(own)) used.add(summary.get(id) ?? this.print(id));
       if (used.size) result.set(file, digest([...used].sort().join("\n")));
     }
     return result;

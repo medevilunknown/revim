@@ -34,6 +34,24 @@ test("a formula, a type, an added step and a removed step are told apart", () =>
 test("comments, spacing, quotes and brackets around an expression are not changes", () => {
   assert.deepEqual(only("const a = f('x', 1); // no", 'const a = (f( "x",\n 1 ));'), []);
 });
+test("braces around one step, a block that only returns, and the order of functions are not changes", () => {
+  assert.deepEqual(only("function f(a) { if (a) go(); else stop(); }", "function f(a) { if (a) { go(); } else { stop(); } }"), []);
+  assert.deepEqual(only("const f = x => x + 1;", "const f = x => { return x + 1; };"), []);
+  assert.deepEqual(only("function a() { return 1; }\nfunction b() { return 2; }\ntype T = 1;", "type T = 1;\nfunction b() { return 2; }\nfunction a() { return 1; }"), []);
+  assert.deepEqual(only('import a from "./a";\nimport b from "./b";', 'import b from "./b";\nimport a from "./a";'), []);
+  // What still counts: another `else`, and an order that decides what happens.
+  assert.ok(only("function f(a, b) { if (a) { if (b) go(); } else stop(); }", "function f(a, b) { if (a) if (b) go(); else stop(); }").length);
+  assert.deepEqual(brief("function f(a) { if (a) go(1); }", "function f(a) { if (a) { go(2); } }"), ["value|f|go(…)|1|2|2 times as much"]);
+  assert.deepEqual(brief("const a = one();\nconst b = two();", "const b = two();\nconst a = one();").map(item => item.split("|")[0]), ["order"]);
+  assert.ok(only("function f(x) { if (x) { const a = go(); } }", "function f(x) { if (x) go(); }").length);
+});
+test("a value in a style sheet or a build file is named, and nothing else about its text", () => {
+  assert.deepEqual(brief(":root { --accent: #f97316; }\n", ":root { --accent: #2563eb; }\n", "a.css"), ["value||--accent|#f97316|#2563eb|"]);
+  assert.deepEqual(brief(".a {\n  padding: 8px; /* why */\n}\n", ".a {\n  padding: 12px;\n}\n", "a.css"), ["value||padding|8|12|1.5 times as much"]);
+  assert.deepEqual(brief("services:\n  web:\n    replicas: 3\n", "services:\n  web:\n    replicas: 1\n", "docker-compose.yml").map(item => item.split("|").slice(2, 5).join("|")), ["replicas|3|1"]);
+  assert.deepEqual(only(".a { color: red; }\n", ".b { color: red; }\n.c { top: 0; }\n", "a.css"), []);
+  assert.doesNotMatch(JSON.stringify(only("services:\n  db:\n    password: 'hunter2'\n", "services:\n  db:\n    password: 'hunter3'\n", "docker-compose.yml")), /hunter/);
+});
 test("one inserted step does not make the steps after it look changed", () => {
   const steps = extra => `function run() { one(1); ${extra} two(2); three(3); four(4); }`;
   assert.equal(only(steps(""), steps("extra();")).length, 1);
@@ -138,6 +156,55 @@ test("moving what is used to another file does not make a confirmation stale", (
   assert.equal(before.requirements[0].criteria[0].basis.startsWith("3:"), true);
   const relies = sources => read(sources).document.nodes.find(node => node.id === "file:src/title.ts").sources[0].relies;
   assert.equal(relies(app), relies({ ...moved, "src/title.ts": app["src/title.ts"].replace("./config", "./settings") }));
+});
+const direct = (sources, file, name) => read(sources).uses.usersOf(file, name).filter(item => item.distance === 1).map(item => `${item.path}#${item.symbol}`).sort();
+test("an import that names a folder with a slash at the end finds its index file", () => {
+  const sources = { "lib/index.ts": "export const run = () => 1;\n", "lib/a.ts": 'import { run } from "./";\nexport const a = () => run();\n', "lib/deep/b.ts": 'import { run } from "../";\nexport const b = () => run();\n' };
+  assert.deepEqual(direct(sources, "lib/index.ts", "run"), ["lib/a.ts#a", "lib/deep/b.ts#b"]);
+  assert.equal(read(sources).document.relationships.filter(edge => edge.id.startsWith("import:")).length, 2);
+});
+test("every signature of an overloaded function counts, and every part of a merged type", () => {
+  const sources = { "t.ts": "export type A = 1;\nexport type B = 2;\n", "f.ts": 'import type { A, B } from "./t";\nexport function f(x: A): void;\nexport function f(x: string): void;\nexport function f(x: unknown) {}\nexport interface M { a: B }\nexport interface M { b: string }\n' };
+  assert.deepEqual(direct(sources, "t.ts", "A"), ["f.ts#f"]);
+  assert.deepEqual(direct(sources, "t.ts", "B"), ["f.ts#M"]);
+  const print = text => read({ ...sources, "g.ts": 'import { f } from "./f";\nexport const g = () => f(1);\n', "f.ts": text }).document.nodes.find(node => node.id === "file:g.ts").sources[0].relies;
+  assert.notEqual(print(sources["f.ts"]), print(sources["f.ts"].replace("f(x: string)", "f(x: number)")));
+});
+test("what a class asks of its type parameters is a use, and a type parameter hides a type of the same name", () => {
+  const sources = { "t.ts": "export interface Env { a: 1 }\nexport interface T { b: 1 }\n", "c.ts": 'import type { Env, T } from "./t";\nexport class Box<E extends Env> { a?: E }\nexport const same = <T,>(x: T): T => x;\nexport type Pair<T> = [T, T];\nexport class Own<T> { run(x: T) { return x; } }\nexport type Item<X> = X extends Array<infer T> ? T : never;\nexport type Real = T;\n' };
+  assert.deepEqual(direct(sources, "t.ts", "Env"), ["c.ts#Box"]);
+  assert.deepEqual(direct(sources, "t.ts", "T"), ["c.ts#Real"]);
+});
+test("a module taken as a whole counts only for the parts that are named", () => {
+  const sources = {
+    "m.ts": "export const one = 1;\nexport const two = 2;\nexport interface Shape { a: 1 }\nexport default 3;\n", "all.ts": 'export * as m from "./m";\n',
+    "a.ts": 'import * as m from "./m";\nexport const a = () => m.one;\nexport const b = () => Object.keys(m);\nexport const c = (x: m.Shape) => x;\nexport const d = (m: any) => m.two;\n',
+    "b.ts": 'export async function e() { const { two: t } = await import("./m"); return t; }\nexport const f = async () => (await import("./m")).one;\nexport type G = import("./m").Shape;\n',
+    "c.ts": 'import { m } from "./all";\nexport const h = () => m.two;\n'
+  };
+  assert.deepEqual(direct(sources, "m.ts", "one"), ["a.ts#a", "a.ts#b", "b.ts#f"]);
+  assert.deepEqual(direct(sources, "m.ts", "two"), ["a.ts#b", "b.ts#e", "c.ts#h"]);
+  assert.deepEqual(direct(sources, "m.ts", "Shape"), ["a.ts#b", "a.ts#c", "b.ts#G"]);
+});
+test("an import of a file with a dot in its name is found, as in user.service", () => {
+  const sources = { "user.service.ts": "export class Users {}\n", "app.module.ts": 'import { Users } from "./user.service";\nexport const app = () => new Users();\n' };
+  assert.deepEqual(direct(sources, "user.service.ts", "Users"), ["app.module.ts#app"]);
+  assert.equal(read(sources).document.relationships.filter(edge => edge.id.startsWith("import:")).length, 1);
+  assert.equal(read({ "a.ts": 'import "./style.css";\nimport "./gone.js";\n', "style.css.ts": "", "gone.ts": "" }).document.relationships.filter(edge => edge.target === "file:gone.ts").length, 1);
+});
+test("a class member with a quoted or computed name still uses what it names", () => {
+  assert.deepEqual(direct({ "t.ts": "export type A = 1;\nexport const KEY = 1;\n", "c.ts": 'import { type A, KEY } from "./t";\nexport class C { "~odd": A; [KEY]() {} }\n' }, "t.ts", "A"), ["c.ts#C"]);
+  assert.deepEqual(direct({ "t.ts": "export const KEY = 1;\n", "c.ts": 'import { KEY } from "./t";\nexport class C { [KEY]() {} }\n' }, "t.ts", "KEY"), ["c.ts#C"]);
+});
+test("a part of a module inside a module is followed to the end of the chain", () => {
+  const sources = { "util.ts": "export const x = { y: 1 };\nexport const other = 2;\nexport type Kind = 1;\n", "core.ts": 'export * as util from "./util";\nexport const own = 1;\n', "index.ts": 'import * as z from "./all";\nexport { z };\n', "all.ts": 'export * as core from "./core";\nexport * from "./core";\n', "a.ts": 'import { z } from "./index";\nexport const a = () => z.core.util.x.y;\nexport type B = z.util.Kind;\n' };
+  assert.deepEqual(direct(sources, "util.ts", "x"), ["a.ts#a"]);
+  assert.deepEqual(direct(sources, "util.ts", "Kind"), ["a.ts#B"]);
+  assert.deepEqual(direct(sources, "util.ts", "other"), []);
+  assert.deepEqual(direct(sources, "core.ts", "own"), []);
+});
+test("a file that adds to a type of another module uses that type", () => {
+  assert.deepEqual(direct({ "v.ts": "export interface Store { a: 1 }\nexport interface Other { a: 1 }\n", "x.ts": 'import type {} from "./v";\ndeclare module "./v" { interface Store { b: 2 } }\n' }, "v.ts", "Store"), ["x.ts#./v"]);
 });
 test("the order in which files are read does not matter", () => {
   const relies = limits => read({ [limits]: "export const LIMIT = 5;\n", "m.ts": `import { LIMIT } from "./${limits.replace(".ts", "")}";\nexport const check = () => LIMIT;\n`, "n.ts": 'import { check } from "./m";\nexport const run = () => check();\n' }).document.nodes.filter(node => /[mn]\.ts$/.test(node.id)).map(node => node.sources[0].relies);

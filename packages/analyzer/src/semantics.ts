@@ -56,7 +56,7 @@ class Tree {
   get broken(): boolean { return ((this.source as ts.SourceFile & { parseDiagnostics?: readonly unknown[] }).parseDiagnostics ?? []).length > 0; }
   children(node: ts.Node): ts.Node[] {
     let list = this.lists.get(node);
-    if (!list) { list = []; const add = (child: ts.Node) => { if (child.kind !== ts.SyntaxKind.EmptyStatement && child.kind !== ts.SyntaxKind.EndOfFileToken) list!.push(bare(child)); }; ts.forEachChild(node, add); this.lists.set(node, list); }
+    if (!list) { list = []; const add = (child: ts.Node) => { if (child.kind !== ts.SyntaxKind.EmptyStatement && child.kind !== ts.SyntaxKind.EndOfFileToken) list!.push(plain(child)); }; ts.forEachChild(node, add); this.lists.set(node, list); }
     return list;
   }
   /** Equal for code that differs only in comments, spacing, quotes or brackets. */
@@ -83,6 +83,18 @@ class Tree {
   line(node: ts.Node): number { return this.source.getLineAndCharacterOfPosition(node.getStart(this.source)).line + 1; }
 }
 const bare = (node: ts.Node): ts.Node => { while (ts.isParenthesizedExpression(node) || ts.isParenthesizedTypeNode(node)) node = ts.isParenthesizedExpression(node) ? node.expression : node.type; return node; };
+/** The same without brackets, without braces around a single step, and without a block that only returns. */
+function plain(node: ts.Node): ts.Node {
+  if (ts.isBlock(node) && node.statements.length === 1) {
+    const [only] = node.statements, { parent } = node;
+    if (ts.isArrowFunction(parent)) return ts.isReturnStatement(only) && only.expression ? bare(only.expression) : node;
+    const declares = ts.isVariableStatement(only) || ts.isDeclarationStatement(only);
+    if (!declares && (ts.isIfStatement(parent) || ts.isIterationStatement(parent, false))) return plain(only);
+  }
+  return bare(node);
+}
+/** Pieces that mean the same wherever they stand among the others. */
+const isOrderFree = (node: ts.Node): boolean => (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.body !== undefined || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isImportDeclaration(node) || ts.isPropertySignature(node);
 const propertyName = (name: ts.Node | undefined): string | undefined => name && (ts.isIdentifier(name) || ts.isPrivateIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) ? name.text : undefined;
 /** The name right in front of a value: `password` in `password: "x"`, `password = "x"` and `a.password === "x"`. */
 function ownName(node: ts.Node): string | undefined {
@@ -234,7 +246,8 @@ function compareTrees(old: Tree, now: Tree): Piece[] {
     const gone = pairs.filter(([x, y]) => x && !y).map(([x]) => x!), come = pairs.filter(([x, y]) => y && !x).map(([, y]) => y!);
     const comeKeys = new Set(come.map(item => now.key(item)));
     const moved = new Set(gone.map(item => old.key(item)).filter(key => comeKeys.has(key)));
-    if (moved.size) found.push({ kind: "order", ...(inner.in ? { in: inner.in } : {}), line: now.line(come.find(item => moved.has(now.key(item)))!) });
+    const shifted = come.find(item => moved.has(now.key(item)) && !isOrderFree(item));
+    if (shifted) found.push({ kind: "order", ...(inner.in ? { in: inner.in } : {}), line: now.line(shifted) });
     for (const [x, y] of pairs) {
       if (found.length >= MAX_FOUND) return;
       if (x && y) { compare(x, y, inner); continue; }
@@ -259,9 +272,9 @@ const isExpression = (node: ts.Node): boolean => ts.isExpression(node) && !ts.is
 const headOf = (node: ts.Expression): string => ts.isCallExpression(node) || ts.isAwaitExpression(node) ? headOf(node.expression as ts.Expression) : ts.isPropertyAccessExpression(node) ? `${headOf(node.expression)}.${node.name.text}` : ts.isIdentifier(node) ? node.text : ts.isBinaryExpression(node) ? headOf(node.left) : String(node.kind);
 
 // ---- Every other language, line by line ---------------------------------------------------------
-const TOKEN = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?|[\p{L}_$][\p{L}\p{N}_$]*|===|!==|==|!=|<=|>=|&&|\|\||[^\s]/gu;
+const TOKEN = /#[\da-fA-F]{3,8}\b|"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?|[\p{L}_$][\p{L}\p{N}_$]*|===|!==|==|!=|<=|>=|&&|\|\||[^\s]/gu;
 const COMPARISON = /^(?:==|!=|===|!==|<|>|<=|>=|&&|\|\||and|or|not|!|is|in|unless|if)$/;
-const LITERAL = /^(?:["'`\d]|true$|false$|null$|nil$|none$)/i;
+const LITERAL = /^(?:["'`\d]|#[\da-f]{3,8}$|true$|false$|null$|nil$|none$)/i;
 function compareText(before: string, after: string, style: Masking, symbols: SourceFacts["symbols"]): Piece[] {
   // Every comment keeps its line breaks, so that line numbers stay right.
   const lines = (content: string) => content.split("\n").flatMap((line, at) => { const text = codeOnly(line, { ...style, block: undefined }).trim(); return text ? [{ text, key: text.replace(/\s+/g, " "), line: at + 1, top: /^\S/.test(line) }] : []; });
@@ -291,7 +304,7 @@ function compareText(before: string, after: string, style: Masking, symbols: Sou
   }
   return found;
 }
-const nameBefore = (text: string): string | undefined => /(?:^|[\s({,.@$])["']?([\p{L}_][\p{L}\p{N}_-]*)["']?\s*(?::[^=]{0,40})?(?:=(?!=)|:=|:|=>)\s*\S/u.exec(text)?.[1];
+const nameBefore = (text: string): string | undefined => /(?:^|[\s({,.@$])["']?((?:--)?[\p{L}_][\p{L}\p{N}_-]*)["']?\s*(?::[^=]{0,40})?(?:=(?!=)|:=|:|=>)\s*\S/u.exec(text)?.[1];
 /** Block comments as blank space, with text in quotes left alone. */
 function dropBlocks(content: string, style: Masking): string {
   if (!style.block) return content;
@@ -312,7 +325,7 @@ function dropBlocks(content: string, style: Masking): string {
 export function codeChanges(file: string, before: string, after: string, uses?: UseGraph, languages: LanguageSet = DEFAULT_SET): CodeChange[] {
   if (before === after) return [];
   const language = languages.of(file, after);
-  if (!language || language.pack?.type === "format") return [];
+  if (!language) return [];
   const script = language.id === "typescript" || language.pack?.readAs?.id === "typescript";
   if (script) {
     const read = (content: string) => new Tree(language.id === "typescript" ? file : `${file}.ts`, language.pack?.extract ? language.pack.extract(content) : content), old = read(before), now = read(after);
@@ -325,7 +338,10 @@ export function codeChanges(file: string, before: string, after: string, uses?: 
     });
   }
   const style = language.style ?? DEFAULT_STYLE[language.id];
-  return style ? weightiest(compareText(before, after, style, symbolsOf(language, file, after))).map(change => ({ ...change, read: "text" })) : [];
+  if (!style) return [];
+  // The map already names what a style sheet or a build file contains, so only a changed value adds something.
+  const format = language.pack?.type === "format", found = compareText(before, after, style, format ? [] : symbolsOf(language, file, after));
+  return weightiest(format ? found.filter(change => change.kind === "value" && change.name) : found).map(change => ({ ...change, read: "text" }));
 }
 /** Small changes to a rule or a value often matter more than many new lines, so they come first. */
 const WEIGHT: CodeChangeKind[] = ["condition", "value", "removed", "formula", "type", "added", "order"];

@@ -1,0 +1,282 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-28",
+  "revim": "c41a3c6-dirty",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "v22.13.1"
+  },
+  "changes": {
+    "changes": 33,
+    "found": 30,
+    "kindsStated": 15,
+    "kindsRight": 15,
+    "unchanged": 11,
+    "falseAlarms": 1,
+    "wrong": [
+      {
+        "name": "test expects less",
+        "said": [
+          "test(…), removes assert.equal(fee(100), 5);, line 1.",
+          "test(…), adds assert.ok(fee(100));, line 1."
+        ]
+      },
+      {
+        "name": "YAML: replicas",
+        "said": []
+      },
+      {
+        "name": "JSON: feature switch",
+        "said": []
+      },
+      {
+        "name": "same: private local renamed",
+        "said": [
+          "f, removes const y = x + 1;, line 1.",
+          "f, y → sum, line 1.",
+          "f, adds const sum = x + 1;, line 1."
+        ]
+      }
+    ]
+  },
+  "projects": [
+    {
+      "project": "revim",
+      "commit": "c41a3c67c0277ba3544a931dd063228f78a334d02eb1ea1160d25ed87a5e041d",
+      "uses": {
+        "files": 98,
+        "all": {
+          "expected": 2428,
+          "found": 2428,
+          "right": 2428,
+          "precision": 1,
+          "recall": 1
+        },
+        "betweenFiles": {
+          "expected": 1190,
+          "found": 1190,
+          "right": 1190,
+          "precision": 1,
+          "recall": 1
+        },
+        "unjudged": 0,
+        "missedCount": 0,
+        "extraCount": 0,
+        "missedExamples": [],
+        "extraExamples": []
+      },
+      "invalidation": {
+        "files": 98,
+        "changes": 40,
+        "allFound": 40,
+        "expected": 340,
+        "flagged": 340,
+        "right": 340,
+        "recall": 1,
+        "precision": 1,
+        "checkerBlindIn": 0,
+        "missed": []
+      }
+    },
+    {
+      "project": "zustand",
+      "commit": "599b8d288c51ce2b395bbeb27f2f6f53bef2fbc9",
+      "uses": {
+        "files": 34,
+        "all": {
+          "expected": 329,
+          "found": 329,
+          "right": 329,
+          "precision": 1,
+          "recall": 1
+        },
+        "betweenFiles": {
+          "expected": 112,
+          "found": 112,
+          "right": 112,
+          "precision": 1,
+          "recall": 1
+        },
+        "unjudged": 0,
+        "missedCount": 0,
+        "extraCount": 0,
+        "missedExamples": [],
+        "extraExamples": []
+      },
+      "invalidation": {
+        "files": 34,
+        "changes": 40,
+        "allFound": 40,
+        "expected": 177,
+        "flagged": 177,
+        "right": 177,
+        "recall": 1,
+        "precision": 1,
+        "checkerBlindIn": 0,
+        "missed": []
+      }
+    },
+    {
+      "project": "ky",
+      "commit": "253f2974a1c8e61f885a62206471e4e3972518b5",
+      "uses": {
+        "files": 99,
+        "all": {
+          "expected": 742,
+          "found": 745,
+          "right": 742,
+          "precision": 0.9959731543624161,
+          "recall": 1
+        },
+        "betweenFiles": {
+          "expected": 379,
+          "found": 382,
+          "right": 379,
+          "precision": 0.9921465968586387,
+          "recall": 1
+        },
+        "unjudged": 0,
+        "missedCount": 0,
+        "extraCount": 3,
+        "missedExamples": [],
+        "extraExamples": [
+          "test/request-stream-support-runtimes.ts# > source/index.ts#ky",
+          "test/request-stream-support.ts# > source/index.ts#ky",
+          "test/retry.ts# > source/errors/HTTPError.ts#HTTPError"
+        ]
+      },
+      "invalidation": {
+        "files": 99,
+        "changes": 40,
+        "allFound": 40,
+        "expected": 1526,
+        "flagged": 1602,
+        "right": 1526,
+        "recall": 1,
+        "precision": 0.9525593008739076,
+        "checkerBlindIn": 21,
+        "missed": []
+      }
+    },
+    {
+      "project": "hono",
+      "commit": "e0073a74542142b9c104cafe10b10d7118cdf3bf",
+      "uses": {
+        "files": 415,
+        "all": {
+          "expected": 4239,
+          "found": 4372,
+          "right": 4229,
+          "precision": 0.967291857273559,
+          "recall": 0.9976409530549658
+        },
+        "betweenFiles": {
+          "expected": 2340,
+          "found": 2481,
+          "right": 2340,
+          "precision": 0.9431680773881499,
+          "recall": 1
+        },
+        "unjudged": 0,
+        "missedCount": 10,
+        "extraCount": 143,
+        "missedExamples": [
+          "adapters/deno/src/serve-static.ts#lstatSync > adapters/deno/src/serve-static.ts#open",
+          "adapters/deno/src/serve-static.ts#errors > adapters/deno/src/serve-static.ts#open",
+          "adapters/deno/src/serve-static.ts#open > adapters/deno/src/serve-static.ts#lstatSync",
+          "adapters/deno/src/serve-static.ts#errors > adapters/deno/src/serve-static.ts#lstatSync",
+          "adapters/deno/src/serve-static.ts#open > adapters/deno/src/serve-static.ts#errors",
+          "adapters/deno/src/serve-static.ts#lstatSync > adapters/deno/src/serve-static.ts#errors",
+          "benchmarks/fetch/summarize.mts#baseLabel > benchmarks/fetch/summarize.mts#file",
+          "benchmarks/fetch/summarize.mts#file > benchmarks/fetch/summarize.mts#baseLabel",
+          "src/helper/ssg/plugins.test.tsx#redirectPlugin > src/helper/ssg/plugins.test.tsx#defaultPlugin",
+          "src/helper/ssg/plugins.test.tsx#defaultPlugin > src/helper/ssg/plugins.test.tsx#redirectPlugin"
+        ],
+        "extraExamples": [
+          "benchmarks/query-param/src/bench.mts# > src/utils/url.ts#Pattern",
+          "benchmarks/query-param/src/bench.mts# > src/utils/url.ts#splitPath",
+          "benchmarks/query-param/src/bench.mts# > src/utils/url.ts#splitRoutingPath",
+          "benchmarks/query-param/src/bench.mts# > src/utils/url.ts#extractGroupsFromPath",
+          "benchmarks/query-param/src/bench.mts# > src/utils/url.ts#replaceGroupMarks",
+          "benchmarks/query-param/src/bench.mts# > src/utils/url.ts#patternCache",
+          "benchmarks/query-param/src/bench.mts# > src/utils/url.ts#getPattern",
+          "benchmarks/query-param/src/bench.mts# > src/utils/url.ts#Decoder",
+          "benchmarks/query-param/src/bench.mts# > src/utils/url.ts#tryDecode",
+          "benchmarks/query-param/src/bench.mts# > src/utils/url.ts#tryDecodeURI"
+        ]
+      },
+      "invalidation": {
+        "files": 415,
+        "changes": 40,
+        "allFound": 40,
+        "expected": 782,
+        "flagged": 839,
+        "right": 782,
+        "recall": 1,
+        "precision": 0.932061978545888,
+        "checkerBlindIn": 26,
+        "missed": []
+      }
+    },
+    {
+      "project": "zod",
+      "commit": "b500a2ee95134f81d74da7911d7378dd2853d042",
+      "uses": {
+        "files": 515,
+        "all": {
+          "expected": 13375,
+          "found": 26563,
+          "right": 13296,
+          "precision": 0.5005458720777021,
+          "recall": 0.9940934579439252
+        },
+        "betweenFiles": {
+          "expected": 7779,
+          "found": 20981,
+          "right": 7717,
+          "precision": 0.36780897002049473,
+          "recall": 0.9920298238848181
+        },
+        "unjudged": 1444,
+        "missedCount": 79,
+        "extraCount": 13267,
+        "missedExamples": [
+          "packages/bench/array.ts#zod4 > packages/bench/array.ts#zod3",
+          "packages/bench/array.ts#zod3 > packages/bench/array.ts#zod4",
+          "packages/bench/boolean.ts#zod4 > packages/bench/boolean.ts#zod3",
+          "packages/bench/boolean.ts#zod3 > packages/bench/boolean.ts#zod4",
+          "packages/bench/datetime.ts#zod4 > packages/bench/datetime.ts#zod3",
+          "packages/bench/datetime.ts#zod3 > packages/bench/datetime.ts#zod4",
+          "packages/bench/failing-safeparse.ts# > packages/bench/failing-safeparse.ts#require",
+          "packages/bench/number.ts#zod4 > packages/bench/number.ts#zod3",
+          "packages/bench/number.ts#zod3 > packages/bench/number.ts#zod4",
+          "packages/bench/object-setup.ts#zod4 > packages/bench/object-setup.ts#zod3"
+        ],
+        "extraExamples": [
+          "packages/bench/discriminated-union.ts#makeSchema > packages/zod/src/v4/core/util.ts#JSONType",
+          "packages/bench/discriminated-union.ts#makeSchema > packages/zod/src/v4/core/util.ts#JWTAlgorithm",
+          "packages/bench/discriminated-union.ts#makeSchema > packages/zod/src/v4/core/util.ts#HashAlgorithm",
+          "packages/bench/discriminated-union.ts#makeSchema > packages/zod/src/v4/core/util.ts#HashEncoding",
+          "packages/bench/discriminated-union.ts#makeSchema > packages/zod/src/v4/core/util.ts#HashFormat",
+          "packages/bench/discriminated-union.ts#makeSchema > packages/zod/src/v4/core/util.ts#IPVersion",
+          "packages/bench/discriminated-union.ts#makeSchema > packages/zod/src/v4/core/util.ts#MimeTypes",
+          "packages/bench/discriminated-union.ts#makeSchema > packages/zod/src/v4/core/util.ts#ParsedTypes",
+          "packages/bench/discriminated-union.ts#makeSchema > packages/zod/src/v4/core/util.ts#AssertEqual",
+          "packages/bench/discriminated-union.ts#makeSchema > packages/zod/src/v4/core/util.ts#AssertNotEqual"
+        ]
+      },
+      "invalidation": {
+        "files": 515,
+        "changes": 40,
+        "allFound": 40,
+        "expected": 3603,
+        "flagged": 3957,
+        "right": 3603,
+        "recall": 1,
+        "precision": 0.910538286580743,
+        "checkerBlindIn": 3,
+        "missed": []
+      }
+    }
+  ]
+}
