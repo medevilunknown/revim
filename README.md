@@ -29,6 +29,12 @@ AI can write a feature in minutes. Reading fifty changed files to find out what 
 
 It runs on your computer. There is no account and no telemetry, and nothing about you or your project is sent anywhere unless you connect an AI and agree.
 
+## Benchmarks
+
+[RevimBench](benchmarks/README.md) tracks recorded indexing performance and the planned head-to-head evaluation of engineering tools. Competitor measurements have not yet been run.
+
+![Recorded Revim indexing performance](benchmarks/indexing.svg)
+
 ## Install
 
 You need [VS Code](https://code.visualstudio.com), Git and [Node.js](https://nodejs.org) 20.11 or newer. Get the code once:

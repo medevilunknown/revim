@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "measurementDate": "2026-12-26",
+  "status": "repository-reported; not independently reproduced",
+  "source": "docs/DEVELOPMENT.md",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "22.13.1",
+    "syntheticRuns": 3,
+    "statistic": "median",
+    "fixture": "40 functions and up to 3 local imports per file"
+  },
+  "synthetic": [
+    {
+      "files": 100,
+      "nodes": 120,
+      "connections": 277,
+      "analyzeMs": 39,
+      "updateMs": 4,
+      "mergeMs": 2,
+      "readMs": 1,
+      "documentMB": 0.3
+    },
+    {
+      "files": 500,
+      "nodes": 552,
+      "connections": 1500,
+      "analyzeMs": 149,
+      "updateMs": 25,
+      "mergeMs": 11,
+      "readMs": 6,
+      "documentMB": 1.8
+    },
+    {
+      "files": 2000,
+      "nodes": 2200,
+      "connections": 6111,
+      "analyzeMs": 765,
+      "updateMs": 276,
+      "mergeMs": 51,
+      "readMs": 22,
+      "documentMB": 7.3
+    }
+  ],
+  "real": {
+    "runsPerProject": 1,
+    "notes": "Before SQL and request reading; includes file reading and writing; exact revisions not recorded in source.",
+    "projects": [
+      {
+        "project": "Python 3.12 standard library",
+        "files": 1791,
+        "imports": 10891,
+        "seconds": 2.4,
+        "peakMemoryMB": 352,
+        "documentMB": 7.9
+      },
+      {
+        "project": "Anthropic TypeScript SDK",
+        "files": 475,
+        "imports": 2565,
+        "seconds": 0.7,
+        "peakMemoryMB": 189,
+        "documentMB": 2.4
+      }
+    ]
+  },
+  "competitorResults": [],
+  "targets": {
+    "status": "proposed, not measured",
+    "incremental2000Ms": 100,
+    "semanticPrecisionPercent": 95,
+    "semanticRecallPercent": 90,
+    "semanticChangeDetectionPercent": 95,
+    "verificationInvalidationRecallPercent": 99,
+    "staleMemoryRejectionPercent": 95
+  }
+}
