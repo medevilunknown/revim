@@ -1208,7 +1208,7 @@ A paid managed service may be more economical than self-hosting.
 
 <!-- status -->
 
-- **Implemented:** Budget as free text for the goal and for each requirement. Cost records with source and date.
+- **Implemented:** Budget as free text for the goal and for each requirement. Cost records with source and date, and totals of what really adds up.
 - **Proposed:** Totals, scenarios and sensitivity. The calculator below is an illustration.
 
 <!-- /status -->

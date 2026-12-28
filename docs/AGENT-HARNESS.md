@@ -36,6 +36,15 @@ One state machine, whichever model is used. A step ends when its record exists, 
 
 A second model is a second opinion, not independent proof. Where a tool can decide, the tool decides.
 
+### A second agent reviews (built)
+
+`revim harness add second-opinion` makes four steps: an agent writes, the project's checks run, another agent reviews, and a person decides. If only one agent is installed, the review is a new session of the same agent.
+
+- The reviewer ends with `VERDICT: PASS` or `VERDICT: FAIL`. After a failure its text goes back to the first agent, up to the retry limit of the step.
+- A reviewer that changes files, or gives no verdict, stops the run.
+- The result is a patch. Your files stay as they are until you apply it.
+- Every step is paid by your own plan or key. Look at the commands first with `revim run second-opinion --do "…" --show`.
+
 ## Provider differences (proposed)
 
 An adapter states what it supports: tools, structured output, context size, streaming, local or remote, images, price, and how it is authorised. Unknown is a valid answer. A workflow that needs something missing says so and offers the manual path.

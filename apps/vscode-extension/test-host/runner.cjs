@@ -233,6 +233,7 @@ exports.run = async () => {
     const { checkedAt } = graph().costs[0];
     assert.match(checkedAt, /^\d{4}-\d{2}-\d{2}$/);
     await eventually(() => canvas(({ evaluate }) => evaluate(`const cost = document.querySelector('.cost'); return Boolean(cost && ['EUR 12.50 per month', 'Recorded', 'https://example.com/pricing', '${checkedAt}'].every(text => cost.textContent.includes(text)) && cost.querySelector('a[href="https://example.com/pricing"]'))`)), 'the panel shows the amount with its source and date');
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return /Recorded: EUR 12\\.50 per month\\. From 1 record\\./.test(document.querySelector('.cost-together')?.textContent)`)), 'the panel shows what adds up');
     // Changing the amount of an old record moves its date to today.
     const old = { ...graph(), costs: [{ ...graph().costs[0], checkedAt: '2026-01-05' }] };
     await write('architecture.revim', JSON.stringify(old));

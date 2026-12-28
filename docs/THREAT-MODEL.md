@@ -20,6 +20,7 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Agent to MCP server | Tool calls over stdin and stdout | One folder. No port. No command execution. No source writes |
 | Harness to local programs | Approved commands | Started without a shell after a person approves the exact commands. Separate Git copy. Few environment variables. Time limits. With `--sandbox`, checks run in a container |
 | Project folder `.revim` to editor | Records of runs, tasks and connected agents | Fields and sizes are checked. The folder ignores itself in Git |
+| `revim updates` to GitHub | Which tools are asked about | Only when someone runs it. Only `api.github.com`, only repositories in Revim's own list, no project name, no key |
 | Microphone to transcriber | Sound | Both programs run on this computer. The recording is deleted after use |
 | Extension to AI service | Question and part of the map | Only after consent per project and destination. Secrets removed by pattern |
 | AI service to extension | Answer | Validated explanation and edits. Edits wait for the person |
@@ -44,6 +45,8 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Agent hides what it did | The summary says "nothing changed" | Revim compares the code itself and lists what changed. Steps come from Claude Code's messages, not from its summary | Files Revim does not read, and effects outside the project, are not compared |
 | Records of work reveal secrets | A command contains a key | Known patterns are removed before a command is kept. Records stay in `.revim`, which Git ignores | A secret in an unknown form stays in the local record |
 | Harness runs something else | A project changes the commands after approval | Approval covers a digest of the exact commands and request, and of the sandbox | Without `--sandbox`, an approved program has your access. Agents and scans always do |
+| One agent misleads the next | A review tells the writer to do something else | A review is passed on as text, at most 4,000 characters, to an agent whose exact command was approved. A reviewer that changes files or gives no clear verdict stops the run | The writer may follow a bad review. The last step is a person |
+| Text from GitHub misleads the reader | A release name with hidden or control characters | Such characters are removed, texts are shortened, links are built from Revim's own list | A notice can be wrong, and a missing notice proves nothing |
 | Hostile update | A false or changed package reaches installed copies | Fixed repository and file name, https, a newer version only, and the checksum GitHub reports. The job that publishes runs no project code and works only from `main` | Whoever controls the repository can publish. The checksum comes from GitHub too, so it does not guard against that. Turn off `revim.autoUpdate` to decide yourself |
 | Hostile tool description | A shared manifest hides an instruction or a script link | Fixed fields only, https links only, never executed, commands shown before a run | A description can still mislead a reader |
 | Request text reaching a shell | `$(…)` in a question sent to an agent | The typed command is fixed. The agent fetches the request through Revim | A person who pastes a request into a shell |

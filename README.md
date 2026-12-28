@@ -186,12 +186,13 @@ Revim is an early version. This table separates what works from what is only pla
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
 | What changed since a commit, in words and on the map | Works |
 | Which value, condition or calculation changed inside a file, old and new | Works for TypeScript and JavaScript by their parser. Other languages are compared line by line |
-| Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript and JavaScript, by name. A value passed along at run time is not followed |
+| Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript, JavaScript and Python, by name. [Checked against the TypeScript checker and Python's own parser](benchmarks/README.md#accuracy). A value passed along at run time is not followed |
 | Handing a selection to an agent, with the context shown first | Works |
 | Notes about decisions, rules, facts and failed attempts, which stop counting when their code changes | Works in the Vision panel, `revim memory` and for agents. Only a person can approve one |
 | Unused code, circular imports and repeated code | Works for TypeScript and JavaScript, on request. [Checked against the compiler](benchmarks/README.md#unused-code-and-circles) on five projects |
-| What the agent did, and what it changed in the code | Works for Claude Code in the chat, with a stand-in. The numbers of a real run have not been seen yet |
-| Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, not a real one |
+| What the agent did, and what it changed in the code | Works for Claude Code in the chat. Tried with two small real runs, whose recorded numbers matched what Claude Code reported |
+| Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, and one small real run in which one Claude Code session wrote and another reviewed |
+| Newer versions, security notices and archived projects among your tools | Works with `revim updates`, only when you run it. It asks GitHub |
 | Importing scanner, test and crash reports | Works for SARIF, JUnit XML and stack traces |
 | Claude Code working in the chat | Tested with a stand-in in a real VS Code window, and with one small real task and a follow-up in Claude Code 2.1.337. Larger tasks have not been tried |
 | Your own AI inside Revim | Built, and tested with stand-in models only |
@@ -201,7 +202,8 @@ Revim is an early version. This table separates what works from what is only pla
 | Automatic updates | Built and tested with a stand-in for GitHub, plus a real install into VS Code |
 | VS Code Marketplace | Not published. Install the file from GitHub, or from source |
 | Costs with source and date | Works in the Vision panel, `revim costs` and for agents. Someone enters each amount; Revim looks up no prices |
-| Cost totals, scenarios and advice | Planned |
+| Cost totals | Works. Only approved amounts of the same currency, period and certainty are added, and the rest is named with the reason |
+| Cost scenarios and comparisons | Planned |
 | Checks isolated in a sandbox | Works with Docker, from the terminal or with **Prepare in the sandbox** on a harness: no network, no other files, limited memory and time. [What it does not stop](docs/THREAT-MODEL.md#the-sandbox-for-checks) |
 | Agents isolated in a sandbox | Planned. Agents in a harness run use a separate Git copy, which is not a sandbox |
 
@@ -210,14 +212,14 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 <details>
 <summary><b>Known limits</b></summary>
 
-- Only TypeScript and JavaScript are read with a real parser. Other languages are read as text, so unusual code can be missed.
-- Calls between functions, the flow of data and what happens at run time are not read in any language.
+- Only TypeScript, JavaScript and the statements and names of Python are read completely. Other languages are read as text, so unusual code can be missed.
+- In TypeScript, JavaScript and Python, Revim follows which function uses which by name. The flow of data and what happens at run time are not read in any language.
 - In Go, Java, Kotlin, C#, PHP, Swift and some others, files that use each other within one package or namespace without an import are not connected. Neither are Ruby files that Rails loads by name.
 - C and C++ includes are matched by file name and folder, because Revim does not read the build settings. When two files fit equally well, the link is left out.
 - Closing the map stops Claude Code when it is working in the chat.
 - Routes are read without prefixes added in another file or an enclosing group, and Rails `resources` are not expanded.
 - Groups are guessed from folders and package descriptions until you name them.
-- Costs are only what someone recorded. Revim cannot check that a source is right, and adds nothing together. Security and quality problems come only from reports you import.
+- Costs are only what someone recorded. Revim cannot check that a source is right, and a total is only as complete as what was recorded. Security and quality problems come only from reports you import.
 - A note stops counting when the code it is about changes. Revim cannot tell whether the note was right in the first place.
 - "Export not used here" covers only this project. Someone who installs it as a package may use the export.
 - A renamed file keeps its place, name and group, but history still shows it as one part removed and one added.

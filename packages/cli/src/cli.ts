@@ -3,13 +3,15 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { checkWork, costLine, GraphIndex, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
+import { checkWork, costLine, summarizeCosts, totalLine, GraphIndex, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
 import { describeRun, harnessDigest } from "./runner.js";
 import { belongsInside, defaultImage, findSandbox } from "./sandbox.js";
 import { MapStore, projectLanguages } from "./store.js";
+import { toolRegistry } from "./detect.js";
+import { checkUpdates, describeUpdates } from "./updates.js";
 
 declare const REVIM_VERSION: string;
 
@@ -42,7 +44,7 @@ const HELP = `Revim: see what your AI builds.
                                            Draw one Mend program from what its compiler knows, written by: anvil graph file.mend
   revim edit <edits.json|-> [folder]       Apply a list of map edits. - reads standard input
   revim gaps [folder]                      List requirements and what nobody has confirmed
-  revim costs [folder]                     List what the project costs, each amount with its source and date
+  revim costs [folder]                     List what the project costs, each amount with its source and date, and what adds up
   revim memory [folder]                    List what was decided and learned, and which of it still counts
   revim changes [--since <commit>] [--until <commit>] [--json] [folder]
                                            Say what changed in the code since a commit (default: the last one)
@@ -55,6 +57,8 @@ const HELP = `Revim: see what your AI builds.
   revim tools [--all] [--json] [--map] [--computer] [folder]
                                            Show the agents, tools and checks around the project, and what to keep or add.
                                            --map draws them in engineering.revim; --computer includes tools only this computer has
+  revim updates [--json] [folder]          Ask GitHub whether the tools found around the project have a newer version, a security
+                                           notice or no maintainer. Uses the internet, and only when you run it
   revim harness [add <name>] [folder]      List chains of agents and checks, or add one: ${HARNESS_PRESETS.map(item => item.id).join(", ")}
   revim run <harness> [--do <text>] [--here] [--show] [--approve <code>]
             [--sandbox [--image <name>] [--install]] [folder]
@@ -166,6 +170,17 @@ function tools(rest: string[]): void {
   if (!options.all) console.log("\n--all also lists tools that were not found. Tools were found by name; none was started.");
 }
 
+async function updates(rest: string[]): Promise<void> {
+  const { options, positional } = readOptions(rest, [], ["json"]);
+  // Only descriptions that come with Revim are looked up. A project's own could name an address of its choice.
+  const known = new Set(toolRegistry().map(tool => tool.id));
+  const found = new MapStore(positional[0] ?? process.cwd()).tools().statuses.filter(item => (item.state === "in-project" || item.state === "installed") && known.has(item.tool.id)).map(item => item.tool);
+  if (!found.length) { console.log("None of the tools that Revim knows was found here."); return; }
+  if (!options.json) console.log(`Asking GitHub about ${found.length} ${found.length === 1 ? "tool" : "tools"}. GitHub sees your internet address and which tools you ask about, and nothing about the project.\n`);
+  const result = await checkUpdates(found);
+  console.log(options.json ? JSON.stringify(result, null, 2) : describeUpdates(result));
+}
+
 async function run(rest: string[]): Promise<void> {
   const { options, positional } = readOptions(rest, ["do", "approve", "image"], ["here", "show", "sandbox", "install"]);
   if (!positional[0]) throw new Error("Name a harness. List them with: revim harness");
@@ -203,6 +218,7 @@ async function main(args: string[]): Promise<void> {
   if (command === "bridge") { bridge(rest[0], rest[1]); return; }
   if (command === "tools") { tools(rest); return; }
   if (command === "run") { await run(rest); return; }
+  if (command === "updates") { await updates(rest); return; }
   if (command === "harness") {
     const adding = rest[0] === "add", folder = rest[adding ? 2 : 0] ?? process.cwd();
     const store = new MapStore(folder);
@@ -285,6 +301,10 @@ async function main(args: string[]): Promise<void> {
     const costs = new MapStore(rest[0] ?? process.cwd()).read().document.costs ?? [];
     if (!costs.length) console.log("No costs are recorded yet. That does not mean the project is free to run. Add them in the map's Vision panel.");
     for (const cost of costs) console.log(costLine(cost, new Date()));
+    const { totals, leftOut, advice } = summarizeCosts({ costs });
+    if (totals.length) console.log(`\nTogether\n${totals.map(total => `  ${totalLine(total)}`).join("\n")}`);
+    if (leftOut.length) console.log(`\nNot counted\n${leftOut.map(item => `  ${item.title}: ${item.why}`).join("\n")}`);
+    if (advice.length) console.log(`\nTo look at\n${advice.map(item => `  ${item}`).join("\n")}`);
     return;
   }
   if (command === "memory") {

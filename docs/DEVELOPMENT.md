@@ -14,9 +14,13 @@ Last updated 2026-12-26.
 | Computer inventory | CLI and MCP tests; run on one Mac |
 | Goal and gaps for agents | MCP tests; `revim gaps` |
 | Costs with source and date | Core, format and MCP tests; `revim costs`; a VS Code window test |
+| Cost totals, exact and with what was left out | Core and MCP tests; `revim costs`; a VS Code window test |
+| What uses what in Python | Analyzer tests; compared with Python's own parser on four packages with 2,351 files |
+| One agent writes, another session reviews and can send the work back | Harness tests with a stand-in agent; one small real run of Claude Code on 28 December 2026, which passed the review at the first try and stopped at the person's decision. Work sent back has only been tried with the stand-in |
+| New versions and security notices of tools | Tests with a pretend GitHub, and one real question to GitHub |
 | Notes that stop counting when their code changes | Core, format, analyzer and MCP tests; `revim memory`; a VS Code window test that changes a used file |
 | Unused code, circular imports, repeated code | Analyzer and MCP tests; `revim inspect`; compared with the TypeScript compiler on five projects; a VS Code window test |
-| What Claude Code did, and a comparison of the code before and after | Core and extension tests; a VS Code window test with a stand-in agent. Not with a real run |
+| What Claude Code did, and a comparison of the code before and after | Core and extension tests; a VS Code window test with a stand-in agent; two small real runs of Claude Code 2.1.358 in a VS Code window on 28 December 2026. Tokens, cost, turns and permissions matched its own messages. In one a command was refused and nothing changed; in the other it corrected a value, and Revim named the old and new one |
 | Master specification and portal | `npm run docs:check`; opened in Chrome without network |
 
 ## First milestone: feature-first exploration
@@ -100,7 +104,7 @@ Frame rate while dragging has not been measured.
 
 ## Known issues
 
-- Only TypeScript and JavaScript have a real parser. The other languages are read as text, to the level in [LANGUAGES.md](LANGUAGES.md).
+- Only TypeScript and JavaScript have a full parser. Python has its own reader for statements and names, not for types. The other languages are read as text, to the level in [LANGUAGES.md](LANGUAGES.md).
 - Dart is read as text. Table names are found when written in the call or in a constant of the same file, and nested `GoRoute` paths are listed without their parent.
 - Go, Java, Kotlin, C#, PHP and Swift files that use each other within one package without an import are not connected. Go blank imports are skipped.
 - Tables and routes whose names are built at run time are not linked. SQL views, functions and triggers are not read.

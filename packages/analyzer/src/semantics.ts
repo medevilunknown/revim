@@ -322,6 +322,13 @@ function dropBlocks(content: string, style: Masking): string {
 }
 
 /** What is different between two versions of a file. Empty when Revim cannot tell: broken code, or a language without a reader. */
+function usersOfChange(file: string, change: Piece, uses: UseGraph | undefined): Pick<CodeChange, "users" | "moreUsers"> {
+  if (!uses || change.kind === "added" && !change.in) return {};
+  // The longest name that is a definition of the file: `Shop.open`, then `Shop`.
+  const names = [change.in, change.in?.split(".").slice(0, 2).join("."), change.in?.split(".")[0], change.in ? undefined : change.name?.split(".")[0]].filter((name): name is string => Boolean(name));
+  const users = names.map(name => uses.usersOf(file, name)).find(list => list.length) ?? [];
+  return users.length ? { users: users.slice(0, MAX_USERS_LISTED), ...(users.length > MAX_USERS_LISTED ? { moreUsers: users.length - MAX_USERS_LISTED } : {}) } : {};
+}
 export function codeChanges(file: string, before: string, after: string, uses?: UseGraph, languages: LanguageSet = DEFAULT_SET): CodeChange[] {
   if (before === after) return [];
   const language = languages.of(file, after);
@@ -330,24 +337,23 @@ export function codeChanges(file: string, before: string, after: string, uses?: 
   if (script) {
     const read = (content: string) => new Tree(language.id === "typescript" ? file : `${file}.ts`, language.pack?.extract ? language.pack.extract(content) : content), old = read(before), now = read(after);
     if (old.broken || now.broken) return [];
-    return weightiest(compareTrees(old, now)).map(change => {
-      // The longest name that is a definition of the file: `Shop.open`, then `Shop`.
-      const names = [change.in, change.in?.split(".").slice(0, 2).join("."), change.in?.split(".")[0], change.in ? undefined : change.name?.split(".")[0]].filter((name): name is string => Boolean(name));
-      const users = change.kind === "added" && !change.in ? [] : names.map(name => uses?.usersOf(file, name) ?? []).find(list => list.length) ?? [];
-      return { ...change, read: "parser", ...(users.length ? { users: users.slice(0, MAX_USERS_LISTED), ...(users.length > MAX_USERS_LISTED ? { moreUsers: users.length - MAX_USERS_LISTED } : {}) } : {}) };
-    });
+    return weightiest(compareTrees(old, now)).map(change => ({ ...change, read: "parser", ...usersOfChange(file, change, uses) }));
   }
   const style = language.style ?? DEFAULT_STYLE[language.id];
   if (!style) return [];
   // The map already names what a style sheet or a build file contains, so only a changed value adds something.
   const format = language.pack?.type === "format", found = compareText(before, after, style, format ? [] : symbolsOf(language, file, after));
-  return weightiest(format ? found.filter(change => change.kind === "value" && change.name) : found).map(change => ({ ...change, read: "text" }));
+  return weightiest(format ? found.filter(change => change.kind === "value" && change.name) : found).map(change => ({ ...change, read: "text", ...usersOfChange(file, change, uses) }));
 }
 /** Small changes to a rule or a value often matter more than many new lines, so they come first. */
 const WEIGHT: CodeChangeKind[] = ["condition", "value", "removed", "formula", "type", "added", "order"];
 const weightiest = (changes: Piece[]): Piece[] => [...changes].sort((a, b) => WEIGHT.indexOf(a.kind) - WEIGHT.indexOf(b.kind) || a.line - b.line).slice(0, MAX_CHANGES);
 const DEFAULT_STYLE: Record<string, Masking> = { sql: { line: ["--"], block: ["/*", "*/"], quotes: ["'", '"'] } };
-const symbolsOf = (language: LanguageAdapter, file: string, content: string) => language.inspect(file, content).symbols;
+/** Python's own list also names methods, as `Shop.open`. A constant is a definition there, and holds no steps. */
+function symbolsOf(language: LanguageAdapter, file: string, content: string): SourceFacts["symbols"] {
+  const { symbols, flow } = language.inspect(file, content), lines = content.split("\n");
+  return flow?.modules ? flow.definitions.filter(item => item.name && /^\s*(?:@|(?:async\s+)?def\b|class\b)/.test(lines[item.line - 1] ?? "")).map(({ name, line }) => ({ name, line })) : symbols;
+}
 
 /** Differences in every file that is in both versions. `renames` leads from the earlier path to the later one. */
 export function sourceChanges(before: SourceInput[], after: SourceInput[], fingerprintOf: (file: string) => string | undefined, options: { uses?: UseGraph; renames?: Map<string, string>; languages?: LanguageSet } = {}): CodeByPath {

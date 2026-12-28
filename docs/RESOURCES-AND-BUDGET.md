@@ -27,7 +27,9 @@ An amount is only useful with its origin. A record names what is paid for, the a
 - `revim costs` and the agent tool `revim_costs` show the same records.
 - Revim refuses an amount without a source or date, also when it reads a map file. Changing an amount asks for its new source and date.
 - Revim cannot check that a source is right. Open it before you approve.
-- Amounts are kept as exact text and never added together or converted.
+- Amounts are kept as exact text and never converted.
+- Totals hold only approved amounts of one currency that recur each month or year or were paid once. Amounts from invoices and amounts worked out from assumptions get separate totals. Everything else is listed with the reason: a price for one unit, a share of another cost, another unit, an unknown amount, or a record nobody approved.
+- Revim points out a bill recorded twice, an amount older than 90 days, and unknown amounts that make the real total higher.
 - Records are saved in `architecture.revim`, so everyone who can read that file, or an exported page, can read them.
 
 Every amount shown has one of these labels:

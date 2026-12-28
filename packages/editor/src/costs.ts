@@ -1,5 +1,5 @@
 // Costs in the Vision panel and on a part. An amount is never drawn without its source and date.
-import { AMOUNT_FIELDS, COST_KINDS, costFacts, type CostKind, type GraphEdit, type GraphIndex, type RevimCost, type RevimDocument } from "@revim/core";
+import { AMOUNT_FIELDS, COST_KINDS, costFacts, summarizeCosts, totalLine, type CostKind, type GraphEdit, type GraphIndex, type RevimCost, type RevimDocument } from "@revim/core";
 import { el, icon } from "./dom.js";
 import { nodeTitle } from "./grammar.js";
 import type { InspectorContext } from "./inspector.js";
@@ -82,6 +82,14 @@ export function createCostPanel(parts: Pick<PanelParts, "section" | "nodeRow">, 
         selected && !cost.nodeIds?.includes(selected.id) ? button(`Link ${nodeTitle(selected)}`, () => apply({ op: "update_cost", id, nodeIds: [...(cost.nodeIds ?? []).filter(item => index().nodes.has(item)), selected.id] })) : null,
         cost.nodeIds?.length ? button("Unlink", () => apply({ op: "update_cost", id, nodeIds: [] })) : null, button(cost.approval === "suggested" ? "Discard" : "Remove", () => apply({ op: "remove_cost", id }))) : null);
   }
+  /** What adds up, what does not and why, and what to look at. */
+  function together(costs: RevimCost[]): Node | null {
+    const { totals, leftOut, advice } = summarizeCosts({ costs });
+    if (!totals.length && !advice.length) return null;
+    return el("div", { class: "cost-together" }, el("h4", {}, totals.length ? "Together" : "Nothing can be added yet"),
+      ...totals.map(total => el("b", {}, totalLine(total))), ...advice.map(item => el("small", {}, item)),
+      leftOut.length ? el("details", { class: "cost-more" }, el("summary", {}, `Not counted: ${leftOut.length}`), ...leftOut.map(item => el("small", {}, `${item.title}: ${item.why}.`))) : null);
+  }
   /** The Costs section of the Vision panel, or nothing when there is nothing to show or do. */
   function section(): Node | string {
     const costs = document().costs ?? [], editable = !ctx.readOnly();
@@ -89,7 +97,8 @@ export function createCostPanel(parts: Pick<PanelParts, "section" | "nodeRow">, 
     const changing = open && editable, selected = ctx.selectedNode();
     linking.textContent = target || !selected ? "" : `It will be linked to ${nodeTitle(selected)}, which is selected.`;
     return parts.section("vision-costs", "Costs", costs.length ? String(costs.length) : "None recorded",
-      costs.length ? el("p", { class: "quiet" }, "Only what someone recorded. Revim looks up no prices and adds nothing together.") : el("p", { class: "quiet" }, "Nothing is recorded. That does not mean the project is free to run."),
+      costs.length ? el("p", { class: "quiet" }, "Only what someone recorded. Revim looks up no prices.") : el("p", { class: "quiet" }, "Nothing is recorded. That does not mean the project is free to run."),
+      costs.length ? together(costs) : null,
       costs.length ? el("div", { class: "costs" }, ...costs.map(row)) : null,
       changing ? form : editable ? el("div", { class: "chips" }, button("Add a cost", () => start(null))) : null,
       changing || !problem.textContent ? null : el("p", { class: "form-error" }, problem.textContent));
