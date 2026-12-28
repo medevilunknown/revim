@@ -14,7 +14,7 @@ Status on 2026-12-26: **implemented.** A person can install Revim, open a reposi
 | # | Work | Why now | Done when |
 |---|---|---|---|
 | 1 | Watch five people use it on their own project | Every later choice depends on it | Notes on where each got stuck are in the repository |
-| 2 | Accuracy test on 20 public projects | Trust in the map | Found, missed and wrong are published per relationship |
+| 2 | Accuracy test on 20 public projects. Uses are [measured](../benchmarks/README.md#accuracy) on eight in TypeScript and four Python packages | Trust in the map | Found, missed and wrong are published per relationship, also for imports, routes and tables |
 | 3 | Run a harness and the question box with real agents and models | Only stand-ins have been used | Runs with two agents are recorded with their versions. One small run is; larger work is left |
 | 4 | Real parsers for the most used languages. Uses in Python are done; C# and Java are next | Reading as text misses calls and use without an import | The accuracy test shows fewer missed links than today |
 | 5 | Marketplace package | Installing should not need a build | A stranger installs it in under two minutes |
@@ -35,7 +35,7 @@ The phases of the [master specification](REVIM-MASTER-SPECIFICATION.md#part-43-d
 | 7. Security and evolution | Threat model only | Import results of existing scanners |
 | 8. Runtime and other hosts | HTML viewer, cells of Python notebooks | Recorded traces |
 | 9. Advanced intelligence | Not started | Maps across repositories |
-| 10. Research and ecosystem | Test plan only | Publish the accuracy test |
+| 10. Research and ecosystem | Started: accuracy of uses published, and compared with two other tools on one question | More questions, languages and tools, and a study with people |
 
 A phase starts only when the one before has been used by someone outside the project.
 

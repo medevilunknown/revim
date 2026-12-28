@@ -18,6 +18,10 @@ The Revim icon in the Activity Bar lists the same parts as text.
 - Drag parts to arrange them, or press `A` to arrange the current view. Changes are saved for you, unless you turn off `revim.saveAutomatically`.
 - Press `/` to search, `F` to fit, `H` for history and `I` to hide the inspector.
 
+## See what changed and who uses it
+
+Open **More actions** and choose **What changed since the last commit**. For TypeScript and JavaScript, Revim shows which value, condition or calculation is different, old and new. **Used by** lists code that names the changed part. **Could also be used by** lists code that hands on a whole library, so it may use it. Uses are followed in TypeScript, JavaScript and Python. [How often this is right](https://github.com/medevilunknown/revim/blob/main/benchmarks/README.md#accuracy)
+
 ## Compare your goal with the code
 
 Press `V`. Write what the product should do, add requirements, and say how you will know each one works. Select a part of the map and link it. Revim shows what has no code, what nobody has confirmed, and what changed after you confirmed it. **Copy a task for your coding agent** hands over the gap.
@@ -48,6 +52,10 @@ When it finishes, Revim compares the code itself and shows what changed, so you 
 ## Remember what you decided
 
 Press `V` and choose **Remember something** to note a decision, a rule, a fact or an attempt that failed. Agents see the notes you approved. A fact stops counting when its code changes, until you say that it still holds.
+
+## Keep track of costs
+
+Press `V` and choose **Add a cost** to record an amount with its source and date. Revim adds up approved amounts of the same currency, period and certainty, and names what it left out. It looks up no prices.
 
 ## Find unused and repeated code
 
