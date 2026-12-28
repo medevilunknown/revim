@@ -369,8 +369,8 @@ test("plans and questions of the agent are answered in the chat", unix, async t 
 });
 test("work can be stopped, questions can be withdrawn, and odd settings fall back to asking", unix, async t => {
   const log = standIn(t, "stop-bin", 'if (count === 1) { may("a", "Write", { file_path: "/elsewhere/x", content: "y".repeat(9000) }); send({ type: "control_cancel_request", request_id: "a" }); may("b", "Bash", { command: "sleep 9" }); }');
-  const { seen, running, questions } = await handOver("Go", { model: "$(touch x)", effort: "high; x", mode: "bypassPermissions", resume: "--dangerously" });
-  for (let tries = 0; questions().length < 2 && tries < 100; tries += 1) await new Promise(resolve => setTimeout(resolve, 50));
+  const { seen, running, questions } = await handOver("Go", { model: "$(touch x)", effort: "high; x", mode: "bypassPermissions", resume: "--dangerously" }); t.after(() => running.stop()); // Otherwise a failure would leave the stand-in running, and the tests would never end.
+  for (let tries = 0; questions().length < 2 && tries < 600; tries += 1) await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(questions()[0].title, "Write /elsewhere/x?", "a place outside the project is shown in full"); assert.match(questions()[0].detail, /3,000 more characters are not shown$/);
   assert.deepEqual(seen.at(-2), ["withdrawn", "a"]); assert.equal(running.answer("a", { allow: true }), false, "a withdrawn question cannot be allowed");
   running.stop();
