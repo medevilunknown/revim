@@ -42,7 +42,7 @@ function run(part) {
     if (fs.existsSync(result)) {
       const report = JSON.parse(fs.readFileSync(result, 'utf8'));
       console.log(JSON.stringify(report, null, 2));
-      if (!report.passed || code !== 0) process.exitCode = 1;
+      if (!report.passed || code !== 0) { process.exitCode = 1; console.error(`${part}: last steps:\n${progress()}`); }
       // The folder made above is only worth keeping when something failed.
       else fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } else {

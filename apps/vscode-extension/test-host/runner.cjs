@@ -8,7 +8,8 @@ const { execFileSync } = require('node:child_process');
 
 let note = () => {};
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function eventually(predicate, label, timeout = 12000) {
+/** Waits until something is so. The machines of GitHub sometimes need far longer than a Mac, and waiting costs nothing when all is well. */
+async function eventually(predicate, label, timeout = 30000) {
   const start = Date.now();
   note(`waiting: ${label}`);
   while (Date.now() - start < timeout) {
