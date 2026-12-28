@@ -17,6 +17,7 @@ Status on 2026-12-26. One row for each part of the completion plan. "Automated" 
 | L02 | Changes only, side by side, affected parts, expandable areas | Verified | `packages/editor/src/work.ts`, `editor.ts` | In VS Code, on a change of 48 files | Not measured on hundreds of changed files |
 | L03 | Tie a request to the change it caused | Verified | `packages/cli/src/store.ts` | Automated | Only when the agent reports its task. Nothing is attributed by guessing |
 | L04 | Show evidence as out of date when code changes | Verified | `packages/core/src/vision.ts`, `findings.ts` | Automated | Based on code digests, not on behaviour |
+| L39 | Draw a Mend program from its compiler: calls, effects and broken promises, and what changed between two versions | Verified | `packages/core/src/programs.ts`, `packages/editor/src/hosts/program.ts` | Automated, with graphs written by Anvil. Seen in Chrome | One program at a time. Not part of a project map, and the VS Code extension does not start Anvil |
 | L05 | Engineering Map beside the application map | Verified | `packages/core/src/tools.ts` | Automated, in VS Code | Tools are found by name. None is started or tested |
 
 ## Working with an agent

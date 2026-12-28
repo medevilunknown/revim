@@ -1,6 +1,6 @@
 // The Revim canvas: rendering, navigation, live updates and the chrome around them.
 import { route, type Box, type End } from "./routing.js";
-import { GraphIndex, connectionsOf, findContradictions, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
+import { GraphIndex, PROGRAM_FUNCTION, connectionsOf, findContradictions, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
 import { el, glyph, icon, iconButton, svg } from "./dom.js";
 import { CERTAINTY, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { History, compareGraphs, describeDiff } from "./history.js";
@@ -329,17 +329,19 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     const change = changed.get(node.id);
     const known = problems.length ? problems.filter(item => item.nodeId && index.lineage(item.nodeId).includes(node.id)) : [];
     const fresh = known.filter(item => !item.stale).length;
+    // The compiler proved these, so they may shout. Imported reports only suspect something.
+    const wrong = node.kind !== PROGRAM_FUNCTION || !fresh ? "" : known.some(item => item.level === "error") ? " broken" : " on-the-way";
     const wanted = requirementsFor(index.document, index, node.id).filter(item => item.approval === "approved");
     const unproven = wanted.filter(item => requirementStatus(index, item).state !== "verified").length;
     const element = el("article", {
-      class: `node tone-${nodeTone(node)} ${state.state}`, "data-node-id": node.id, tabindex: "-1", role: "group", "aria-roledescription": "diagram node",
+      class: `node tone-${nodeTone(node)} ${state.state}${wrong}`, "data-node-id": node.id, tabindex: "-1", role: "group", "aria-roledescription": "diagram node",
       "aria-label": `${nodeTitle(node)}, ${kindLabel(node.kind)}, ${certainty}${unproven ? `, ${plural(unproven, "requirement")} not confirmed` : ""}${known.length ? `, ${plural(known.length, "known problem")}` : ""}${children.length ? `, contains ${children.length}. Press Enter to open` : ". Press Enter to inspect"}${change ? `, ${change}` : ""}`
     },
       el("header", {}, icon(nodeIcon(node)), el("div", {}, el("h3", { title: nodeTitle(node) }, nodeTitle(node)), el("small", {}, kindLabel(node.kind)))),
       el("div", { class: "pin-row" }, pinColumn(node.id, "in"), pinColumn(node.id, "out")),
       summary ? description(node.id, summary) : null,
       el("footer", {}, el("span", { class: `state ${state.state}`, title: state.detail }, certainty), refs ? el("span", { class: "refs", title: `${plural(refs, "evidence record")}` }, icon("evidence"), String(refs)) : null,
-        known.length ? el("span", { class: `refs${fresh ? " unproven" : ""}`, title: `${plural(known.length, "known problem")} from imported reports${fresh < known.length ? `, ${known.length - fresh} out of date` : ""}` }, icon("problem"), String(known.length)) : null,
+        known.length ? el("span", { class: `refs${fresh ? " unproven" : ""}`, title: `${plural(known.length, "known problem")} from ${wrong ? "the compiler" : "imported reports"}${fresh < known.length ? `, ${known.length - fresh} out of date` : ""}` }, icon("problem"), String(known.length)) : null,
         wanted.length ? el("span", { class: `refs wanted${unproven ? " unproven" : ""}`, title: `${plural(wanted.length, "requirement")}, ${unproven ? `${unproven} not confirmed` : "all confirmed"}` }, icon("vision"), unproven ? `${wanted.length - unproven}/${wanted.length}` : String(wanted.length)) : null,
         children.length ? el("button", { type: "button", class: "open", tabindex: "-1", onclick: (event: MouseEvent) => { event.stopPropagation(); enter(node.id); } }, `${children.length} inside`, icon("chevron")) : null),
       el("div", { class: "far-face", "aria-hidden": "true" }, el("span", { class: "far-title" }, icon(nodeIcon(node)), el("b", {}, nodeTitle(node)), unproven ? icon("vision", "icon far-flag") : null), summary ? el("p", {}, summary) : null),

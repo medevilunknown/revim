@@ -90,3 +90,21 @@ test("a project's own language is read now and in earlier commits, and settings 
   assert.match(run("--force", folder).stdout, /bad\.json:1: Language not used: Revim already reads \*\.ts/);
   assert.equal(run("languages", "--check", path.join(folder, "revim-languages/bad.json")).status, 1);
 });
+
+test("a Mend program is drawn from what its compiler wrote", t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "revim-cli-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const cli = path.join(__dirname, "..", "out", "revim.cjs"), graph = path.join(folder, "broken.json"), map = path.join(folder, "broken.revim");
+  fs.copyFileSync(path.join(__dirname, "../../../packages/core/test/programs/broken.json"), graph);
+  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+  const drawn = run("program", graph);
+  assert.equal(drawn.status, 0, drawn.stderr);
+  assert.match(drawn.stdout, /3 functions, 2 calls/);
+  assert.match(drawn.stdout, /Broken: area denies io but can reach it, line 1/);
+  assert.equal(run("validate", map).status, 0);
+  assert.equal(run("export", map).status, 0);
+  const again = run("program", graph);
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /exists already/);
+  assert.equal(run("program", "--force", graph).status, 0);
+});

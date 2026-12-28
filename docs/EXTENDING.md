@@ -89,6 +89,27 @@ Other fields: `type` (`code` or `format`), `quotes`, `tripleQuotes`, `ignoreCase
 
 **To add a language to Revim itself,** put the same description in `packages/analyzer/src/library/`, where regular expressions are allowed, and add a sample to `packs.test.js`. The tests fail when a level is claimed that no sample shows. A language that needs a real parser implements `LanguageAdapter` (`packages/analyzer/src/facts.ts`). `go.ts` is the shortest example. Never run the code, and report a syntax problem instead of throwing.
 
+## Draw a program from its compiler
+
+A compiler knows more than the text shows. `readProgram` in `packages/core/src/programs.ts` reads the output of `anvil graph`, the compiler of Mend:
+
+```sh
+anvil graph shop.mend > shop.json
+node ~/revim/apps/vscode-extension/out/revim.cjs program shop.json   # writes shop.revim
+```
+
+A web page can show the same map and keep it in step with an editor. The build writes `program.js` and `editor.css` into `apps/vscode-extension/out/`. Put them in a frame that holds `<div id="revim"></div>`, served from the same address as your page. All messages from the frame have `from: "revim"`.
+
+| Direction | Message | Meaning |
+|---|---|---|
+| From the frame | `ready` | It can show something |
+| To the frame | `program` with `graph`, `source` and maybe `theme` | Show this version, and remember the one before |
+| From the frame | `shown` with `functions`, `broken` and `changes` | What is on screen. `changes` is text, or null |
+| From the frame | `failed` with `message` | This is not a graph that Revim reads |
+| To the frame | `compare` | Mark what changed since the version before |
+| From the frame | `source` with `line` and `symbol` | The reader wants to see this place in the source |
+| To the frame | `theme` with `light` or `dark` | Change the colours |
+
 ## Add an AI service
 
 A service that speaks the OpenAI chat format needs no code. For another protocol, add a branch to `complete()` in `apps/vscode-extension/src/ai.ts`. `assistantPrompt` and `readAssistantReply` in core stay the same, so the answer is checked in the same way.
@@ -102,7 +123,7 @@ The editor is one function: `mountEditor(root, host)` from `@revim/editor`. A ho
 - `capabilities` turns features off. A read-only host sets `edit: false`, and the editing controls are disabled.
 - `mascot(name)` returns an image address.
 
-Two hosts exist. `hosts/vscode.ts` is the full editor. `hosts/static.ts` is 30 lines and powers the HTML export, so start there.
+Three hosts exist. `hosts/vscode.ts` is the full editor. `hosts/static.ts` is 30 lines and powers the HTML export, so start there. `hosts/program.ts` shows one program inside another web page.
 
 ## Add an icon or a node kind
 

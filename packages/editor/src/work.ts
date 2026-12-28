@@ -1,6 +1,6 @@
 // Panels for working with an agent: what changed, a selection with its context, and the tools around the project.
 import {
-  CHANGE_KINDS, INTENTS, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, formatReference, isKnownScan, readHarness, requirementEffectText,
+  CHANGE_KINDS, INTENTS, PROGRAM_FUNCTION, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, formatReference, isKnownScan, readHarness, requirementEffectText,
   type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type RevimStep, type ToolState, type ToolStatus
 } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
@@ -33,7 +33,7 @@ export interface WorkActions {
 }
 
 const plural = (count: number, noun: string) => `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
-const KIND_ICONS: Record<ChangeKind, string> = { access: "auth", api: "api", data: "data", removed: "close", dependency: "dependency", interface: "component", added: "add", config: "config", connection: "arrange", logic: "logic", renamed: "edit", moved: "group", tests: "test", plan: "bookmark" };
+const KIND_ICONS: Record<ChangeKind, string> = { contract: "check", effect: "run", access: "auth", api: "api", data: "data", removed: "close", dependency: "dependency", interface: "component", added: "add", config: "config", connection: "arrange", logic: "logic", renamed: "edit", moved: "group", tests: "test", plan: "bookmark" };
 const partsIn = (area: ChangeArea): PartChange[] => [...area.parts, ...area.areas.flatMap(partsIn)];
 
 export function createWorkPanels({ heading, section, nodeRow, capped, show }: PanelParts, ctx: WorkActions) {
@@ -199,7 +199,7 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
     if (!found.length) return null;
     const fresh = found.filter(item => !item.stale).length;
     return section("problems", "Known problems", fresh === found.length ? String(found.length) : `${fresh}, and ${found.length - fresh} out of date`,
-      text("From reports you imported. A scan suspects a problem; a clean one does not prove safety.", "quiet"),
+      text(ctx.index().nodes.get(id)?.kind === PROGRAM_FUNCTION ? "From the compiler. It followed every call, whatever the conditions on the way are." : "From reports you imported. A scan suspects a problem; a clean one does not prove safety.", "quiet"),
       el("div", { class: "rows" }, ...capped(found, 6, item => el(host.capabilities.source && item.path ? "button" : "div", { class: `row problem-${item.level}${item.stale ? " stale" : ""}`, ...(host.capabilities.source && item.path ? { type: "button", onclick: () => host.post({ type: "openSource", source: { path: item.path!, ...(item.line ? { line: item.line } : {}) } }) } : {}) },
         icon("problem"), el("span", {}, item.name, el("small", {}, `${{ error: "Error", warning: "Warning", note: "Note" }[item.level]} from ${item.run.tool}${item.stale ? ". The file changed since, so check again" : ""}`), el("small", {}, item.text))))));
   }

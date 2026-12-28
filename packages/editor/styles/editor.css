@@ -101,6 +101,9 @@ main { flex: 1; min-height: 0; display: flex; }
 .state.implemented::before { background: currentColor; } .state.verified { color: var(--good); } .state.verified::before { background: var(--good); } .state.planned { color: var(--warn); } .state.planned::before { border-style: dashed; }
 .refs { display: flex; align-items: center; gap: 3px; } .refs .icon { width: 12px; height: 12px; }
 .open { margin-left: auto; display: flex; align-items: center; gap: 2px; padding: 3px 4px 3px 8px; border-radius: 4px; color: var(--text); font-weight: 500; } .open:hover { background: var(--hover); } .open .icon { width: 13px; height: 13px; }
+.node.broken { --tone: var(--bad); border: 2px solid var(--bad); margin: -1px; } .node.on-the-way { --tone: var(--warn); border: 2px dashed var(--warn); margin: -1px; }
+.node.broken > header::after { content: "Broken promise"; margin-left: auto; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--bad); }
+.node.on-the-way > header::after { content: "On the way"; margin-left: auto; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--warn); }
 .node:hover { border-color: color-mix(in srgb, var(--tone) 55%, var(--line)); }
 .node.dragging { cursor: grabbing; box-shadow: 0 8px 20px #0005; z-index: 3; }
 .node.linked, .portal.linked { border-color: var(--tone); }

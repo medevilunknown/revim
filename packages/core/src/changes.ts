@@ -2,12 +2,15 @@
 import { CELL, isCellEdge } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
+import { PROGRAM_FUNCTION, abilityText } from "./programs.js";
 import { fileFingerprint, findRenames } from "./renames.js";
 import { criterionTests, hash, requirementStatus, type RequirementState } from "./vision.js";
 
 type Graph = Pick<RevimDocument, "nodes" | "relationships">;
 /** Ordered by how much a reader usually needs to know about it. */
 export const CHANGE_KINDS = {
+  contract: { label: "Contract", detail: "What a function promises never to do", weight: 10 },
+  effect: { label: "Effects", detail: "What a function can do, itself or through its calls", weight: 9 },
   access: { label: "Access", detail: "Who may do or see something", weight: 8 },
   api: { label: "API", detail: "A route was added or removed", weight: 7 },
   data: { label: "Data", detail: "Tables or columns", weight: 7 },
@@ -100,6 +103,26 @@ function describe(old: RevimNode | undefined, now: RevimNode | undefined, links:
     list("access", "policy:", items => `Adds the access rule ${items}`, items => `Removes the access rule ${items}`);
     const secured = [old, now].map(item => item?.tags?.includes("row-security") ?? false);
     if (secured[0] !== secured[1]) add("access", secured[1] ? "Switches row-level security on" : "Row-level security is no longer switched on");
+    return facts;
+  }
+  if (node.kind === PROGRAM_FUNCTION) {
+    const has = (item: RevimNode | undefined, prefix: string) => new Set(facets(item, prefix)), promised = [has(old, "promise:"), has(now, "promise:")], broken = [has(old, "broken-promise:"), has(now, "broken-promise:")];
+    for (const effect of new Set([...promised[0], ...promised[1], ...broken[0], ...broken[1]])) {
+      const made = [0, 1].map(at => promised[at].has(effect) || broken[at].has(effect));
+      if (broken[1].has(effect) && !broken[0].has(effect)) add("contract", made[0] ? `The promise of no ${effect} is now broken` : `Promises no ${effect}, and breaks it`);
+      else if (!made[1] && now) add("contract", `No longer promises no ${effect}`);
+      else if (made[1] && !made[0]) add("contract", `Promises no ${effect}`);
+      else if (made[1] && broken[0].has(effect) && !broken[1].has(effect)) add("contract", `The promise of no ${effect} holds again`);
+    }
+    if (!old || !now) { facts.push({ kind: now ? "added" : "removed", text: now ? "New function" : "Function removed", certainty: "confirmed" }); return facts; }
+    const able = (gained: string[]) => some(gained.map(abilityText));
+    const plus = minus(facets(now, "effect:"), facets(old, "effect:")), less = minus(facets(old, "effect:"), facets(now, "effect:"));
+    if (plus.length) add("effect", `Can now ${able(plus)}`);
+    if (less.length) add("effect", `Can no longer ${able(less)}`);
+    const code = [old, now].map(item => item.sources?.[0]?.fingerprint);
+    if (code[0] && code[1] && code[0] !== code[1]) add("logic", "Its own code changed");
+    if (links.gained.length) add("connection", `Now relies on ${some(links.gained)}`);
+    if (links.lost.length) add("connection", `No longer relies on ${some(links.lost)}`);
     return facts;
   }
   const test = node.kind === "software:test";
@@ -229,6 +252,9 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
 
 function headline(areas: ChangeArea[], files: number, parts: number): string {
   if (!parts) return "Nothing changed that Revim can see.";
+  // A map of one program has no files or groups to count.
+  const all = areas.flatMap(area => area.parts);
+  if (all.length === parts && all.every(part => part.nodeId.startsWith("function:"))) return `${plural(parts, "function")} changed: ${kindsOf(all).map(kind => CHANGE_KINDS[kind].label.toLowerCase()).join(", ")}.`;
   const where = areas.slice(0, 3).map(area => `${area.title} (${area.kinds.slice(0, 3).map(kind => CHANGE_KINDS[kind].label.toLowerCase()).join(", ")})`);
   return `${plural(files || parts, files ? "file" : "part")} changed in ${plural(areas.length, "area")}: ${where.join("; ")}${areas.length > 3 ? `; and ${areas.length - 3} more` : ""}.`;
 }
@@ -241,11 +267,11 @@ export const requirementEffectText = (effect: RequirementEffect): string => EFFE
 
 /** Plain text for a terminal, a pull request or an agent. `limit` caps the parts listed in each area. */
 export function describeChangeset(changeset: Changeset, options: { limit?: number; nameOf?: (id: string) => string } = {}): string {
-  const { limit = 8, nameOf: name = id => id.replace(/^file:/, "") } = options;
+  const { limit = 8, nameOf: name = id => id.replace(/^(?:file|function):/, "") } = options;
   const lines = [changeset.headline];
   const write = (area: ChangeArea, indent: string) => {
     lines.push("", `${indent}${area.title}: ${area.kinds.map(kind => CHANGE_KINDS[kind].label.toLowerCase()).join(", ")}`);
-    for (const part of area.parts.slice(0, limit)) lines.push(`${indent}  ${part.path ?? part.title}: ${part.facts.map(fact => `${fact.text}${fact.certainty === "inferred" ? " (inferred)" : ""}`).join(". ")}.`);
+    for (const part of area.parts.slice(0, limit)) lines.push(`${indent}  ${part.nodeId.startsWith("function:") ? part.title : part.path ?? part.title}: ${part.facts.map(fact => `${fact.text}${fact.certainty === "inferred" ? " (inferred)" : ""}`).join(". ")}.`);
     if (area.parts.length > limit) lines.push(`${indent}  and ${area.parts.length - limit} more`);
     for (const inner of area.areas) write(inner, `${indent}  `);
   };
