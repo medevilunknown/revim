@@ -389,7 +389,7 @@ export function flowFrom<C>(parts: Map<string, Part<C>>, text: string[], facts: 
 
 /** A type seen from a place: names in it mean what they mean there. */
 interface Seen { t: Type; file: string; in: string; env?: Map<string, Seen> }
-interface Known { file: string; package: string; type: ClassType }
+interface Known { file: string; package: string; type: ClassType; /** Other classes with the same name, as in a repository with several projects. */ twins?: Known[] }
 /** A resolved value: a class of the project, or something from outside with its arguments. */
 type Value = { d: number; known?: Known; name: string; args: Seen[] } | undefined;
 const WRAPPED: Seen = { t: { n: "?" }, file: "", in: "" };
@@ -415,7 +415,16 @@ export class ClassIndex {
   private readonly project: string;
   constructor(files: Array<[string, ClassFacts]>) {
     this.project = files.length ? digest(files.map(([file, { shape }]) => `${file}\0${shape}`).join("\n")) : "";
-    for (const [file, facts] of files) { this.files.set(file, facts); this.packages.add(facts.package); for (const type of facts.types.values()) { const name = facts.package ? `${facts.package}.${type.path}` : type.path; if (!this.byName.has(name)) this.byName.set(name, { file, package: facts.package, type }); } }
+    for (const [file, facts] of files) { this.files.set(file, facts); this.packages.add(facts.package); for (const type of facts.types.values()) { const name = facts.package ? `${facts.package}.${type.path}` : type.path; const first = this.byName.get(name), own = { file, package: facts.package, type }; if (first) (first.twins ??= []).push(own); else this.byName.set(name, own); } }
+  }
+  /** The class with this full name. Of several, the one whose folder is nearest. */
+  private named(name: string, file: string): Known | undefined {
+    const first = this.byName.get(name);
+    if (!first?.twins) return first;
+    const near = (known: Known) => { let same = 0; while (same < file.length && file[same] === known.file[same]) same += 1; return same === file.length ? Infinity : file.lastIndexOf("/", same - 1); };
+    let best = first, most = near(first);
+    for (const twin of first.twins) { const value = near(twin); if (value > most) { best = twin; most = value; } }
+    return best;
   }
   private at(file: string, path: string): Known | undefined { const facts = this.files.get(file), type = facts?.types.get(path); return type && { file, package: facts!.package, type }; }
   private inside(known: Known, name: string, seen = new Set<ClassType>()): Known | undefined {
@@ -441,14 +450,14 @@ export class ClassIndex {
     const [first] = names, down = (start: Known | undefined, from: number): Known | undefined => { let at = start; for (let index = from; at && index < names.length; index += 1) at = this.inside(at, names[index]); return at; };
     for (let path = where; path; path = this.around(path)) { const here = this.at(file, path); if (!here) continue; if (path.slice(path.lastIndexOf(".") + 1) === first) return down(here, 1); const inner = this.inside(here, first); if (inner) return down(inner, 1); }
     const local = this.at(file, first); if (local) return down(local, 1);
-    const single = facts.imports.find(item => !item.star && item.path.endsWith(`.${first}`) && (!item.fixed || this.qualified(item.path)));
-    if (single) return down(this.qualified(single.path), 1);
-    const near = this.byName.get(facts.package ? `${facts.package}.${first}` : first); if (near) return down(near, 1);
-    for (const item of facts.imports) if (item.star) { const outer = item.fixed ? this.qualified(item.path) : undefined, one = outer ? this.inside(outer, first) : this.byName.get(`${item.path}.${first}`) ?? (this.byName.has(item.path) ? this.inside(this.byName.get(item.path)!, first) : undefined); if (one) return down(one, 1); }
-    for (let length = 2; length <= names.length; length += 1) { const whole = this.byName.get(names.slice(0, length).join(".")); if (whole) return down(whole, length); }
+    const single = facts.imports.find(item => !item.star && item.path.endsWith(`.${first}`) && (!item.fixed || this.qualified(item.path, file)));
+    if (single) return down(this.qualified(single.path, file), 1);
+    const near = this.named(facts.package ? `${facts.package}.${first}` : first, file); if (near) return down(near, 1);
+    for (const item of facts.imports) if (item.star) { const outer = item.fixed ? this.qualified(item.path, file) : undefined, one = outer ? this.inside(outer, first) : this.named(`${item.path}.${first}`, file) ?? (this.byName.has(item.path) ? this.inside(this.named(item.path, file)!, first) : undefined); if (one) return down(one, 1); }
+    for (let length = 2; length <= names.length; length += 1) { const whole = this.named(names.slice(0, length).join("."), file); if (whole) return down(whole, length); }
     return undefined;
   }
-  private qualified(path: string): Known | undefined { const whole = this.byName.get(path); if (whole) return whole; const cut = path.lastIndexOf("."), outer = cut > 0 ? this.qualified(path.slice(0, cut)) : undefined; return outer && this.inside(outer, path.slice(cut + 1)); }
+  private qualified(path: string, file: string): Known | undefined { const whole = this.named(path, file); if (whole) return whole; const cut = path.lastIndexOf("."), outer = cut > 0 ? this.qualified(path.slice(0, cut), file) : undefined; return outer && this.inside(outer, path.slice(cut + 1)); }
 
   private id(known: Known, member?: string): string { const [top, second] = known.type.path.split("."); return `${known.file}\0${second ? `${top}.${second}` : member ? `${top}.${member}` : top}`; }
   private value(seen: Seen | undefined, depth = 0): Value {
@@ -520,7 +529,7 @@ export class ClassIndex {
       for (let path = chain.in; !done && path; path = this.around(path)) { const known = this.at(file, path); if (!known) continue; const result = ask({ d: 0, known, name: path, args: known.type.params.map(({ n }) => ({ t: { n }, file, in: path })) }, step); if (result !== null) { value = result; done = true; } }
       if (!done) for (const item of this.files.get(file)!.imports) {
         if (!item.fixed || !item.star && !item.path.endsWith(`.${step.n}`)) continue;
-        const owner = this.qualified(item.star ? item.path : this.around(item.path)), result = owner && ask({ d: 0, known: owner, name: "", args: [] }, step);
+        const owner = this.qualified(item.star ? item.path : this.around(item.path), file), result = owner && ask({ d: 0, known: owner, name: "", args: [] }, step);
         if (result !== null && result !== undefined || owner && result === undefined) { value = result ?? undefined; done = true; break; }
       }
       if (!done && chain.k === "name") {

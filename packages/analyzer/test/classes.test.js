@@ -104,3 +104,15 @@ test("a reading that keeps earlier results says the same as a fresh one, also wh
     const kept = read(files, cache); assert.equal(kept, read(files, new Map())); assert.match(kept, wanted);
   }
 });
+
+test("a map with very many links is drawn", { timeout: 60_000 }, () => {
+  const many = 380, files = Array.from({ length: many }, (_, at) => ({ path: `n/C${at}.java`, content: `package n; class C${at} { ${Array.from({ length: many }, (_, other) => `C${other} a${other};`).join(" ")} }` }));
+  assert.ok(analyzeSources("S", files).relationships.length > 140_000);
+});
+
+test("two projects with a class of the same full name each use their own", () => {
+  const guard = "package tools; class Guard { static void check() {} }", use = "package tools; class Use { void m() { Guard.check(); } }"; let graph;
+  analyzeSources("S", [["one/tools/Guard.java", guard], ["one/tools/Use.java", use], ["two/tools/Guard.java", guard], ["two/tools/Use.java", use]].map(([path, content]) => ({ path, content })), [], { uses: value => { graph = value; } });
+  const users = folder => [...graph.uses].filter(([, targets]) => [...targets].includes(`${folder}/tools/Guard.java\0Guard.check`)).map(([from]) => from.split("\0")[0]).filter(path => path.endsWith("Use.java"));
+  assert.deepEqual(["one", "two"].map(users), [["one/tools/Use.java"], ["two/tools/Use.java"]]);
+});
