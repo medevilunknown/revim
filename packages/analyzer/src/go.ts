@@ -4,7 +4,7 @@ import { lineCounter, mask, purposeSentence, withFingerprints, type ImportRefere
 const STYLE: Masking = { line: ["//"], block: ["/*", "*/"], quotes: ['"', "`", "'"] };
 
 export const go: LanguageAdapter = {
-  id: "go", name: "Go", extensions: [".go"], configFiles: /^go\.mod$/,
+  id: "go", name: "Go", style: STYLE, extensions: [".go"], configFiles: /^go\.mod$/,
   inspect(_file, content) {
     const code = mask(content, STYLE);
     const lineAt = lineCounter(content);

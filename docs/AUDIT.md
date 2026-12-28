@@ -49,7 +49,8 @@ Nothing under `packages/` imports VS Code.
 | Weakness | Consequence | Plan |
 |---|---|---|
 | Every update rebuilds the whole graph from cached facts | Most of the update time at 2,000 files | Measure on real projects first, then rebuild by group |
-| "Check again" watches the linked parts' exports and connections, not function bodies | A bug introduced inside a function leaves a requirement confirmed | Include a content fingerprint per file |
+| "Check again" follows code in other files only for TypeScript and JavaScript | In other languages, a changed value in another file leaves a requirement confirmed. A change in the linked file itself is noticed in every language | Real parsers for the most used languages |
+| Uses are followed by name | A value passed along at run time, or a method called on an object whose class is not named there, is not followed | Use the type checker where a project can be resolved |
 | An agent with file access can edit `.revim` directly and bypass the approval rule | A forged confirmation would look real | Show the Git author of a confirmation. A signature is not planned |
 | History shows a rename as a removal and an addition | Noisy comparisons | Use the rename detection that the merge already has |
 | `editor.ts` is 950 lines | Harder to change | Split when the next view is added |

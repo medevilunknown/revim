@@ -49,7 +49,7 @@ export const REQUIREMENT_STATES: Record<RequirementState, { label: string; detai
   broken: { label: "Link lost", detail: "A linked part is no longer on the map. It may have been removed or renamed." },
   missing: { label: "No code linked", detail: "Nothing on the map is linked to this. It may be missing, or it may exist and not be linked yet." },
   planned: { label: "Planned", detail: "Linked only to parts that are not in the source code yet." },
-  recheck: { label: "Check again", detail: "The linked code or test changed after a criterion was confirmed." },
+  recheck: { label: "Check again", detail: "The linked code, something it uses or its test changed after a criterion was confirmed." },
   unverified: { label: "Not verified", detail: "Code is linked, but nobody has confirmed every acceptance criterion." },
   verified: { label: "Confirmed", detail: "A person confirmed every acceptance criterion. This covers only what the criteria say." },
   suggested: { label: "Suggested", detail: "Proposed by an AI. It does not count until a person approves it." }
@@ -78,14 +78,15 @@ export function hash(text: string): string {
   for (let position = 0; position < text.length; position += 1) value = Math.imul(value ^ text.charCodeAt(position), 0x01000193) >>> 0;
   return value.toString(36);
 }
-const BASIS_WITH_CODE = "2:";
+/** Version 2 added the code of the linked parts, version 3 the code in other files that they use. */
+type BasisVersion = 1 | 2 | 3;
 /**
  * What a confirmation rests on: exports, contents and connections of the linked parts, the code inside them, and the
- * linked tests. Maps written before code was fingerprinted get the older form, which stays valid until the next check.
+ * linked tests, and the code in other files that they use, where Revim can follow that. Maps written before code was fingerprinted get the older form, which stays valid until the next check.
  */
-export function requirementBasis(index: GraphIndex, nodeIds: string[], testPaths: string[] = [], version?: 1 | 2): string {
+export function requirementBasis(index: GraphIndex, nodeIds: string[], testPaths: string[] = [], version?: BasisVersion): string {
   const parts = new Set<string>();
-  const code = new Set<string>();
+  const code = new Set<string>(), relied = new Set<string>();
   let complete = true;
   const visit = (id: string) => {
     const node = index.nodes.get(id);
@@ -93,8 +94,9 @@ export function requirementBasis(index: GraphIndex, nodeIds: string[], testPaths
     parts.add(`node ${id}`);
     for (const source of node.sources ?? []) if (source.symbol) parts.add(`symbol ${id} ${source.symbol}`);
     if (node.tags?.includes("source-file") || node.kind === CELL) {
-      const print = node.sources?.find(source => !source.symbol)?.fingerprint;
-      if (print) code.add(`code ${id} ${print}`); else complete = false;
+      const file = node.sources?.find(source => !source.symbol);
+      if (file?.fingerprint) code.add(`code ${id} ${file.fingerprint}`); else complete = false;
+      if (file?.relies) relied.add(`relies ${id} ${file.relies}`);
     }
     for (const tag of node.tags ?? []) if (/^(?:route|column|policy):|^row-security$/.test(tag)) code.add(`fact ${id} ${tag}`);
     for (const edge of index.outgoing(id)) if (!edge.id.startsWith("group-dependency:")) parts.add(`edge ${edge.id}`);
@@ -103,9 +105,11 @@ export function requirementBasis(index: GraphIndex, nodeIds: string[], testPaths
   };
   nodeIds.forEach(visit);
   const shape = [...parts].sort().join("\n");
-  if ((version ?? (complete ? 2 : 1)) === 1) return hash(shape);
+  const used = version ?? (complete ? 3 : 1);
+  if (used === 1) return hash(shape);
+  if (used === 3) for (const item of relied) code.add(item);
   for (const path of testPaths) code.add(`test ${path} ${index.nodes.get(`file:${path}`)?.sources?.[0]?.fingerprint ?? "gone"}`);
-  return `${BASIS_WITH_CODE}${hash(shape)}${hash([...code].sort().join("\n"))}`;
+  return `${used}:${hash(shape)}${hash([...code].sort().join("\n"))}`;
 }
 
 /** Test files linked to a criterion. */
@@ -118,7 +122,7 @@ export function requirementStatus(index: GraphIndex, requirement: RevimRequireme
   const evidence = new Map((index.document.evidence ?? []).map(item => [item.id, item]));
   const linked = (requirement.nodeIds ?? []).map(id => index.nodes.get(id));
   const lostNodeIds = (requirement.nodeIds ?? []).filter(id => !index.nodes.has(id));
-  const current = (criterion: RevimCriterion) => requirementBasis(index, requirement.nodeIds ?? [], criterionTests(index.document, criterion), criterion.basis?.startsWith(BASIS_WITH_CODE) ? 2 : 1);
+  const current = (criterion: RevimCriterion) => requirementBasis(index, requirement.nodeIds ?? [], criterionTests(index.document, criterion), criterion.basis?.startsWith("3:") ? 3 : criterion.basis?.startsWith("2:") ? 2 : 1);
   const criteria = requirement.criteria.map(criterion => {
     const { id, text, result, evidenceRefs } = criterion;
     const tested = (evidenceRefs ?? []).some(ref => { const item = evidence.get(ref); return item?.kind === "test" && (!item.source || index.nodes.has(`file:${item.source.path}`)); });

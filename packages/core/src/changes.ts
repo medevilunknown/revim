@@ -1,4 +1,5 @@
 // Turns the difference between two maps into a few statements about the product, instead of a list of files.
+import { codeFact, describeCode, type CodeChange } from "./code.js";
 import { CELL, isCellEdge } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
@@ -12,9 +13,11 @@ export const CHANGE_KINDS = {
   contract: { label: "Contract", detail: "What a function promises never to do", weight: 10 },
   effect: { label: "Effects", detail: "What a function can do, itself or through its calls", weight: 9 },
   access: { label: "Access", detail: "Who may do or see something", weight: 8 },
+  condition: { label: "Conditions", detail: "A rule that decides what happens", weight: 8 },
   api: { label: "API", detail: "A route was added or removed", weight: 7 },
   data: { label: "Data", detail: "Tables or columns", weight: 7 },
   removed: { label: "Removed", detail: "No longer in the source", weight: 6 },
+  value: { label: "Values", detail: "A number, text or setting in the code", weight: 6 },
   dependency: { label: "Package", detail: "Something from outside the project", weight: 5 },
   interface: { label: "Exports", detail: "What other code can use", weight: 5 },
   added: { label: "Added", detail: "New in the source", weight: 4 },
@@ -36,7 +39,11 @@ export interface PartChange {
   previousId?: string;
   state: "added" | "removed" | "changed";
   facts: ChangeFact[];
+  /** What is different inside the code, piece by piece. */
+  code?: CodeChange[];
 }
+/** Differences inside files, by path. `fingerprint` is the version of the file they lead to, so that they are not shown for a later one. */
+export type CodeByPath = Record<string, { fingerprint: string; changes: CodeChange[] }>;
 /** A group on the map with changes in it. Groups nest the way the map does. */
 export interface ChangeArea { nodeId: string | null; title: string; kinds: ChangeKind[]; files: number; parts: PartChange[]; areas: ChangeArea[] }
 export interface RequirementEffect { id: string; title: string; state: RequirementState; effect: "check-again" | "link-lost" | "code-changed" | "relies-on-changed" }
@@ -73,7 +80,7 @@ export function comparable<T extends Graph>(before: T, after: T): [T, T] {
   if (hasFingerprints(before) === hasFingerprints(after)) return [before, after];
   const plain = (graph: T): T => ({ ...graph, nodes: graph.nodes.map(node => ({
     ...node, ...(node.tags ? { tags: node.tags.filter(tag => !FACET.test(tag)) } : {}),
-    ...(node.sources ? { sources: node.sources.map(({ fingerprint: _omitted, internals: _internals, ...source }) => source) } : {})
+    ...(node.sources ? { sources: node.sources.map(({ fingerprint: _omitted, internals: _internals, relies: _relies, ...source }) => source) } : {})
   })) });
   return [plain(before), plain(after)];
 }
@@ -164,7 +171,7 @@ const kindsOf = (parts: PartChange[]) => [...new Set(parts.flatMap(part => part.
  * Compares two versions of a map. `after` may carry requirements and evidence, which are then used to say which
  * confirmations no longer hold. Everything stated comes from the two maps; nothing here says why a change was made.
  */
-export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>): Changeset {
+export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>, options: { code?: CodeByPath } = {}): Changeset {
   // A cell is a detail of its notebook, whose own entry already says what changed in it.
   const [old, now] = comparable<Graph>(before, after).map(withoutCells);
   const oldIndex = new GraphIndex(old as RevimDocument), index = new GraphIndex(now as RevimDocument);
@@ -174,6 +181,7 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
   const relies = (graph: GraphIndex, id: string, follow: boolean) => new Map(graph.outgoing(id).filter((edge: RevimRelationship) => edge.kind !== "contains" && !/^(?:group-dependency|table-definition|source-ref):/.test(edge.id))
     .map(edge => { const target = follow ? renames.get(edge.target) ?? edge.target : edge.target; return [`${edge.kind} ${target}`, target]; }));
   const parts: PartChange[] = [];
+  let outdated = 0;
   const visit = (previous: RevimNode | undefined, node: RevimNode | undefined) => {
     const item = (node ?? previous)!;
     // Folder groups are Revim's own guess at an outline. Their contents are what changed.
@@ -191,7 +199,11 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
       }
       if (isGenerated(node) || !same) facts.push(...describe(previous, node, links));
     } else facts.push(...describe(previous, node, links));
-    if (facts.length) parts.push({ nodeId: item.id, title: nameOf(item), ...(item.sources?.[0] ? { path: item.sources[0].path } : {}), ...(previous && node && previous.id !== node.id ? { previousId: previous.id } : {}), state: !previous ? "added" : !node ? "removed" : "changed", facts });
+    const path = node && isFile(node) ? node.sources?.[0]?.path : undefined, inside = path !== undefined && Object.hasOwn(options.code ?? {}, path) ? options.code![path] : undefined;
+    const code = inside && inside.fingerprint === fileFingerprint(node) ? inside.changes : [];
+    if (inside?.changes.length && !code.length && facts.length) outdated += 1;
+    if (facts.length && node?.kind !== "software:test") facts.push(...codeFact(code));
+    if (facts.length) parts.push({ nodeId: item.id, title: nameOf(item), ...(item.sources?.[0] ? { path: item.sources[0].path } : {}), ...(previous && node && previous.id !== node.id ? { previousId: previous.id } : {}), state: !previous ? "added" : !node ? "removed" : "changed", facts, ...(code.length ? { code } : {}) });
   };
   for (const node of now.nodes) visit(oldIndex.nodes.get(origin.get(node.id) ?? node.id), node);
   for (const node of old.nodes) if (!index.nodes.has(node.id) && !renames.has(node.id)) visit(node, undefined);
@@ -236,7 +248,7 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     const testChanged = requirement.criteria.some(criterion => criterionTests(full, criterion).some(path => changed.has(`file:${path}`)));
     const effect: RequirementEffect["effect"] | undefined = lostNodeIds.some(id => oldIndex.nodes.has(id)) ? "link-lost"
       : ids.some(id => inside(id, changed)) || testChanged ? criteria.some(item => item.state === "recheck") ? "check-again" : "code-changed"
-      : ids.some(id => inside(id, reachedSet)) ? "relies-on-changed" : undefined;
+      : ids.some(id => inside(id, reachedSet)) ? criteria.some(item => item.state === "recheck") ? "check-again" : "relies-on-changed" : undefined;
     return effect ? [{ id: requirement.id, title: requirement.title, state, effect }] : [];
   });
 
@@ -244,6 +256,8 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
   for (const part of parts) for (const kind of new Set(part.facts.map(fact => fact.kind))) counts[kind] = (counts[kind] ?? 0) + 1;
   const limits = [
     ...(hasFingerprints(before) !== hasFingerprints(after) ? ["One of the two maps was written by an older Revim, so changes inside functions cannot be compared."] : []),
+    ...(outdated ? [`${plural(outdated, "file")} changed again after this comparison was made. Compare again to see what is different inside.`] : []),
+    ...(parts.some(part => part.code?.some(item => item.users?.length)) ? ["Uses were followed by name through functions, methods and imports. A value passed along at run time, or chosen by a name built in code, is not followed."] : []),
     ...(tests.length ? ["Tests were found by following imports. Revim has not run them."] : [])
   ];
   const files = new Set(parts.flatMap(part => part.path ? [part.path] : [])).size;
@@ -260,18 +274,19 @@ function headline(areas: ChangeArea[], files: number, parts: number): string {
 }
 
 const EFFECTS: Record<RequirementEffect["effect"], string> = {
-  "check-again": "was confirmed; the code or its test changed since, so check it again", "link-lost": "lost the part it was linked to",
+  "check-again": "was confirmed; the code, something it uses or its test changed since, so check it again", "link-lost": "lost the part it was linked to",
   "code-changed": "its code changed", "relies-on-changed": "relies on something that changed"
 };
 export const requirementEffectText = (effect: RequirementEffect): string => EFFECTS[effect.effect];
 
+const sameUsers = (one: CodeChange, other: CodeChange): boolean => one.users?.length === other.users?.length && (one.users ?? []).every((user, at) => user.path === other.users![at].path && user.symbol === other.users![at].symbol);
 /** Plain text for a terminal, a pull request or an agent. `limit` caps the parts listed in each area. */
-export function describeChangeset(changeset: Changeset, options: { limit?: number; nameOf?: (id: string) => string } = {}): string {
-  const { limit = 8, nameOf: name = id => id.replace(/^(?:file|function):/, "") } = options;
+export function describeChangeset(changeset: Changeset, options: { limit?: number; nameOf?: (id: string) => string; /** Leave out pieces of code, for a text that may hold none. */ code?: boolean } = {}): string {
+  const { limit = 8, code = true, nameOf: name = id => id.replace(/^(?:file|function):/, "") } = options;
   const lines = [changeset.headline];
   const write = (area: ChangeArea, indent: string) => {
     lines.push("", `${indent}${area.title}: ${area.kinds.map(kind => CHANGE_KINDS[kind].label.toLowerCase()).join(", ")}`);
-    for (const part of area.parts.slice(0, limit)) lines.push(`${indent}  ${part.nodeId.startsWith("function:") ? part.title : part.path ?? part.title}: ${part.facts.map(fact => `${fact.text}${fact.certainty === "inferred" ? " (inferred)" : ""}`).join(". ")}.`);
+    for (const part of area.parts.slice(0, limit)) lines.push(`${indent}  ${part.nodeId.startsWith("function:") ? part.title : part.path ?? part.title}: ${part.facts.map(fact => `${fact.text}${fact.certainty === "inferred" ? " (inferred)" : ""}`).join(". ")}.`, ...(code ? part.code ?? [] : []).slice(0, limit).map((item, at, all) => `${indent}    ${describeCode(item, { users: !all.slice(0, at).some(other => sameUsers(other, item)) })}`), ...(code && (part.code?.length ?? 0) > limit ? [`${indent}    and ${part.code!.length - limit} more inside`] : []));
     if (area.parts.length > limit) lines.push(`${indent}  and ${area.parts.length - limit} more`);
     for (const inner of area.areas) write(inner, `${indent}  `);
   };

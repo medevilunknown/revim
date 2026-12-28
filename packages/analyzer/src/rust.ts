@@ -20,7 +20,7 @@ export function useTree(tree: string): string[] {
 }
 
 export const rust: LanguageAdapter = {
-  id: "rust", name: "Rust", extensions: [".rs"], configFiles: /^Cargo\.toml$/,
+  id: "rust", name: "Rust", style: STYLE, extensions: [".rs"], configFiles: /^Cargo\.toml$/,
   inspect(_file, content) {
     const code = mask(content, STYLE), lineAt = lineCounter(content);
     const imports: ImportReference[] = [];

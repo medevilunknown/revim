@@ -16,7 +16,8 @@ Status on 2026-12-26. One row for each part of the completion plan. "Automated" 
 | L01 | Say what changed as statements about the product | Verified | `packages/core/src/changes.ts` | Automated, in VS Code | Docker, workflow, infrastructure and other formats Revim reads are compared. Plain data files such as JSON and YAML settings are not |
 | L02 | Changes only, side by side, affected parts, expandable areas | Verified | `packages/editor/src/work.ts`, `editor.ts` | In VS Code, on a change of 48 files | Not measured on hundreds of changed files |
 | L03 | Tie a request to the change it caused | Verified | `packages/cli/src/store.ts` | Automated | Only when the agent reports its task. Nothing is attributed by guessing |
-| L04 | Show evidence as out of date when code changes | Verified | `packages/core/src/vision.ts`, `findings.ts` | Automated | Based on code digests, not on behaviour |
+| L04 | Show evidence as out of date when code changes, also when code that it uses in another file changes | Verified | `packages/core/src/vision.ts`, `findings.ts`, `packages/analyzer/src/uses.ts` | Automated | Based on code digests, not on behaviour. Other files are followed for TypeScript and JavaScript only |
+| L40 | Say what is different inside a file: which value, condition or calculation, and who uses it | Verified | `packages/analyzer/src/semantics.ts`, `packages/core/src/code.ts` | Automated, and on 50 real commits of two projects | TypeScript and JavaScript by their parser, other languages line by line and without users. It says what is different, not what it causes |
 | L39 | Draw a Mend program from its compiler: calls, effects and broken promises, and what changed between two versions | Verified | `packages/core/src/programs.ts`, `packages/editor/src/hosts/program.ts` | Automated, with graphs written by Anvil. Seen in Chrome | One program at a time. Not part of a project map, and the VS Code extension does not start Anvil |
 | L05 | Engineering Map beside the application map | Verified | `packages/core/src/tools.ts` | Automated, in VS Code | Tools are found by name. None is started or tested |
 
@@ -52,7 +53,7 @@ Status on 2026-12-26. One row for each part of the completion plan. "Automated" 
 | L32 | Community submissions beyond a pull request | Needs maintainers who review them |
 | L33 | Projection of a design system on the map | Not started |
 | L34 | Advice on cost and resources | Started: costs are recorded with source and date. Advice is not started |
-| L35 | Real parsers, data flow and runtime for languages other than TypeScript and JavaScript | They are read as text today. Real parsers are next on the [roadmap](ROADMAP.md) |
+| L35 | Real parsers and uses for languages other than TypeScript and JavaScript, and data flow and runtime for all | Other languages are read as text today. Real parsers are next on the [roadmap](ROADMAP.md) |
 | L36 | Trying Revim on a private product | Needs access and permission from its owner |
 | L37 | Study with five people | Needs people |
 

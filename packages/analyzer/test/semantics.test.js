@@ -1,0 +1,161 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { GraphIndex, applyEdits, compareMaps, describeChangeset, requirementStatus } from "@revim/core";
+import { analyzeSources, codeChanges, describeCode, mergeGeneratedDocument } from "../out/index.js";
+
+const list = sources => Object.entries(sources).map(([path, content]) => ({ path, content }));
+const read = sources => { let uses; const document = analyzeSources("Shop", list(sources), [], { uses: graph => { uses = graph; } }); return { document, uses }; };
+const only = (before, after, file = "a.ts") => codeChanges(file, before, after);
+const brief = (before, after, file) => only(before, after, file).map(({ kind, in: where, name, before, after, note }) => [kind, where ?? "", name ?? "", before ?? "", after ?? "", note ?? ""].join("|"));
+
+test("a changed value is named, with both values and how much it differs", () => {
+  assert.deepEqual(brief("export const SESSION_SECONDS = 3600;", "export const SESSION_SECONDS = 86400;"), ["value||SESSION_SECONDS|3600|86400|24 times as much. 1 hour, now 24 hours, going by the name"]);
+  assert.deepEqual(brief("const LIMIT = 60 * 60;", "const LIMIT = 60 * 60 * 24;"), ["value||LIMIT|60 * 60|60 * 60 * 24|3600, now 86400. 24 times as much"]);
+  assert.deepEqual(brief("export function fee(total: number, rate = 0.05) { return total * rate; }", "export function fee(total: number, rate = 0.08) { return total * rate; }"), ["value|fee|rate|0.05|0.08|1.6 times as much"]);
+  assert.deepEqual(brief("const options = { retry: { times: 3 } };", "const options = { retry: { times: -1 } };"), ["value||options.retry.times|3|-1|"]);
+  assert.deepEqual(brief("function a() { wait(100, true); }", "function a() { wait(100, false); }"), ["value|a|wait(…)|true|false|"]);
+});
+test("a changed condition says which part of the rule is different", () => {
+  const rule = body => `export function allowed(user) { if (${body}) return true; return false; }`;
+  assert.deepEqual(brief(rule("user.admin && user.active"), rule("user.admin || user.active")), ["condition|allowed||user.admin && user.active|user.admin || user.active|Needed all of these, now needs any one"]);
+  assert.deepEqual(brief(rule("user.admin"), rule("user.admin && user.active")), ["condition|allowed||user.admin|user.admin && user.active|Now also needs user.active"]);
+  assert.deepEqual(brief(rule("user.admin && user.active"), rule("user.admin")), ["condition|allowed||user.admin && user.active|user.admin|No longer needs user.active"]);
+  assert.deepEqual(brief(rule("user.age > 18"), rule("user.age >= 18")), ["condition|allowed||user.age > 18|user.age >= 18|"]);
+  assert.deepEqual(brief(rule("user.active"), rule("!user.active")), ["condition|allowed||user.active|!user.active|The opposite of before"]);
+});
+test("a formula, a type, an added step and a removed step are told apart", () => {
+  assert.deepEqual(brief("const total = (a, b) => a + b;", "const total = (a, b) => a - b;"), ["formula|total||a + b|a - b|"]);
+  assert.deepEqual(brief("function a(x: string) { return x; }", "function a(x: string | null) { return x; }"), ["type|a|x|string|string | null|"]);
+  assert.deepEqual(brief("function a(u) { check(u); return save(u); }", "function a(u) { return save(u); }"), ["removed|a||check(u);||"]);
+  assert.deepEqual(brief("function a(u) { return save(u); }", "function a(u) { log(u); return save(u); }"), ["added|a|||log(u);|"]);
+  assert.deepEqual(brief("function a() { one(); two(); }", "function a() { two(); one(); }").map(item => item.split("|")[0]), ["order"]);
+  assert.deepEqual(brief("function a() { return 1; }", "function a() { return 1; }\nfunction b() { return 2; }").map(item => item.split("|").slice(0, 3).join("|")), ["added||b"]);
+});
+test("comments, spacing, quotes and brackets around an expression are not changes", () => {
+  assert.deepEqual(only("const a = f('x', 1); // no", 'const a = (f( "x",\n 1 ));'), []);
+});
+test("one inserted step does not make the steps after it look changed", () => {
+  const steps = extra => `function run() { one(1); ${extra} two(2); three(3); four(4); }`;
+  assert.equal(only(steps(""), steps("extra();")).length, 1);
+  assert.deepEqual(brief(steps("wait(5);"), steps("wait(6);")), ["value|run|wait(…)|5|6|1.2 times as much"]);
+});
+test("an item added to a list or a set of types is named by itself", () => {
+  assert.deepEqual(brief('const ROLES = ["owner", "member"];', 'const ROLES = ["owner", "member", "guest"];'), ['added||ROLES||"guest"|']);
+  assert.deepEqual(brief('type Role = "owner" | "guest";', 'type Role = "owner";'), ['removed||Role|"guest"||']);
+  assert.deepEqual(brief("const total = sum(tax(5));", "const total = sum(tax(6));"), ["value||total|5|6|1.2 times as much"]);
+});
+test("two long texts are shown where they differ, not where they begin", () => {
+  const long = middle => `const text = "${"same words again ".repeat(20)}${middle}${" and the same end".repeat(20)}";`;
+  const [change] = only(long("Monday"), long("Friday"));
+  assert.match(change.before, /Monday/); assert.match(change.after, /Friday/);
+  assert.ok(change.before.length < 170);
+});
+test("no change to a word, number, text or sign is passed over in silence", () => {
+  const sample = 'type Role = "owner" | "guest";\ninterface Shape { size?: number; run(a: string): void }\nenum Level { Low = 1, High }\nexport class Shop extends Base { static #count = 1n; get open() { return this.#count > 0n; } }\nexport async function* go({ a = 1, ...rest }, [b]: string[] = []) {\n  label: for (const item of rest) { if (item?.ok && !a) continue label; else a++; }\n  try { await b.c[a](`x ${a} y ${b} z`, /ab+/gi, ...rest); } catch { throw new Error("no"); }\n  switch (a) { case 1: return; default: yield* b as unknown as Role[]; }\n  return <Box title="t" on={a}>Hello {b} there</Box>;\n}\nexport default (x: Role) => x === "owner" ? { x, [b]: typeof x } : void 0;\n';
+  assert.deepEqual(only(sample, sample.replace(/;\n/g, ";  // note\n\n"), "a.tsx"), []);
+  const tokens = [...sample.matchAll(/[A-Za-z]+|\d+|&&|\+\+|===|>(?= 0n)/g)], swap = { "&&": "||", "++": "--", "===": "!==", ">": "<" };
+  let tried = 0;
+  for (const { 0: token, index } of tokens) {
+    const changed = sample.slice(0, index) + (swap[token] ?? (/\d/.test(token) ? `${token}7` : `${token}q`)) + sample.slice(index + token.length);
+    // Most changed keywords are no longer code, and broken code is not compared.
+    if (only("const a = 1;", changed.replace(/^/, "const a = 1;\n"), "a.tsx").length === 0) continue;
+    tried += 1;
+    assert.ok(only(sample, changed, "a.tsx").length > 0, `${token} at ${index}`);
+  }
+  assert.ok(tried > 60, String(tried));
+});
+test("imports are left to the connections, and a new function is named without its body", () => {
+  assert.deepEqual(brief('import { a } from "./a";\na();', 'import { a, b } from "./a";\na();'), []);
+  assert.deepEqual(brief("const a = 1;", "const a = 1;\nexport const run = () => { one(); two(); };"), ["added||run|||"]);
+});
+test("a value that looks secret is reported as changed and never shown", () => {
+  for (const [before, after] of [['const apiKey = "first-value-1";', 'const apiKey = "other-value-2";'], ['const a = { password: "hunter2" };', 'const a = { password: "hunter3" };'], ['const x = "sk-aaaaaaaaaaaaaaaaaaaaaaaaaaaa1";', 'const x = "sk-bbbbbbbbbbbbbbbbbbbbbbbbbbbb2";'], ['connect({ token: "zz9" });', 'connect({ token: "zz8", more: 1 });']]) {
+    const found = only(before, after), text = JSON.stringify(found) + found.map(describeCode).join();
+    assert.ok(found.length, before);
+    assert.doesNotMatch(text, /first-value|other-value|hunter|sk-[ab]{4}|zz[89]/, before);
+  }
+  assert.match(describeCode(only('const apiKey = "first-value-1";', 'const apiKey = "other-value-2";')[0]), /looks secret/);
+});
+test("languages read as text name a changed value or comparison, and nothing for a comment", () => {
+  assert.deepEqual(brief("RATE = 0.05  # why\n\ndef fee(x):\n    if x > 10:\n        return x\n", "RATE = 0.08\n\ndef fee(x):\n    if x >= 10:\n        return x\n", "pay.py"), ["condition|fee||x > 10|x >= 10|", "value||RATE|0.05|0.08|1.6 times as much"]);
+  assert.deepEqual(brief("package a\n\nfunc Pay(x int) int {\n\treturn x // one\n}\n", "package a\n\nfunc Pay(x int) int {\n\treturn x // two\n}\n", "a.go"), []);
+  assert.ok(only("a = 1\n", "a = 2\n", "a.py").every(item => item.read === "text"));
+  const secret = JSON.stringify(only('password = "hunter2"\n', 'password = "hunter3"\n', "a.py"));
+  assert.doesNotMatch(secret, /hunter/);
+});
+test("broken or very large files give no made-up answer", () => {
+  assert.deepEqual(only("const a = 1;", "const a = {{{ 2"), []);
+  const many = value => Array.from({ length: 3000 }, (_, index) => `f${index}(${value});`).join("\n");
+  assert.ok(only(many(1), many(2)).length <= 40);
+});
+
+const app = {
+  "src/config.ts": "export const SESSION_SECONDS = 3600;\nexport const TITLE = \"Shop\";\nexport default { retries: 3 };\n",
+  "src/index.ts": 'export { SESSION_SECONDS as TTL } from "./config";\nexport * from "./session";\n',
+  "src/session.ts": 'import { SESSION_SECONDS } from "./config";\nconst age = () => SESSION_SECONDS * 1000;\nexport class Session { expires() { return age(); } name() { return 1; } }\nexport function other() { return 2; }\n',
+  "src/login.ts": 'import { Session } from "./session";\nexport function login() { return new Session().expires(); }\nexport const label = (SESSION_SECONDS: number) => SESSION_SECONDS;\n',
+  "src/title.ts": 'import * as config from "./config";\nexport const title = () => config.TITLE;\n',
+  "src/far.ts": 'import { TTL } from "./index";\nexport const far = () => TTL;\n',
+  "src/login.test.ts": 'import { login } from "./login";\nlogin();\n'
+};
+const names = users => users.map(item => `${item.path.slice(4)}#${item.symbol}`).sort();
+test("code that uses a value is found through functions, methods, classes and re-exports", () => {
+  const { uses } = read(app), found = uses.usersOf("src/config.ts", "SESSION_SECONDS");
+  for (const wanted of ["session.ts#age", "session.ts#Session.expires", "login.ts#login", "far.ts#far", "login.test.ts#"]) assert.ok(names(found).includes(wanted), `${wanted} in ${names(found)}`);
+  for (const wrong of ["session.ts#other", "session.ts#Session.name", "login.ts#label"]) assert.ok(!names(found).includes(wrong), wrong);
+  assert.equal(found.find(item => item.symbol === "age").distance, 1);
+  assert.ok(found.find(item => item.symbol === "login").distance > 1);
+  assert.deepEqual(names(uses.usersOf("src/config.ts", "TITLE")), ["title.ts#title"]);
+});
+test("files that use each other in a circle finish, and a local name hides an imported one", () => {
+  const { uses, document } = read({ "a.ts": 'import { b } from "./b";\nexport const a = () => b();\n', "b.ts": 'import { a } from "./a";\nexport const b = () => a();\nexport const c = (a) => { const b = a; return b; };\n' });
+  assert.deepEqual(uses.usersOf("a.ts", "a").map(item => item.symbol), ["b"]);
+  assert.ok(document.nodes.find(node => node.id === "file:a.ts").sources[0].relies);
+});
+test("CommonJS exports are followed", () => {
+  const { uses } = read({ "a.js": "const RATE = 1;\nfunction pay() { return RATE; }\nmodule.exports = { pay };\n", "b.js": 'const { pay } = require("./a");\nfunction buy() { return pay(); }\nexports.buy = buy;\n' });
+  assert.ok(names(uses.usersOf("a.js", "RATE").map(item => ({ ...item, path: `src/${item.path}` }))).includes("b.js#buy"));
+});
+
+const person = { author: "Ada", reason: "", actor: "person" };
+const confirmed = (nodeIds, sources = app) => applyEdits(read(sources).document, [{ op: "add_requirement", id: "r", title: "People stay signed in for an hour", criteria: ["One hour"], nodeIds }, { op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }], person).document;
+const after = (before, edits) => mergeGeneratedDocument(read({ ...app, ...edits }).document, before);
+const stateOf = document => requirementStatus(new GraphIndex(document), document.requirements[0]).state;
+test("a confirmation goes stale when a value it uses changes in another file, and only then", () => {
+  const before = confirmed(["file:src/login.ts"]);
+  assert.equal(stateOf(before), "verified");
+  assert.equal(stateOf(after(before, {})), "verified");
+  const changed = after(before, { "src/config.ts": app["src/config.ts"].replace("3600", "86400") });
+  assert.equal(stateOf(changed), "recheck");
+  assert.equal(compareMaps(before, changed).requirements[0].effect, "check-again");
+  assert.equal(stateOf(after(before, { "src/config.ts": app["src/config.ts"].replace('"Shop"', '"Store"') })), "verified");
+  assert.equal(stateOf(after(before, { "src/config.ts": `// Note.\n${app["src/config.ts"]}` })), "verified");
+  assert.equal(stateOf(after(before, { "src/session.ts": app["src/session.ts"].replace("return 2", "return 3") })), "verified");
+});
+test("moving what is used to another file does not make a confirmation stale", () => {
+  const before = confirmed(["file:src/title.ts"]);
+  const moved = { ...app, "src/settings.ts": app["src/config.ts"], "src/title.ts": app["src/title.ts"] };
+  assert.equal(before.requirements[0].criteria[0].basis.startsWith("3:"), true);
+  const relies = sources => read(sources).document.nodes.find(node => node.id === "file:src/title.ts").sources[0].relies;
+  assert.equal(relies(app), relies({ ...moved, "src/title.ts": app["src/title.ts"].replace("./config", "./settings") }));
+});
+test("the order in which files are read does not matter", () => {
+  const relies = limits => read({ [limits]: "export const LIMIT = 5;\n", "m.ts": `import { LIMIT } from "./${limits.replace(".ts", "")}";\nexport const check = () => LIMIT;\n`, "n.ts": 'import { check } from "./m";\nexport const run = () => check();\n' }).document.nodes.filter(node => /[mn]\.ts$/.test(node.id)).map(node => node.sources[0].relies);
+  assert.deepEqual(relies("a.ts"), relies("z.ts"));
+});
+test("the summary shows old and new, who uses it, and the requirement that needs another look", () => {
+  const before = confirmed(["file:src/login.ts"]), sources = { ...app, "src/config.ts": app["src/config.ts"].replace("3600", "86400") };
+  const { uses } = read(sources), document = after(before, { "src/config.ts": sources["src/config.ts"] });
+  const fingerprint = document.nodes.find(node => node.id === "file:src/config.ts").sources[0].fingerprint;
+  const changes = codeChanges("src/config.ts", app["src/config.ts"], sources["src/config.ts"], uses);
+  const code = { "src/config.ts": { fingerprint, changes } };
+  const result = compareMaps(before, document, { code }), text = describeChangeset(result);
+  assert.equal(result.counts.value, 1);
+  assert.match(text, /SESSION_SECONDS: 3600 → 86400 \(24 times as much/);
+  assert.match(text, /Used by .*age in src\/session\.ts/);
+  assert.match(text, /People stay signed in for an hour: was confirmed/);
+  // What was compared earlier says nothing about code written since.
+  const stale = compareMaps(before, document, { code: { "src/config.ts": { fingerprint: "older", changes } } });
+  assert.equal(stale.counts.value, undefined);
+  assert.match(stale.limits.join(), /Compare again/);
+});

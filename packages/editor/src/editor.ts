@@ -1,6 +1,6 @@
 // The Revim canvas: rendering, navigation, live updates and the chrome around them.
 import { route, type Box, type End } from "./routing.js";
-import { GraphIndex, PROGRAM_FUNCTION, connectionsOf, findContradictions, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
+import { GraphIndex, PROGRAM_FUNCTION, connectionsOf, findContradictions, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type CodeByPath, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
 import { el, glyph, icon, iconButton, svg } from "./dom.js";
 import { CERTAINTY, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { History, compareGraphs, describeDiff } from "./history.js";
@@ -51,7 +51,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
   const picked = new Map<string, "node" | "edge">();
   let panel: "auto" | "history" | "vision" | "changes" | "work" | "library" = "auto";
   type Graph = Pick<RevimDocument, "nodes" | "relationships">;
-  let past: { mode: "view" | "compare"; position: number } | { mode: "revision"; label: string; graph: Graph } | null = null;
+  let past: { mode: "view" | "compare"; position: number } | { mode: "revision"; label: string; graph: Graph; code?: CodeByPath } | null = null;
   let review: Review | null = null;
   let onlyChanges = false, split = false;
   let peer: { handle: EditorHandle; life: AbortController } | null = null;
@@ -146,7 +146,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     change, refresh: () => refreshInspector(), play: explanation => { if (!past) player.play(explanation); },
     work: {
       selection: chosenReferences, unselect: id => { picked.delete(id); if (selected?.id === id) selected = lastPicked(); decorate(); refreshInspector(); },
-      clearSelection, workOn: startWork, review: () => review, openReview, closeReview: leavePast,
+      clearSelection, workOn: startWork, workOnCode: startCode, review: () => review, openReview, closeReview: leavePast,
       view: () => ({ only: onlyChanges, split }), setView: change => { onlyChanges = change.only ?? onlyChanges; split = change.split ?? split; render(); fit(); renderPeer(); refreshInspector(); },
       problems: () => problems, records: () => records
     },
@@ -549,6 +549,12 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     inspector.work.setIntent(intent);
     decorate(); setInspector(true); refreshInspector();
   }
+  /** The same, about one place in the code. The reader finishes the sentence. */
+  function startCode(id: string, objective: string): void {
+    startWork([id], "fix");
+    if (panel !== "work") return;
+    inspector.work.setObjective(objective); refreshInspector(); inspector.work.focusObjective();
+  }
   function select(type: "node" | "edge", id: string): void {
     selected = { type, id };
     picked.clear(); picked.set(id, type);
@@ -770,7 +776,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
   }
   function reviewPast(label: string): void {
     const { other, base } = sides();
-    review = other ? { label, both: true, changeset: compareMaps(other, { ...base, ...(past!.mode !== "view" && documentModel?.requirements ? { requirements: documentModel.requirements } : {}) }) } : null;
+    review = other ? { label, both: true, changeset: compareMaps(other, { ...base, ...(past!.mode !== "view" && documentModel?.requirements ? { requirements: documentModel.requirements } : {}) }, past!.mode === "revision" ? { code: past!.code } : {}) } : null;
   }
   /** Draws the older side in a second canvas that moves together with this one. */
   function renderPeer(): void {
@@ -817,9 +823,9 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     reviewPast(mode === "compare" ? `${time} compared with now` : `Recorded ${time}`);
     render(); fit(); refreshInspector(); renderBanner(); renderPeer();
   }
-  function openBaseline(label: string, graph: Graph): void {
+  function openBaseline(label: string, graph: Graph, code?: CodeByPath): void {
     player.dismiss();
-    past = { mode: "revision", label, graph };
+    past = { mode: "revision", label, graph, code };
     panel = "changes"; selected = null; picked.clear();
     reviewPast(`Since ${label}`);
     setInspector(true); render(); fit(); refreshInspector(); renderBanner(); renderPeer();
@@ -1079,7 +1085,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       case "openChat": if (past) leavePast(); panel = "auto"; setInspector(true); refreshInspector(); if (!inspector.composer.isShown()) { clearSelection(); refreshInspector(); } inspector.composer.begin(); break;
       case "work": inspector.composer.showWork(message.event); break;
       case "reveal": if (past) leavePast(); reveal(message.nodeId); break;
-      case "baseline": if (message.error === undefined) { if (documentModel) openBaseline(message.label, message); } else setStatus("error", message.error); break;
+      case "baseline": if (message.error === undefined) { if (documentModel) openBaseline(message.label, message, message.code); } else setStatus("error", message.error); break;
       case "tools": inspector.work.setTools(message); refreshInspector(); break;
       case "records": records = { tasks: message.tasks, runs: message.runs }; runsOfTools = message.findings; if (documentModel) { render(); refreshInspector(); } break;
       case "sourcePreview": {

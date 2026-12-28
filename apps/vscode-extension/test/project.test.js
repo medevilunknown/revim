@@ -33,6 +33,14 @@ test("changes compares files on disk with a commit and leaves the repository alo
   assert.equal(json.to.subject, "Second");
   assert.equal(json.changeset.counts.logic, 1);
 });
+test("changes show old and new values and who uses them, and an AI question gets no code", t => {
+  const { folder, write } = project(t);
+  write("src/pay.ts", "export function pay(total: number) { if (total > 5) return 0; return total * 1.2; }\n");
+  const found = run(folder, "changes").stdout;
+  assert.match(found, /pay, .*total \* 1\.2/); assert.match(found, /Used by buy in src\/shop é\.ts/);
+  const asked = spawnSync(process.execPath, [cli, "bridge", folder, "changes"], { encoding: "utf8", input: "{}" });
+  assert.match(asked.stdout, /Code changed inside pay/); assert.doesNotMatch(asked.stdout, /1\.2|total/);
+});
 test("a revision cannot smuggle in an option, and a project's Git settings cannot start a program", t => {
   const { folder, git } = project(t);
   assert.match(run(folder, "changes", "--since", "--output=stolen").all, /Not a revision name/);

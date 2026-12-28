@@ -89,13 +89,13 @@ function bridge(root: string, action: string): void {
     switch (action) {
       case "records": return { tasks: store.tasks(), findings: store.findings(), runs: store.runs() };
       case "baseline": {
-        const { document, revision } = store.at(input.since ?? "HEAD", store.read(input.map).document);
-        return { label: `${revision.commit.slice(0, 7)} ${revision.subject}`, nodes: document.nodes, relationships: document.relationships };
+        const { from, before, code } = store.changes({ since: input.since, map: input.map });
+        return { label: `${from.commit.slice(0, 7)} ${from.subject}`, nodes: before.nodes, relationships: before.relationships, code };
       }
       case "tools": { const { statuses, advice } = store.tools(); return { statuses, advice, presets: HARNESS_PRESETS.map(({ id, title, summary }) => ({ id, title, summary })) }; }
       case "tools-map": return { file: store.refreshTools().file };
       case "harness": return store.addHarness(String(input.preset));
-      case "changes": { const { from, changeset, after } = store.changes(); const names = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.title])); return { text: `Since ${from.commit.slice(0, 7)} ${from.subject}:\n${describeChangeset(changeset, { nameOf: id => names.get(id) ?? id, limit: 40 })}` }; }
+      case "changes": { const { from, changeset, after } = store.changes(); const names = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.title])); return { text: `Since ${from.commit.slice(0, 7)} ${from.subject}:\n${describeChangeset(changeset, { nameOf: id => names.get(id) ?? id, limit: 40, code: false })}` }; }
       case "select": store.share(input.references, input.objective); return {};
       case "import": return store.importReport(fs.readFileSync(String(input.file), "utf8")).map(run => ({ tool: run.tool, findings: run.findings.length, placed: run.findings.filter(item => item.path).length, passed: run.passed }));
       default: throw new Error(`Unknown request ${action}`);

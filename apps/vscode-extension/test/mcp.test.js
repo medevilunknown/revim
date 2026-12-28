@@ -207,6 +207,22 @@ test("a task ties a request to what changed, and says when another one overlappe
   await agent.call("revim_task", { action: "start", title: "Two" });
   assert.match((await agent.call("revim_task", { action: "finish", id: one.id })).note, /Another task/);
 });
+test("a task shows which value it changed, and leaves out what was already different when it started", async t => {
+  const folder = project(t), agent = connect(t, folder), file = path.join(folder, "src", "pay.ts");
+  const git = (...args) => assert.equal(spawnSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: folder }).status, 0);
+  fs.writeFileSync(file, "export const pay = 1;\nexport const early = 1;\n");
+  git("init", "-q"); git("add", "-A"); git("commit", "-qm", "First");
+  fs.writeFileSync(file, "export const pay = 1;\nexport const early = 2;\n");
+  await agent.start();
+  await agent.call("revim_refresh");
+  await agent.call("revim_task", { action: "start", title: "Raise pay" });
+  fs.writeFileSync(file, "export const pay = 5;\nexport const early = 2;\n");
+  git("commit", "-qam", "During the task");
+  const done = await agent.call("revim_task", { action: "finish" });
+  assert.match(done.summary, /pay: 1 → 5 \(5 times as much\)/);
+  assert.doesNotMatch(done.summary, /early/);
+  assert.deepEqual(fs.readdirSync(path.join(folder, ".revim")).filter(name => name.startsWith("before-")), []);
+});
 test("an agent sees what the person pointed at, and asks when a name fits two parts", async t => {
   const folder = project(t), agent = connect(t, folder);
   await agent.start();

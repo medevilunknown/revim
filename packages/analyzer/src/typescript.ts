@@ -2,6 +2,7 @@ import * as path from "node:path";
 import { builtinModules } from "node:module";
 import ts from "typescript";
 import { tablesInQuery } from "./sql.js";
+import { readFlow } from "./uses.js";
 import { digest, purposeSentence, type DataAccessReference, type RequestReference, type ImportReference, type LanguageAdapter, type RouteReference, type SourceFacts, type SourceInput, type SymbolReference } from "./facts.js";
 
 interface PathAliasConfig {
@@ -50,10 +51,16 @@ function fingerprinter(source: ts.SourceFile, content: string): (from: number, t
   collect(source);
   literals.sort((a, b) => a.start - b.start);
   const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, " ").replace(/\s+/g, " ").replace(/ ?([^\w$ ]) ?/g, "$1").replace(/,(?=[)\]}])/g, "").trim();
+  const known = new Map<string, string>();
   return (from, to) => {
-    let result = "", at = from;
-    for (const literal of literals) if (literal.start >= from && literal.end <= to) { result += code(content.slice(at, literal.start)) + literal.text; at = literal.end; }
-    return digest(result + code(content.slice(at, to)));
+    const key = `${from}:${to}`, earlier = known.get(key);
+    if (earlier !== undefined) return earlier;
+    let result = "", at = from, first = 0, last = literals.length;
+    while (first < last) { const middle = (first + last) >> 1; if (literals[middle].start < from) first = middle + 1; else last = middle; }
+    for (let index = first; index < literals.length && literals[index].start < to; index += 1) { const literal = literals[index]; if (literal.end > to) continue; result += code(content.slice(at, literal.start)) + literal.text; at = literal.end; }
+    const value = digest(result + code(content.slice(at, to)));
+    known.set(key, value);
+    return value;
   };
 }
 
@@ -208,7 +215,7 @@ function inspectSource(fileName: string, content: string): SourceFacts {
   };
   visit(source);
   const print = fingerprinter(source, content);
-  return { fingerprint: print(0, content.length), imports, reexports: [...new Set(reexports)], symbols: exportedSymbols(source, print), internals: internalFunctions(source, print), documentation: moduleDocumentation(content), routes, ...(requests.length ? { requests } : {}), ...(dataAccess.length ? { dataAccess } : {}), ...(problem ? { problem } : {}) };
+  return { fingerprint: print(0, content.length), imports, reexports: [...new Set(reexports)], symbols: exportedSymbols(source, print), internals: internalFunctions(source, print), flow: readFlow(source, print), documentation: moduleDocumentation(content), routes, ...(requests.length ? { requests } : {}), ...(dataAccess.length ? { dataAccess } : {}), ...(problem ? { problem } : {}) };
 }
 
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];

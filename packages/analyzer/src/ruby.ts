@@ -5,7 +5,7 @@ const STYLE: Masking = { line: ["#"], block: ["\n=begin", "\n=end"], quotes: ["'
 const STANDARD = new Set("abbrev base64 benchmark bigdecimal bundler cgi coverage csv date delegate digest drb English erb etc fiber fileutils find forwardable io ipaddr irb json logger matrix minitest monitor mutex_m net objspace observer open3 open-uri openssl optparse ostruct pathname pp prettyprint prime pstore psych pty racc rake rbconfig rdoc readline reline resolv rinda ripper securerandom set shellwords singleton socket stringio strscan syslog tempfile time timeout tmpdir tsort un uri weakref yaml zlib".split(" "));
 
 export const ruby: LanguageAdapter = {
-  id: "ruby", name: "Ruby", extensions: [".rb"],
+  id: "ruby", name: "Ruby", style: STYLE, extensions: [".rb"],
   inspect(_file, content) {
     const code = mask(content, STYLE), lineAt = lineCounter(content);
     const imports: ImportReference[] = [...content.matchAll(/^[ \t]*(require|require_relative|load|gem)[ \t(]+(['"])([^'"\n#]+)\2/gm)].filter(match => code[match.index + match[0].search(/\S/)] !== " ")
