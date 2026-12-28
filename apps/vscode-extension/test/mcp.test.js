@@ -52,7 +52,7 @@ for (const modern of [false, true]) test(`an agent using the ${modern ? "2026-07
   const hello = await start();
   assert.ok(hello.result, JSON.stringify(hello));
   const { result: { tools } } = await request("tools/list");
-  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_changes", "revim_context", "revim_costs", "revim_edit", "revim_explain", "revim_find", "revim_inspect", "revim_memory", "revim_node", "revim_outline", "revim_overview", "revim_problems", "revim_refresh", "revim_resources", "revim_selection", "revim_show", "revim_task", "revim_tools", "revim_undo", "revim_vision"]);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_changes", "revim_context", "revim_costs", "revim_edit", "revim_explain", "revim_find", "revim_inspect", "revim_memory", "revim_node", "revim_outline", "revim_overview", "revim_problems", "revim_refresh", "revim_resources", "revim_selection", "revim_show", "revim_task", "revim_tools", "revim_undo", "revim_users", "revim_vision"]);
   assert.match((await call("revim_overview")).text, /revim_refresh/);
   assert.equal((await call("revim_refresh")).files, 2);
   assert.equal((await call("revim_refresh")).changed, false, "refreshing twice changes nothing");
@@ -319,6 +319,20 @@ test("what one agent learns reaches the next once a person approves it, and stop
   const { notes: [stale] } = await second.call("revim_memory", { id: "file:src/pay.ts" });
   assert.deepEqual([stale.state, stale.codeChangedSince], ["recheck", true]);
   assert.match(list(), /Check again\n {2}Learned: The provider refuses/);
+});
+
+test("an agent can ask who uses a definition, in the code as it is now", async t => {
+  const folder = project(t), { start, call } = connect(t, folder);
+  await start();
+  fs.writeFileSync(path.join(folder, "src", "pay.ts"), "export function pay() { return 1; }\nexport const other = 2;\n");
+  fs.writeFileSync(path.join(folder, "src", "order.ts"), 'import { pay } from "./pay";\nexport function order() { return pay(); }\n');
+  fs.writeFileSync(path.join(folder, "src", "page.ts"), 'import { order } from "./order";\nexport const page = () => order();\n');
+  fs.rmSync(path.join(folder, "src", "main.ts"));
+  const found = await call("revim_users", { path: "src/pay.ts", name: "pay" });
+  assert.deepEqual(found.files, ["src/order.ts", "src/page.ts"]);
+  assert.deepEqual(found.users.map(({ path: file, symbol, line, distance }) => [file, symbol, line, distance]), [["src/order.ts", "order", 2, 1], ["src/page.ts", "page", 2, 2]]);
+  assert.deepEqual((await call("revim_users", { path: "src/pay.ts", name: "other" })).files, []);
+  assert.match(JSON.stringify(await call("revim_users", { path: "src/pay.ts", name: "pya" })), /has no pya.*pay/);
 });
 
 test("an agent can have the code inspected, and the results are kept with the other problems until the code changes", async t => {

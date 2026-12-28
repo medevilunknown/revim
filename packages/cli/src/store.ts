@@ -244,6 +244,16 @@ export class MapStore {
   }
 
   /** What Revim itself can say about the code as it is now. The results are kept like those of any other tool. */
+  /** Who uses a definition, directly or through other code, in the files as they are now. */
+  users(file: string, name: string) {
+    const { uses, collected } = this.scan(undefined), place = file.replace(/^file:/, "").replace(/^\.\//, "");
+    if (!collected.sources.some(source => source.path === place)) throw new Error(`Revim read no file ${place}`);
+    if (!uses?.follows(place)) throw new Error(`Revim does not follow uses in ${place}. It does in TypeScript, JavaScript, Python, Java and C#, when the file has no syntax error. Search the text instead`);
+    const known = uses.definedIn(place);
+    if (!known.includes(name)) throw new Error(`${place} has no ${name}. It defines ${known.slice(0, 40).join(", ") || "nothing"}`);
+    const users = uses.usersOf(place, name, 5000), files = (list: typeof users) => [...new Set(list.map(item => item.path))].filter(item => item !== place).sort();
+    return { files: files(users.filter(item => !item.maybe)), ...(users.some(item => item.maybe) ? { filesThatCouldUseIt: files(users.filter(item => item.maybe)) } : {}), users: users.slice(0, 100), ...(users.length > 100 ? { omitted: users.length - 100 } : {}), note: "Found by reading the code. distance 1 names it directly. A value chosen while the program runs, and code in languages whose uses are not followed, is missing here" };
+  }
   inspect(map?: string): FindingRun {
     this.refresh({ map });
     const { uses, collected, document } = this.scan(this.read(map).document), found = uses ? inspectCode(collected.sources, uses) : [], nodes = new Map(document.nodes.map(node => [node.id, node]));
