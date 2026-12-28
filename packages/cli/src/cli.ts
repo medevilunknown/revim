@@ -8,7 +8,7 @@ import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
 import { describeRun, harnessDigest } from "./runner.js";
-import { belongsInside, defaultImage, findSandbox } from "./sandbox.js";
+import { agentAccess, belongsInside, defaultImage, findSandbox, withAgents } from "./sandbox.js";
 import { MapStore, projectLanguages } from "./store.js";
 import { toolRegistry } from "./detect.js";
 import { checkUpdates, describeUpdates } from "./updates.js";
@@ -61,10 +61,13 @@ const HELP = `Revim: see what your AI builds.
                                            notice or no maintainer. Uses the internet, and only when you run it
   revim harness [add <name>] [folder]      List chains of agents and checks, or add one: ${HARNESS_PRESETS.map(item => item.id).join(", ")}
   revim run <harness> [--do <text>] [--here] [--show] [--approve <code>]
-            [--sandbox [--image <name>] [--install]] [folder]
+            [--sandbox [--image <name>] [--install]
+             [--agent-image <name> [--reach <hosts>] [--pass <variables>]]] [folder]
                                            Show the exact commands of a harness and run them after you agree.
                                            --sandbox runs its checks in Docker without network, your files or your settings;
-                                           --install first gets the npm packages they need
+                                           --install first gets the npm packages they need;
+                                           --agent-image runs its agents in Docker too. They reach only the hosts of --reach
+                                           and see only the variables of --pass
   revim languages [--json] [folder]        List every language Revim reads and how far, with those a project describes itself
   revim languages --check <file.json> [sample]
                                            Check a language description and show what it reads in a sample file
@@ -182,15 +185,21 @@ async function updates(rest: string[]): Promise<void> {
 }
 
 async function run(rest: string[]): Promise<void> {
-  const { options, positional } = readOptions(rest, ["do", "approve", "image"], ["here", "show", "sandbox", "install"]);
+  const { options, positional } = readOptions(rest, ["do", "approve", "image", "agent-image", "reach", "pass"], ["here", "show", "sandbox", "install"]);
   if (!positional[0]) throw new Error("Name a harness. List them with: revim harness");
   const store = new MapStore(positional[1] ?? process.cwd()), harness = store.harness(positional[0]);
   const objective = options.do ?? "", where = options.here ? "here" as const : "copy" as const;
   if (!options.sandbox && (options.image !== undefined || options.install)) throw new Error("--image and --install belong to --sandbox");
+  if (!options.sandbox && options["agent-image"] !== undefined) throw new Error("--agent-image, --reach and --pass belong to --sandbox");
+  if (options["agent-image"] === undefined && (options.reach !== undefined || options.pass !== undefined)) throw new Error("--reach and --pass need --agent-image, the image that contains the agent");
   if (options.sandbox && options.here) throw new Error("A sandbox always works on a separate copy, so it cannot be combined with --here");
   const programs = harness.steps.flatMap(node => node.step && belongsInside(node.step) && Array.isArray(node.step.run) ? [String(node.step.run[0])] : []);
-  if (options.sandbox && !programs.length) throw new Error("This harness has no checks that run project code, so there is nothing to put in a sandbox");
-  const sandbox = options.sandbox ? findSandbox(options.image ?? defaultImage(programs), options.install === true) : undefined;
+  const asked = harness.steps.flatMap(node => node.step?.type === "agent" && Array.isArray(node.step.run) ? [String(node.step.run[0])] : []), agentImage = options["agent-image"];
+  if (agentImage !== undefined && !asked.length) throw new Error("This harness has no agent, so --agent-image has nothing to do");
+  const access = agentImage === undefined ? undefined : agentAccess(asked, options.reach, options.pass);
+  if (options.sandbox && !programs.length && !access) throw new Error("This harness has no checks that run project code, so there is nothing to put in a sandbox");
+  const found = options.sandbox ? findSandbox(options.image ?? defaultImage(programs), options.install === true) : undefined;
+  const sandbox = found && access ? withAgents(found, agentImage!, access) : found;
   const digest = harnessDigest(harness, objective, where, sandbox);
   console.log(describeRun(harness, objective, where, sandbox));
   if (options.show) { console.log(`\nNothing ran. To run exactly this without a question, for example from a schedule: --approve ${digest}`); return; }

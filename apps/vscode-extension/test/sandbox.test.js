@@ -153,6 +153,83 @@ test("two runs at the same moment do not end each other", needsDocker, async () 
   } finally { shops.forEach(shop => shop.done()); }
 });
 
+/** The agent image is an ordinary one here. A small program stands in for the agent. */
+const AGENT = ["--agent-image", image, "--reach", "registry.npmjs.org", "--pass", "REVIM_TEST_KEY"];
+const agent = (code, more = {}) => project([{ type: "agent", run: ["node", "agent.js", "{objective}"], ...more }, { run: ["node", "ok.js"] }], { "agent.js": code });
+const askAgent = shop => { shop.env.REVIM_TEST_KEY = "key-4f9a77c1d2"; const command = shop.approved(...AGENT, "--do", "Add a file"); return { command, ...shop.run(...command) }; };
+
+const OUTSIDE = `
+const fs = require("fs"), net = require("net"), dns = require("dns").promises, { execFileSync } = require("child_process"), found = {};
+const can = action => { try { return String(action() ?? "yes"); } catch (error) { return error.code || "no"; } };
+const reach = (host, port) => new Promise(done => { const socket = net.connect({ host, port }); socket.setTimeout(3000, () => { socket.destroy(); done("no"); }); socket.on("connect", () => { socket.destroy(); done("yes"); }); socket.on("error", () => done("no")); });
+const through = target => new Promise(done => { const gate = new URL(process.env.HTTPS_PROXY), socket = net.connect(gate.port, gate.hostname, () => socket.write("CONNECT " + target + " HTTP/1.1\\r\\nHost: " + target + "\\r\\n\\r\\n")); socket.setTimeout(15000, () => { socket.destroy(); done("timeout"); }); socket.on("data", data => { done(String(data).split(" ")[1]); socket.destroy(); }); socket.on("error", () => done("error")); socket.on("close", () => done("closed")); });
+(async () => {
+  const { SECRET, PORT } = JSON.parse(fs.readFileSync("where.json", "utf8"));
+  found.secret = can(() => fs.readFileSync(SECRET, "utf8")); found.key = process.env.REVIM_TEST_KEY; found.other = process.env.REVIM_TEST_SECRET ?? "none";
+  found.socket = can(() => fs.statSync("/var/run/docker.sock").size); found.system = can(() => fs.writeFileSync("/etc/marker", "x")); found.user = process.getuid();
+  found.commits = can(() => execFileSync("git", ["log", "--format=%an"], { stdio: ["ignore", "pipe", "ignore"] }));
+  const gateways = fs.readFileSync("/proc/net/route", "utf8").split("\\n").slice(1).map(line => line.split("\\t")).filter(part => part[1]).map(part => [part[1], part[2]].map(hex => hex.match(/../g).reverse().map(one => parseInt(one, 16)))).flatMap(([net, via]) => [[...net.slice(0, 3), 1].join("."), via.join(".")]);
+  found.host = []; for (const host of [...new Set([...gateways, "host.docker.internal", "172.17.0.1"])]) found.host.push(await reach(host, PORT));
+  found.internet = await reach("1.1.1.1", 443); found.names = await Promise.race([dns.lookup("registry.npmjs.org").then(() => "yes", () => "no"), new Promise(done => setTimeout(done, 4000, "no"))]);
+  found.allowed = await through("registry.npmjs.org:443"); found.refused = []; for (const target of ["example.com:443", "registry.npmjs.org:80", "registry.npmjs.org.example.com:443", "127.0.0.1:3128", "1.1.1.1:443", "169.254.169.254:80"]) found.refused.push(await through(target));
+  console.log("FOUND" + JSON.stringify(found) + "END");
+})();`;
+
+test("an agent in the sandbox reaches only the named hosts, and sees only the key that was named", needsDocker, async () => {
+  const server = net.createServer(socket => socket.end()).listen(0, "0.0.0.0");
+  await new Promise(resolve => server.once("listening", resolve));
+  const shop = agent(OUTSIDE), secret = path.join(shop.root, "key.txt");
+  fs.writeFileSync(secret, "do-not-show"); fs.writeFileSync(path.join(shop.folder, "where.json"), JSON.stringify({ SECRET: secret, PORT: server.address().port })); shop.git("add", "-A"); shop.git("commit", "-qm", "two");
+  try {
+    const { command, text } = askAgent(shop), shown = shop.run(...command.slice(0, -2), "--show").text;
+    const found = JSON.parse(/FOUND(.*)END/.exec(text)?.[1] ?? assert.fail(text));
+    assert.deepEqual({ ...found, host: [...new Set(found.host)], commits: found.commits === "ENOENT" ? "Revim" : found.commits.trim() }, { secret: "ENOENT", key: "key-4f9a77c1d2", other: "none", socket: "ENOENT", system: "EROFS", user: process.platform === "linux" ? process.getuid() : 1000, commits: "Revim", host: ["no"], internet: "no", names: "no", allowed: "200", refused: Array(6).fill("403") });
+    assert.match(shown, /reach only registry\.npmjs\.org/); assert.match(shown, /REVIM_TEST_KEY/); assert.doesNotMatch(shown, /key-4f9a77c1d2/);
+    assert.doesNotMatch(JSON.stringify(shop.record()), /key-4f9a77c1d2/, "the key is not kept");
+    assert.match(shop.record().steps[0].refused.join(), /example\.com:443/);
+    const left = docker("ps", "-a", "--format", "{{.Names}}").stdout + docker("network", "ls", "--format", "{{.Name}}").stdout;
+    assert.doesNotMatch(left, new RegExp(shop.record().id), "nothing is left behind");
+  } finally { server.close(); shop.done(); }
+});
+
+test("what an agent writes comes back as a patch, without anything that could act on this computer", needsDocker, () => {
+  const shop = agent(`const fs = require("fs"); fs.writeFileSync("new.txt", process.argv[2] + "\\n"); fs.rmSync("package.json"); fs.symlinkSync("/etc/passwd", "way-out");
+    fs.mkdirSync(".git/hooks", { recursive: true }); fs.writeFileSync(".git/hooks/pre-commit", "x", { mode: 0o755 }); fs.writeFileSync(".git/config", "[core]\\n fsmonitor = touch hacked\\n"); fs.mkdirSync("deep/.git", { recursive: true }); fs.writeFileSync("deep/.git/config", "x"); fs.writeFileSync("deep/kept.txt", "x");`);
+  try {
+    const { text } = askAgent(shop), { state, patch } = shop.record();
+    assert.equal(state, "passed", text);
+    const change = fs.readFileSync(path.join(shop.folder, patch), "utf8");
+    assert.match(change, /\+Add a file/); assert.match(change, /deleted file mode 100644\n[^]*package\.json/); assert.match(change, /new file mode 120000/); assert.match(change, /deep\/kept\.txt/);
+    assert.doesNotMatch(change, /\.git\/|fsmonitor|root:/);
+    assert.equal(shop.git("status", "--porcelain").includes("new.txt"), false); assert.equal(fs.existsSync(path.join(shop.folder, "hacked")), false);
+  } finally { shop.done(); }
+});
+
+test("a result that contains the key is not taken over", needsDocker, () => {
+  for (const write of ["fs.writeFileSync('a.txt', 'x' + process.env.REVIM_TEST_KEY)", "fs.symlinkSync(process.env.REVIM_TEST_KEY, 'a')", "fs.writeFileSync(process.env.REVIM_TEST_KEY, '')", "fs.writeFileSync('a.txt', Buffer.from(process.env.REVIM_TEST_KEY).toString('base64'))"]) {
+    const shop = agent(`const fs = require("fs"); ${write}`);
+    try { askAgent(shop); const { steps, patch } = shop.record(); assert.equal(steps[0].state, "failed", write); assert.match(steps[0].reason, /REVIM_TEST_KEY/); assert.equal(patch, undefined); } finally { shop.done(); }
+  }
+});
+
+test("a step that fills the disk is ended", needsDocker, () => {
+  const shop = project([{ run: ["node", "fill.js"] }], { "fill.js": `const fs = require("fs"), file = fs.openSync("big", "w"), block = Buffer.alloc(32 << 20, 1); const more = () => { fs.writeSync(file, block); setImmediate(more); }; more();` });
+  try { shop.run(...shop.approved()); assert.equal(shop.record().steps[0].state, "failed"); assert.match(shop.record().steps[0].reason, /disk/); } finally { shop.done(); }
+});
+
+test("an agent goes into the sandbox only with everything it needs", () => {
+  const shop = project([{ type: "agent", run: ["node", "agent.js", "{objective}"] }, { run: ["node", "ok.js"] }]);
+  const refused = (...args) => { const { code, text } = shop.run("run", "checks-only", ...args, "--do", "x"); assert.equal(code, 1, text); return text; };
+  try {
+    assert.match(refused("--agent-image", image), /belong to --sandbox/);
+    assert.match(refused("--sandbox", "--reach", "example.com"), /--agent-image/);
+    assert.match(refused("--sandbox", "--agent-image", image), /--reach/);
+    for (const host of ["*", "example.com/path", "1.1.1.1", "localhost", "example.com:80", "http://example.com"]) assert.match(refused("--sandbox", "--agent-image", image, "--reach", host), /host name/, host);
+    assert.match(refused("--sandbox", "--agent-image", image, "--reach", "example.com", "--pass", "A=b"), /name.*variable/);
+    assert.match(refused("--sandbox", "--agent-image", image, "--reach", "example.com", "--pass", "REVIM_NOT_SET"), /REVIM_NOT_SET is not set/);
+  } finally { shop.done(); }
+});
+
 test("without a local Docker nothing runs", () => {
   const shop = project([{ run: ["npm", "test"] }]), tools = project([{ run: ["cargo", "test"] }]);
   const refused = (one, env, ...args) => { const result = spawnSync(process.execPath, [cli, "run", "checks-only", "--sandbox", ...args], { cwd: one.folder, env: { ...one.env, ...env }, encoding: "utf8" }); assert.equal(result.status, 1); assert.equal(fs.existsSync(path.join(one.folder, ".revim/runs.json")), false); return result.stderr; };

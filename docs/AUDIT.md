@@ -39,7 +39,7 @@ Nothing under `packages/` imports VS Code.
 | HTML export | Implemented | CLI test, viewed in Chrome |
 | Cost records with source and date | Implemented | Core, format, CLI and MCP tests, and a test in a real VS Code window |
 | Cost scenarios and totals | Implemented | Totals of approved records, and scenarios that apply typed quantities to recorded prices. Tests in `packages/core/test/totals.test.js` and `scenarios.test.js` |
-| Workflow engine, policies, sandbox for agents | Not implemented. Checks can run in a sandbox | Designed in [AGENT-HARNESS.md](AGENT-HARNESS.md) |
+| Workflow engine, policies | Not implemented. Checks and agents can run in a sandbox | Designed in [AGENT-HARNESS.md](AGENT-HARNESS.md) |
 | Quality, security and cryptography findings | Not implemented | Designed, tools compared |
 | Cells of Python notebooks | Implemented, without running them | Analyzer tests |
 | Machine learning, runtime traces | Not implemented | Illustrations only |

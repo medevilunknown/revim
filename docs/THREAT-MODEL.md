@@ -64,12 +64,26 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Changing the computer | Read-only system, an ordinary user instead of root, no capabilities | The kernel is shared, so a flaw in it or in Docker is a way out. On macOS and Windows that kernel belongs to Docker's virtual machine |
 | Tricking Git on the computer | `.git` is not in the copy, and nothing comes back from it | None known |
 | Escaping through links | Links are copied as links. Installed packages are moved only between real folders | None known |
-| Using every resource | Limits on memory, processors, processes, time and `/tmp` | **Disk space is not limited:** a check can fill the disk through its folder until the time limit ends it. The folder is deleted afterwards |
+| Using every resource | Limits on memory, processors, processes, time and `/tmp` | A container that costs the computer more than 4 GB of free disk space is ended. This is looked at twice a second, so a fast one can write somewhat more first |
 | Outliving the run | The container is removed on success, failure, time limit and Ctrl+C | If Revim itself is killed, the container keeps running. `docker ps` shows it as `revim-run-…` |
 | Lying about the result | Exit code, output, revision and image are recorded | A check that prints "passed" and exits with 0 is believed. Read what it checks |
 
 If Revim runs as root on Linux, so does the check, without capabilities.
 
-## Not covered yet
+## The sandbox for agents
 
-Executable plug-ins, a sandbox for agents, remote hosts and shared servers do not exist in Revim. Each needs its own section here **before** it is built.
+`revim run --sandbox --agent-image` expects an agent that was misled, for example by text in a file it read. It then tries to read other files, send code to a stranger, or leave something behind that acts later. An agent needs a network and a key, so this sandbox is weaker than the one for checks.
+
+| Threat | Protection | What remains |
+|---|---|---|
+| Reading other files or settings | One folder, a copy. Only the variables that the approval names | Everything in the project can be read, secrets that are committed included |
+| Sending data to a stranger | Its network has no way out and does not contain this computer. A gate next to it connects only to the approved host names, on port 443, and never to a private address. Names are not looked up inside | **The approved hosts receive whatever the agent sends.** If one of them stores data for anyone, such as a code host, it is a way out. The gate sees names, not contents |
+| Giving away the key | The value is not shown, not on a command line and not kept in the record. A result that contains it, also as Base64 or hexadecimal, is refused | An agent can change the form of a key to hide it in its work. Use a key with a spending limit |
+| Leaving something that acts later | Only plain files, folders and links come back. Anything that Git could take for its own folder is dropped | The work itself is code. It is a patch that you read before you apply it, and the checks run it only in their own sandbox |
+| Seeing who works here | The copy has a Git history with one commit and no name | Names inside the files |
+| Changing the computer, or using every resource | As for checks | As for checks |
+
+The gate is an ordinary Node image that Revim starts with its own short program. A flaw in it, in Docker or in the shared kernel is a way out.
+
+
+Executable plug-ins, remote hosts and shared servers do not exist in Revim. Each needs its own section here **before** it is built.

@@ -215,7 +215,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Cost totals | Works. Only approved amounts of the same currency, period and certainty are added, and the rest is named with the reason |
 | Cost scenarios and comparisons | Works. You enter quantities, such as people or minutes a month, and Revim applies them to the recorded prices. It shows a range, what matters most and what it could not count. The quantities are your assumptions |
 | Checks isolated in a sandbox | Works with Docker, from the terminal or with **Prepare in the sandbox** on a harness: no network, no other files, limited memory and time. [What it does not stop](docs/THREAT-MODEL.md#the-sandbox-for-checks) |
-| Agents isolated in a sandbox | Planned. Agents in a harness run use a separate Git copy, which is not a sandbox |
+| Agents isolated in a sandbox | Works with `--agent-image`, tested with a stand-in that attacks each limit. No real agent has run in it yet. You build the image; Docker 28 is needed. Without it, agents use a separate Git copy, which is not a sandbox |
 
 Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measurements are in the [development record](docs/DEVELOPMENT.md). The [completion ledger](docs/COMPLETION-LEDGER.md) lists every part of the plan, its evidence and what is missing.
 
