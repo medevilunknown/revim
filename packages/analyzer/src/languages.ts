@@ -87,7 +87,7 @@ export function supportOf(language: LanguageAdapter): LanguageSupport {
   return {
     id: language.id, name: language.name, files: [...language.extensions.map(extension => `*${extension}`), ...(pack?.files ?? [])], format: isFormat(language),
     levels: {
-      detect: "yes", syntax: language.id === "typescript" || script === "component" ? "yes" : "no", symbols: part(symbols), links: part(links), flow: part(language.id === "typescript" || script === "typescript" || language.id === "python" || language.id === "jvm"),
+      detect: "yes", syntax: language.id === "typescript" || script === "component" ? "yes" : "no", symbols: part(symbols), links: part(links), flow: part(language.id === "typescript" || script === "typescript" || language.id === "python" || language.id === "jvm" || language.id === "csharp"),
       framework: part(script || pack?.routes || ["csharp", "php", "ruby", "rust", "typescript", "python", "go", "jvm", "dart"].includes(language.id)), semantics: part(native || Object.keys(pack?.concepts ?? {}).length),
       crossLanguage: part(!pack || script || pack.routes || pack.queries || ["html", "docker", "github-actions", "shell", "make", "gitlab-ci", "agent-instructions", "godot-scene"].includes(language.id)), runtime: "no", impact: part(links)
     },

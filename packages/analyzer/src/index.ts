@@ -182,7 +182,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     const separator = id.indexOf("->");
     return { id, source: id.slice("import:".length, separator), target: id.slice(separator + 2), kind: "imports", label: "imports", certainty: "confirmed", evidenceRefs: [...refs].sort() };
   });
-  relationships.push(...[...linked.values()].sort((a, b) => a.id.localeCompare(b.id)));
+  for (const edge of [...linked.values()].sort((a, b) => a.id.localeCompare(b.id))) relationships.push(edge);
   const touched = new Set(relationships.flatMap(edge => [edge.source, edge.target]));
   for (const [file, fact] of facts) {
     const node = nodeById.get(`file:${file}`)!, missing = unresolved.get(file) ?? [], claims = node.claims ?? [];

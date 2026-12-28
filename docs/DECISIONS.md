@@ -225,3 +225,11 @@ JSON is read by TypeScript's parser. YAML has a small reader of its own for what
 **Why:** In Java a name alone says little, because many classes have a `get` or a `close`. The Java compiler knows the answer, but needs a JDK and all libraries of the project. Many people who look at a map have neither. The compiler is used to check the reader instead: see [Accuracy](../benchmarks/README.md#accuracy).
 
 **Cost:** About 550 lines to maintain, and new Java syntax has to be added by hand. What a library gives back is only known for common collections. The found uses are kept as long as no declaration in the project changes. Even so, an edit takes about half a second in 600,000 lines, which is more than the target of 100 ms.
+
+## 48. C# is read by its own small reader too (2026-12-28)
+
+**Decision:** The same as decision 47, for C#. The reader also knows partial classes, extension methods, `using` aliases, code switched off by `#if`, and what common collection queries give back. When several projects in one repository have a class with the same full name, the one in the nearest folder counts.
+
+**Why:** Files of one C# namespace use each other without saying so, and Revim used to show them as unconnected. Microsoft's compiler needs .NET and all packages of the project. It is used to check the reader instead: see [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** About 860 lines to maintain. Operators, implicit conversions and generated code are not followed. An edit takes 170 to 320 ms with 2,000 full-size files, which misses the target of 100 ms.

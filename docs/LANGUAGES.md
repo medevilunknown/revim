@@ -12,7 +12,7 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 | 1 Syntax | A real parser reads the file | TypeScript and JavaScript only, also inside Vue, Svelte and Astro. All others are read as text, with comments and strings set aside |
 | 2 Definitions | Functions, classes, modules and the like | Partly: mostly those at the top of a file |
 | 3 Links between files | An import leads to the file it names | Partly: see each language |
-| 4 Control and data flow | What calls what, and where values go | Partly, for TypeScript, JavaScript, Python and Java: which function, method or constant uses which other one, across files. Java also by the type of a value. The order of steps and the way of a value at run time are not followed |
+| 4 Control and data flow | What calls what, and where values go | Partly, for TypeScript, JavaScript, Python, Java and C#: which function, method or constant uses which other one, across files. Java and C# also by the type of a value. The order of steps and the way of a value at run time are not followed |
 | 5 Frameworks | Addresses that code serves | Partly, for common web frameworks |
 | 6 Particular concepts | Ownership, goroutines, GPU kernels, clocks and so on | Partly: recognised by keywords and marked as inferred. Never checked |
 | 7 Links to other languages | A page calls a server in another language, or code uses a table | Partly, and marked as inferred |
@@ -169,7 +169,7 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 - **Assembly:** Instructions are not interpreted, and calls to labels in other files are not linked.
 - **Astro:** The part between the dashes is read in full. The template is not.
 - **C:** Code produced by macros is not seen. Headers are matched by name and folder, not by the paths a build sets. Two that fit equally well are left out.
-- **C#:** Files of one namespace that use each other without importing are not linked.
+- **C#:** Uses are followed through classes, members and types, also inside one namespace. Operators, implicit conversions and code that a generator writes are not followed. Injected services lead to the declared type, not to the class that is chosen when the program starts.
 - **C++:** Templates and macros are not expanded. Headers are matched by name and folder, not by the paths a build sets. Two that fit equally well are left out.
 - **Carbon:** Carbon is experimental and its syntax still changes. Links between its files are not drawn.
 - **Cedar:** Whether the policy is right was not checked.

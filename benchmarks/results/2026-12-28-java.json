@@ -6,7 +6,7 @@
     "node": "v22.13.1",
     "java": "OpenJDK 17"
   },
-  "command": "npm run benchmark:java -- <source folders>",
+  "command": "npm run benchmark:classes -- <source folders>",
   "truth": "The Java compiler's own parser and types (javax.tools and com.sun.source). No code of the projects was run",
   "limits": "Libraries of the projects were not present, so the compiler could not judge uses that go through a type of theirs. The 3 uses in jsoup that the compiler does not list are of a field with such a type, and are right in the code",
   "projects": [
@@ -162,7 +162,7 @@
     }
   ],
   "speed": {
-    "command": "npm run benchmark:java -- --speed <source folders>",
+    "command": "npm run benchmark:classes -- --speed <source folders>",
     "about": "The project repeated under other package names up to 2,000 files; median of 11 edits",
     "results": [
       {

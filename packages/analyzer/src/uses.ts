@@ -2,6 +2,8 @@
 import type { CodeUser } from "@revim/core";
 import ts from "typescript";
 import { ClassIndex, type ClassFacts } from "./classes.js";
+import type { CsFacts } from "./csflow.js";
+import { CsIndex } from "./csindex.js";
 import { digest, type SourceFacts } from "./facts.js";
 
 /** One top-level definition, or a method as `Class.method`. The empty name stands for code that runs when the file loads. */
@@ -20,7 +22,7 @@ export interface Flow {
   /** Further imports of the same name, as in the branches of an `if`. */
   others?: Record<string, Binding[]>;
   /** For a language of classes: what they contain, and what each part asks of others. An empty use stands for these. */
-  classes?: ClassFacts;
+  classes?: ClassFacts | CsFacts;
 }
 
 const MAX_DEFINITIONS = 2000;
@@ -224,13 +226,15 @@ export class UseGraph {
   private guesses = new Set<string>();
 
   constructor(private readonly facts: Map<string, SourceFacts>, private readonly resolve: (file: string, reference: { specifier: string; line: number }) => string | undefined) {
-    const classes = new ClassIndex([...facts].flatMap(([file, { flow }]) => flow?.classes ? [[file, flow.classes] as [string, ClassFacts]] : []));
+    const java: Array<[string, ClassFacts]> = [], csharp: Array<[string, CsFacts]> = [];
+    for (const [file, { flow }] of facts) if (flow?.classes) { if ("language" in flow.classes) csharp.push([file, flow.classes]); else java.push([file, flow.classes]); }
+    const inJava = new ClassIndex(java), inCsharp = new CsIndex(csharp);
     for (const [file, fact] of facts) {
       if (!fact.flow) continue;
       const { byName, busy } = lookup(fact.flow);
       for (const item of busy) {
         const from = file + SEPARATOR + item.name, targets = new Set<string>(), sure = new Set<string>();
-        if (fact.flow.classes) for (const id of classes.uses(file, item.name)) { targets.add(id); sure.add(id); }
+        if (fact.flow.classes) for (const id of ("language" in fact.flow.classes ? inCsharp : inJava).uses(file, item.name)) { targets.add(id); sure.add(id); }
         for (const name of item.uses) {
           if (!name && fact.flow.classes) continue;
           const binding = Object.hasOwn(fact.flow.bindings, name) && !byName.has(name) ? fact.flow.bindings[name] : undefined;
@@ -331,6 +335,8 @@ export class UseGraph {
     if (!flow?.classes) return [];
     return flow.definitions.flatMap(({ name: from, line }) => (this.uses.get(file + SEPARATOR + from) ?? []).flatMap(id => { const [target, name] = id.split(SEPARATOR); return target === file ? [] : [{ from, line, target, name }]; }));
   }
+  /** The names of the definitions in a file. */
+  definedIn(file: string): string[] { return (this.facts.get(file)?.flow?.definitions ?? []).map(item => item.name).filter(Boolean); }
   isUsed(file: string, name: string): boolean { return this.usedBy.has(file + SEPARATOR + name); }
   fileOf(file: string, reference: { specifier: string; line: number }): string | undefined { return this.resolve(file, reference); }
   /** The definitions that an exported name stands for, as `file\0name`. */
@@ -347,9 +353,9 @@ export class UseGraph {
   }
 
   /** Every definition that uses this one, nearest first, and then those that only could. `distance` 1 names it directly. */
-  usersOf(file: string, name: string): CodeUser[] {
+  usersOf(file: string, name: string, most = MAX_USERS): CodeUser[] {
     const start = file + SEPARATOR + name, distance = new Map([[start, 0]]), queue = [start], found: CodeUser[] = [];
-    for (const maybe of [false, true]) for (let at = 0; at < queue.length && found.length < MAX_USERS; at += 1) for (const user of this.usedBy.get(queue[at]) ?? []) {
+    for (const maybe of [false, true]) for (let at = 0; at < queue.length && found.length < most; at += 1) for (const user of this.usedBy.get(queue[at]) ?? []) {
       if (distance.has(user) || !maybe && this.loose.get(user)?.has(queue[at])) continue;
       distance.set(user, distance.get(queue[at])! + 1); queue.push(user);
       const [path, symbol] = user.split(SEPARATOR);
