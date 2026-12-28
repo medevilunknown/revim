@@ -1,11 +1,12 @@
 import * as path from "node:path";
+import { readGoFlow } from "./goflow.js";
 import { lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference, type SymbolReference } from "./facts.js";
 
 const STYLE: Masking = { line: ["//"], block: ["/*", "*/"], quotes: ['"', "`", "'"] };
 
 export const go: LanguageAdapter = {
   id: "go", name: "Go", style: STYLE, extensions: [".go"], configFiles: /^go\.mod$/,
-  inspect(_file, content) {
+  inspect(file, content) {
     const code = mask(content, STYLE);
     const lineAt = lineCounter(content);
     const imports: ImportReference[] = [];
@@ -29,8 +30,9 @@ export const go: LanguageAdapter = {
       .map(match => ({ method: match[2] ?? (/^Handle/.test(match[1]) ? "ANY" : match[1].toUpperCase()), path: match[3], line: lineAt(match.index) }));
     const comment = /((?:^\/\/[^\n]*\n)+|^\/\*[\s\S]*?\*\/\n)package\s/m.exec(content);
     const text = comment && purposeSentence(comment[1].trim());
+    const flow = readGoFlow(file, content);
     return withFingerprints({
-      imports, symbols, reexports: [], routes, package: /^package[ \t]+(\w+)/m.exec(code)?.[1],
+      ...(flow ? { flow } : {}), imports, symbols, reexports: [], routes, package: /^package[ \t]+(\w+)/m.exec(code)?.[1],
       uses: new Set([...code.matchAll(/\b([a-z_]\w*)\.([A-Z]\w*)/gi)].map(match => `${match[1]}.${match[2]}`)),
       ...(text ? { documentation: { text, line: lineAt(comment!.index) } } : {})
     }, content, STYLE);
@@ -47,6 +49,7 @@ export const go: LanguageAdapter = {
       const owner = modules.find(item => specifier === item.name || specifier.startsWith(`${item.name}/`));
       if (owner) {
         const files = packages.get(path.posix.join(owner.directory, specifier.slice(owner.name.length + 1))) ?? [];
+        if (reference.whole) return files.slice(0, 1).map(file => ({ file }));
         // Go imports a package, not a file. The files that define what is actually used are the real targets.
         const alias = reference.names?.[0] ?? facts.get(files[0])?.package ?? specifier.split("/").at(-1)!;
         const uses = facts.get(importer)?.uses ?? new Set<string>();

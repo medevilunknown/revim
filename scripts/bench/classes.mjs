@@ -1,21 +1,25 @@
 // Does Revim know what uses what in Java or C#? Usage: node scripts/bench/classes.mjs <source folder>...   With --speed: how long an edit takes when the folder is repeated up to 2,000 files.  For Java it needs a JDK (17 or newer) as JAVA, and for C# the compiled judge CsharpTruth.cs as CSHARP. Never runs the project's code.
 import * as fs from "node:fs"; import * as path from "node:path"; import { execFileSync } from "node:child_process";
 import { score } from "./truth.mjs"; import { analyzeSources } from "../../packages/analyzer/out/index.js";
-const LANGUAGES = { java: /\.java$/, cs: /\.cs$/ }, OWN = /(?:^|\/)(?:(?:module|package)-info\.java$|(?:obj|bin)\/)/;
-const languageOf = root => fs.readdirSync(root, { recursive: true }).some(item => LANGUAGES.cs.test(item)) ? "cs" : "java";
+const LANGUAGES = { java: /\.java$/, cs: /\.cs$/, go: /\.go$/ }, OWN = /(?:^|\/)(?:(?:module|package)-info\.java$|(?:obj|bin|vendor|testdata)\/)/;
+const languageOf = root => fs.readdirSync(root, { recursive: true }).some(item => LANGUAGES.cs.test(item)) ? "cs" : fs.readdirSync(root, { recursive: true }).some(item => LANGUAGES.go.test(item)) ? "go" : "java";
+/** Go says in these files how a folder is called when it is imported. */
+const settingsOf = root => fs.readdirSync(root, { recursive: true }).filter(item => /(?:^|[\\/])go\.mod$/.test(item)).map(item => ({ path: item.replaceAll("\\", "/"), content: fs.readFileSync(path.join(root, item), "utf8") }));
 export function compareClasses(root, saved) {
   const language = languageOf(root);
   const paths = fs.readdirSync(root, { recursive: true }).map(item => item.replaceAll("\\", "/")).filter(item => LANGUAGES[language].test(item) && !OWN.test(item)).sort();
-  const text = saved ? fs.readFileSync(saved, "utf8") : execFileSync(...(language === "cs" ? [(process.env.CSHARP ?? "").split(" ")[0], [...(process.env.CSHARP ?? "").split(" ").slice(1), root, process.env.CSHARP_REFS ?? ""]] : [process.env.JAVA ?? "java", [path.join(import.meta.dirname, "JavaTruth.java"), root]]), { input: paths.join("\n"), maxBuffer: 1 << 30, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] });
+  const text = saved ? fs.readFileSync(saved, "utf8") : execFileSync(...(language === "go" ? [process.env.GO ?? "go", ["run", path.join(import.meta.dirname, "GoTruth.go"), root]] : language === "cs" ? [(process.env.CSHARP ?? "").split(" ")[0], [...(process.env.CSHARP ?? "").split(" ").slice(1), root, process.env.CSHARP_REFS ?? ""]] : [process.env.JAVA ?? "java", [path.join(import.meta.dirname, "JavaTruth.java"), root]]), { input: paths.join("\n"), maxBuffer: 1 << 30, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] });
   let graph; const began = performance.now();
-  analyzeSources("Benchmark", paths.map(item => ({ path: item, content: fs.readFileSync(path.join(root, item), "utf8") })), [], { uses: value => { graph = value; } });
+  analyzeSources("Benchmark", paths.map(item => ({ path: item, content: fs.readFileSync(path.join(root, item), "utf8") })), settingsOf(root), { uses: value => { graph = value; } });
   const milliseconds = Math.round(performance.now() - began), types = [new Set(), new Set()], parts = [new Set(), new Set()], between = [new Set(), new Set()];
+  const lines = text.split("\n").filter(Boolean), read = new Set(lines.filter(line => line.startsWith("read\t")).map(line => line.slice(5)));
   const put = (at, fromFile, from, toFile, to) => {
+    if (read.size && !read.has(fromFile)) return;
     const [a, b] = [from, to].map(name => name.split(".")[0]);
     if (fromFile + a !== toFile + b) { const use = `${fromFile}#${a} > ${toFile}#${b}`; types[at].add(use); if (fromFile !== toFile) between[at].add(use); }
     if (fromFile + from !== toFile + to && !(a === from && fromFile === toFile && to.startsWith(`${a}.`))) parts[at].add(`${fromFile}#${from} > ${toFile}#${to}`);
   };
-  for (const line of text.split("\n").filter(Boolean)) { const [from, part, to, target] = line.split("\t"); if (from.endsWith("#")) continue; const [fromFile, a] = from.split("#"), [toFile, b] = to.split("#"); put(0, fromFile, part ? `${a}.${part}` : a, toFile, target ? `${b}.${target}` : b); }
+  for (const line of lines) { if (line.startsWith("read\t")) continue; const [from, part, to, target] = line.split("\t"); if (from.endsWith("#")) continue; const [fromFile, a] = from.split("#"), [toFile, b] = to.split("#"); put(0, fromFile, part ? `${a}.${part}` : a, toFile, target ? `${b}.${target}` : b); }
   for (const [from, targets] of graph.uses) for (const target of targets) { const [a, b] = from.split("\0"), [c, d] = target.split("\0"); if (b && d) put(1, a, b, c, d); }
   const off = ([truth, found]) => ({ missed: [...truth].filter(use => !found.has(use)), extra: [...found].filter(use => !truth.has(use)) });
   return { files: paths.length, milliseconds, notFollowed: paths.filter(item => !graph.follows(item)), types: score(...types), betweenFiles: score(...between), parts: score(...parts), wrong: { types: off(types), parts: off(parts) } };
@@ -26,7 +30,10 @@ export function speedClasses(root, count = 2000) {
   const files = fs.readdirSync(root, { recursive: true }).map(item => item.replaceAll("\\", "/")).filter(item => LANGUAGES[language].test(item) && !OWN.test(item)).sort().map(item => ({ path: item, content: fs.readFileSync(path.join(root, item), "utf8") }));
   const packages = files.map(file => /^\s*(?:package|namespace)\s+([\w.]+)/m.exec(file.content)?.[1]).filter(Boolean).sort(), base = packages[0], list = [], cache = new Map(), times = [];
   for (let copy = 0; list.length < count; copy += 1) for (const file of files) if (list.length < count) list.push({ path: `c${copy}/${file.path}`, content: file.content.replaceAll(base, `c${copy}.${base}`) });
-  const run = () => { const began = performance.now(); analyzeSources("Benchmark", list, [], { cache }); return Math.round(performance.now() - began); }, first = run();
+  // Go says in go.mod what a folder is called, so every copy gets its own module.
+  const modules = language === "go" ? settingsOf(root) : [], names = modules.map(item => /^module[ \t]+"?([^\s"]+)/m.exec(item.content)?.[1]).filter(Boolean).sort((a, b) => a.length - b.length), settings = [];
+  if (names.length) { for (const [at, item] of list.entries()) item.content = files[at % files.length].content.replaceAll(`"${names[0]}`, `"${item.path.split("/")[0]}.x/${names[0]}`); for (let copy = 0; copy * files.length < count; copy += 1) for (const item of modules) settings.push({ path: `c${copy}/${item.path}`, content: item.content.replace(names[0], `c${copy}.x/${names[0]}`) }); }
+  const run = () => { const began = performance.now(); analyzeSources("Benchmark", list, settings, { cache }); return Math.round(performance.now() - began); }, first = run();
   for (let turn = 0; turn < 11; turn += 1) { const at = (turn * 131) % count; list[at] = { ...list[at], content: `${list[at].content}\n// ${turn}\n` }; times.push(run()); }
   return { files: count, lines: list.reduce((sum, file) => sum + file.content.split("\n").length, 0), firstMs: first, updateMs: times.sort((a, b) => a - b)[5] };
 }

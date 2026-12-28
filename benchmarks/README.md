@@ -102,6 +102,21 @@ Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and
 - All five are libraries. Applications that are put together when they start, as with ASP.NET, were not measured.
 - **Speed misses the target.** Repeated up to 2,000 files, an edit takes about 317 ms in Dapper (420,000 lines), 246 ms in serilog (252,000) and 174 ms in FluentValidation (193,000). The target is 100 ms.
 
+**What uses what in Go (RB-04, RB-06).** Measured on 28 December 2026 with `npm run benchmark:classes`. [All numbers](results/2026-12-28-go.json). The right answers come from Go's own type checker, which reads the code for 16 systems without running it. Tests of the projects are included.
+
+| Project | Files | Between types and functions: precision / recall | With fields and methods: precision / recall |
+|---|---:|---:|---:|
+| cobra `7e34714` | 36 | 99.9 / 100.0 | 99.97 / 100.0 |
+| gin `83c3daf` | 104 | 99.97 / 100.0 | 99.97 / 99.98 |
+| lo `9996d8f` | 106 | 100.0 / 100.0 | 100.0 / 100.0 |
+| chi `7a71d40`, unseen | 91 | 100.0 / 100.0 | 100.0 / 100.0 |
+| bbolt `eeed89e`, unseen | 126 | 100.0 / 100.0 | 100.0 / 100.0 |
+
+- The first three were looked at while the reader was made. The last two were measured after it was done, and the reader was not changed for them. For bbolt the comparison itself was corrected: at first it asked about 3 systems only, and files for the others counted as wrong.
+- Packages from outside were not there, so the type checker could not decide every use. The use in cobra that counts as wrong goes through such a package, and the code does have it.
+- A call through an interface counts as a use of the interface, for the type checker and for Revim. Which type answers when the program runs is not said.
+- **Speed misses the target.** Repeated up to 2,000 files, an edit takes about 400 ms in cobra (938,000 lines), 336 ms in gin (519,000) and 281 ms in bbolt (426,000). The target is 100 ms.
+
 **Which change was made (RB-06).** A script made 6,528 small random changes in eight public projects, one at a time, so the right answer is known. A change counts as named when Revim shows the old and the new text together. Measured with `npm run benchmark:changes`. [All numbers](results/2026-12-28-changes.json).
 
 | Change | Tried | Named | Before this work |

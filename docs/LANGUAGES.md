@@ -12,7 +12,7 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 | 1 Syntax | A real parser reads the file | TypeScript and JavaScript only, also inside Vue, Svelte and Astro. All others are read as text, with comments and strings set aside |
 | 2 Definitions | Functions, classes, modules and the like | Partly: mostly those at the top of a file |
 | 3 Links between files | An import leads to the file it names | Partly: see each language |
-| 4 Control and data flow | What calls what, and where values go | Partly, for TypeScript, JavaScript, Python, Java and C#: which function, method or constant uses which other one, across files. Java and C# also by the type of a value. The order of steps and the way of a value at run time are not followed |
+| 4 Control and data flow | What calls what, and where values go | Partly, for TypeScript, JavaScript, Python, Java, C# and Go: which function, method or constant uses which other one, across files. Java, C# and Go also by the type of a value. The order of steps and the way of a value at run time are not followed |
 | 5 Frameworks | Addresses that code serves | Partly, for common web frameworks |
 | 6 Particular concepts | Ownership, goroutines, GPU kernels, clocks and so on | Partly: recognised by keywords and marked as inferred. Never checked |
 | 7 Links to other languages | A page calls a server in another language, or code uses a table | Partly, and marked as inferred |
@@ -184,7 +184,7 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 - **Dockerfile:** Commands inside the image are not followed.
 - **Fortran:** OpenMP directives are comments in Fortran and are not reported.
 - **GitHub Actions:** When a workflow starts and what it may access are not drawn.
-- **Go:** Which types meet an interface, and what travels through a channel, are not worked out.
+- **Go:** Uses are followed through functions, methods, fields and types, also inside one package and for each system a file is built for. A call through an interface leads to the interface, not to the types that meet it.
 - **GraphQL:** The code that answers a field is not linked.
 - **HTML:** Scripts inside a page are noted but not read.
 - **HTML templates:** Partials named by a helper are not linked.
