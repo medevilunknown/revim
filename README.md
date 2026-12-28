@@ -31,7 +31,17 @@ It runs on your computer. There is no account and no telemetry, and nothing abou
 
 ## Benchmarks
 
-[RevimBench](benchmarks/README.md) measures how fast Revim is and how often it is right about what uses what. The picture shows 26 December 2026; [later speeds](benchmarks/README.md#speed-since-then) are listed there. On one question, which files use a definition, it was [compared with GitNexus and Serena](benchmarks/README.md#compared-with-gitnexus-and-serena).
+[RevimBench](benchmarks/README.md) measures how fast Revim is and how often it is right about what uses what. The picture shows 26 December 2026; [later speeds](benchmarks/README.md#speed-since-then) are listed there.
+
+**Which files use this piece of code?** On 28 December 2026, three tools were asked this about up to 300 definitions in each of eight public TypeScript projects. TypeScript's own checker gave the right answers. The table shows the lowest and highest project.
+
+| | Of its answers, right | Of the real uses, found |
+|---|---:|---:|
+| Revim | 98.9–100% | 98.3–100% |
+| GitNexus 1.6.12 | 39.5–100% | 12.9–84.7% |
+| Serena 2.1.0 | 85.2–100% | 44.1–100% |
+
+This is one question, not a ranking. Revim was improved on six of the eight projects, GitNexus hardly records uses of types, and Serena follows project settings that can leave tests out. [Every project, the limits and how to repeat it](benchmarks/README.md#compared-with-gitnexus-and-serena).
 
 ![Recorded Revim indexing performance](benchmarks/indexing.svg)
 
@@ -240,6 +250,7 @@ node $CLI gaps my-project              # what is missing or unconfirmed
 node $CLI costs my-project             # recorded costs, each with its source and date
 node $CLI memory my-project            # what was decided and learned, and what to check again
 node $CLI inspect my-project           # unused code, circular imports, repeated code
+node $CLI updates my-project           # asks GitHub for newer versions of the tools found
 node $CLI harness add checks-only my-project
 node $CLI run checks-only --sandbox --install my-project   # run its tests isolated, in Docker
 node $CLI resources                    # hardware and tools on this computer
