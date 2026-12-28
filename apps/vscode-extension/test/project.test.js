@@ -110,3 +110,36 @@ test("work in the chat is recorded with what it changed, without writing the map
   const second = ask("work-start", { request: "What is this?" });
   assert.deepEqual(ask("work-finish", { id: second.id, report: { ...report, edited: [], tools: { Read: 1 } } }).lines, ["The code is the same as before."]);
 });
+test("changes name values in plain settings files, without putting them on the map", t => {
+  const { folder, write, git } = project(t);
+  write("config/app.json", '{ "limits": { "retries": 3 }, "db": { "password": "hunter2" } }\n'); write("deploy.yaml", "spec:\n  replicas: 3\n"); write("old.json", '{ "a": 1 }\n');
+  write(".gitignore", "local.json\n"); git("add", "-A"); git("commit", "-qm", "Settings");
+  assert.match(run(folder, "changes").stdout, /Nothing changed that Revim can see/);
+  write("config/app.json", '{\n  "db": { "password": "hunter3" },\n  "limits": { "retries": 9 }\n}\n'); write("deploy.yaml", "spec:\n  replicas: 1\n"); write("new.yml", "a: 1\n"); write("local.json", '{ "mine": 1 }\n');
+  fs.rmSync(path.join(folder, "old.json")); write("package-lock.json", "{}\n");
+  const found = run(folder, "changes").stdout;
+  assert.match(found, /Settings and data files: /);
+  assert.match(found, /config\/app\.json: .*2 values changed: .*limits\.retries/);
+  assert.match(found, /limits\.retries: 3 → 9 \(3 times as much\)/);
+  assert.match(found, /spec\.replicas: 3 → 1/);
+  assert.match(found, /new\.yml: New file/); assert.match(found, /old\.json: File removed/);
+  assert.doesNotMatch(found, /hunter|local\.json|package-lock/);
+  const json = JSON.parse(run(folder, "changes", "--json").stdout);
+  assert.equal(json.changeset.files, 4);
+  git("add", "-A"); git("commit", "-qm", "Next");
+  assert.match(run(folder, "changes", "--since", "HEAD~1", "--until", "HEAD").stdout, /spec\.replicas: 3 → 1/);
+  assert.equal(run(folder).status, 0);
+  assert.doesNotMatch(fs.readFileSync(path.join(folder, "architecture.revim"), "utf8"), /app\.json|deploy\.yaml/);
+});
+test("an agent's task shows the settings it changed, and not those changed before it", t => {
+  const { folder, write, git } = project(t);
+  write("a.json", '{ "x": 1 }\n'); write("b.json", '{ "y": 1 }\n'); git("add", "-A"); git("commit", "-qm", "Settings");
+  assert.equal(run(folder).status, 0);
+  const ask = (action, input = {}) => JSON.parse(spawnSync(process.execPath, [cli, "bridge", folder, action], { input: JSON.stringify({ map: "architecture.revim", ...input }), encoding: "utf8" }).stdout);
+  write("a.json", '{ "x": 2 }\n');
+  const { id } = ask("work-start", { request: "More y" });
+  write("b.json", '{ "y": 5 }\n');
+  ask("work-finish", { id, report: { summary: "Done", tools: [], files: [], commands: [], denied: [] } });
+  const text = JSON.stringify(ask("records").tasks.at(-1).changeset);
+  assert.match(text, /"name":"y","before":"1","after":"5"/); assert.doesNotMatch(text, /a\.json/);
+});

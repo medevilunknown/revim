@@ -17,6 +17,8 @@
     "benchmark": "npm run build && node scripts/benchmark.mjs",
     "benchmark:accuracy": "npm run build && node scripts/bench/run.mjs",
     "benchmark:python": "npm run build && node scripts/bench/python.mjs",
+    "benchmark:changes": "npm run build && node scripts/bench/mutations.mjs",
+    "benchmark:memory": "npm run build && node scripts/bench/memory.mjs",
     "benchmark:inspect": "npm run build && node scripts/bench/inspect.mjs",
     "test:host": "node apps/vscode-extension/test-host/launch.cjs",
     "registry": "npm run build -w @revim/core && node scripts/registry.mjs",

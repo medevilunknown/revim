@@ -12,6 +12,8 @@ Specification deliverable 15. Results are in [DEVELOPMENT.md](DEVELOPMENT.md).
 | Documents | `npm run docs:check` | The master artifact matches its sources, and every relative link leads somewhere |
 | Accuracy | `npm run benchmark:accuracy -- <folders>` | Uses, changes and invalidation against the TypeScript checker |
 | Accuracy, Python | `npm run benchmark:python -- <packages>` | What uses what, against Python's own parser. Needs `python3` |
+| Which change was made | `npm run benchmark:changes -- <folders>` | Thousands of small random changes with a known answer |
+| Out-of-date notes | `npm run benchmark:memory -- <folders>` | Whether notes stop counting when their code changes |
 | Comparison with other tools | `scripts/bench/others/` | Which files use a definition, for Revim, GitNexus and Serena. The other tools are installed by hand |
 | Inspection | `npm run benchmark:inspect -- <folders>` | Unused code and circular imports against the TypeScript compiler |
 | Speed | `npm run benchmark` | Generated projects of 100, 500 and 2,000 files |

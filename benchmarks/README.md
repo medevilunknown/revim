@@ -71,7 +71,35 @@ Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and
 - 7 files of the standard library are broken on purpose, and Python itself cannot read them.
 - These packages were also used to find and fix mistakes, so they are not an unseen test.
 
-**Which change was made (RB-06).** Of 33 small changes in 12 languages and formats, 30 were named, which is 91% and below the target of 95%. Missed: a value in plain JSON, a value in a YAML file of no known kind, and a test assertion replaced by a weaker one, which appears as one removed and one added. Of 11 rewrites that change nothing, 1 was reported as a change: a renamed local variable. The [examples](../scripts/bench/changes.json) were written by the same project that wrote the analyzer.
+**Which change was made (RB-06).** A script made 6,528 small random changes in eight public projects, one at a time, so the right answer is known. A change counts as named when Revim shows the old and the new text together. Measured with `npm run benchmark:changes`. [All numbers](results/2026-12-28-changes.json).
+
+| Change | Tried | Named | Before this work |
+|---|---:|---:|---:|
+| Numbers, texts and switches in code | 2,400 | 100.0% | 99.9% |
+| A condition: `<` or `<=`, `&&` or `\|\|` | 800 | 100.0% | 100.0% |
+| `await` taken away | 786 | 100.0% | 100.0% |
+| A check in a test that became weaker | 700 | 100.0% | 0.0% |
+| A value in JSON | 1,199 | 99.8% | 0.0% |
+| A value in YAML | 643 | 100.0% | 13.3% |
+
+- The 2 that are missing were reported, but the text was too long to show the changed place.
+- 728 files were written again with other spacing and quotes. None was reported as changed.
+- The projects are in TypeScript. Seven of the eight were used while fixing mistakes. zustand was not, and there 803 of 804 were named.
+- These are single small changes. Several at once, or a function written anew, are harder and were not measured.
+- Of 33 [written examples](../scripts/bench/changes.json) in 12 languages and formats, all are named now, and 30 were before. They were written by the same project that wrote the analyzer. Of 11 rewrites that change nothing, 1 is still reported: a renamed local variable.
+
+**Notes that are out of date (RB-09).** Facts and failed attempts were noted about every file of the same eight projects. Then one definition was changed at a time, 280 in all. TypeScript's checker says which files use it. [All numbers](results/2026-12-28-memory.json), measured with `npm run benchmark:memory`.
+
+| What should happen | Result |
+|---|---:|
+| A note about code that changed, or that uses it, is no longer given to agents | 10,010 of 10,010, 100% |
+| A note about other code still counts | 77,780 of 78,390, 99.2% |
+| A comment is added, so every note still counts | 11,050 of 11,050, 100% |
+| The file is deleted, so its note no longer counts | 70 of 70, 100% |
+
+- This says that Revim notices changed code. Whether a note was true when it was written, only a person can say.
+- A note that depends on something outside the code it names, such as a settings file, a package version or a server, does not go out of date by itself.
+- TypeScript only. In languages without a reader for uses, only a change in the file itself is noticed.
 
 ## Unused code and circles
 
@@ -151,6 +179,8 @@ npm run benchmark
 npm run benchmark:accuracy -- path/to/project another/project
 npm run benchmark:inspect -- path/to/project another/project
 npm run benchmark:python -- path/to/package
+npm run benchmark:changes -- path/to/project
+npm run benchmark:memory -- path/to/project
 ```
 
 For the comparison, install the other tools yourself, read their licences, and use a separate folder:
@@ -226,4 +256,4 @@ Change a commission from 5% to 8%, authorization AND to OR, session expiry from 
 
 Pin public project commits and tool versions. Use independently reviewed ground truth, compiler output and hidden tests. Separate static and runtime analysis, cold and warm runs, and different hardware. Compare identical agent/model versions and budgets where possible; report deviations. Test one agent, two agents (same or different providers), and larger teams at equal total budget as well as equal per-agent budget. Report raw results, uncertainty, failures and limitations; no aggregate ranking without transparent weights. Human studies require consenting real participants. Paid runs and private repositories require authorization. Security tests run only in disposable authorized environments.
 
-The current implementation status is tracked in the [completion ledger](../docs/COMPLETION-LEDGER.md). Tracks RB-01, RB-02 and parts of RB-04, RB-06, RB-07, RB-14 and RB-16 have results. The others have not been run.
+The current implementation status is tracked in the [completion ledger](../docs/COMPLETION-LEDGER.md). Tracks RB-01, RB-02 and parts of RB-04, RB-06, RB-07, RB-09, RB-14 and RB-16 have results. The others have not been run.
