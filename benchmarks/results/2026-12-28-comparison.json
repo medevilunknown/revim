@@ -1,0 +1,1148 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-28",
+  "question": "Which other files use this top-level definition?",
+  "truth": "TypeScript's own type checker. A file that only imports or passes on a name counts neither for nor against",
+  "environment": {
+    "hardware": "Apple M2, 8 GB",
+    "node": "v22.13.1 for Revim, 24 for GitNexus",
+    "python": "3.12.8 for Serena",
+    "isolation": "macOS sandbox: empty environment, home folder closed, writes only in a temporary folder, usage reporting off"
+  },
+  "tools": {
+    "revim": "6ccc0d3 with the change of decision 43",
+    "gitnexus": "1.6.12, PolyForm Noncommercial 1.0.0, without its text search",
+    "serena": "serena-agent 2.1.0, GPL-3.0-or-later, with its TypeScript language server"
+  },
+  "sample": "300 random definitions of each project (all, where there are fewer), seed 20261228, the same for every tool",
+  "seenBefore": "zustand, ky, jotai, h3, hono and zod were used to improve Revim. unstorage and valtio were not",
+  "projects": [
+    {
+      "project": "h3",
+      "commit": "238aa8ae9ec53ed0a70d37df9f0e525daaf62b1e",
+      "files": 188
+    },
+    {
+      "project": "hono",
+      "commit": "e0073a74542142b9c104cafe10b10d7118cdf3bf",
+      "files": 415
+    },
+    {
+      "project": "jotai",
+      "commit": "40d93a0f7dcbc61a46da86ba7c3de16bd6c5d152",
+      "files": 109
+    },
+    {
+      "project": "ky",
+      "commit": "253f2974a1c8e61f885a62206471e4e3972518b5",
+      "files": 99
+    },
+    {
+      "project": "unstorage",
+      "commit": "5781aae96f7f34820a99e447df29ceead97e9210",
+      "files": 94
+    },
+    {
+      "project": "valtio",
+      "commit": "1ba9a31cf99a4f1677e53ccbbe55927d31838297",
+      "files": 116
+    },
+    {
+      "project": "zod",
+      "commit": "b500a2ee95134f81d74da7911d7378dd2853d042",
+      "files": 515
+    },
+    {
+      "project": "zustand",
+      "commit": "599b8d288c51ce2b395bbeb27f2f6f53bef2fbc9",
+      "files": 34
+    }
+  ],
+  "scores": [
+    {
+      "project": "unstorage",
+      "tool": "revim",
+      "sampled": {
+        "expected": 288,
+        "found": 288,
+        "right": 288,
+        "precision": 1,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 152,
+        "found": 152,
+        "right": 152,
+        "precision": 1,
+        "recall": 1
+      },
+      "every": {
+        "expected": 381,
+        "found": 381,
+        "right": 381,
+        "precision": 1,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 188,
+        "found": 188,
+        "right": 188,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    {
+      "project": "unstorage",
+      "tool": "revim, with could use",
+      "sampled": {
+        "expected": 288,
+        "found": 288,
+        "right": 288,
+        "precision": 1,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 152,
+        "found": 152,
+        "right": 152,
+        "precision": 1,
+        "recall": 1
+      },
+      "every": {
+        "expected": 381,
+        "found": 381,
+        "right": 381,
+        "precision": 1,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 188,
+        "found": 188,
+        "right": 188,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    {
+      "project": "unstorage",
+      "tool": "gitnexus",
+      "sampled": {
+        "expected": 288,
+        "found": 158,
+        "right": 158,
+        "precision": 1,
+        "recall": 0.5486111111111112
+      },
+      "sampledCallable": {
+        "expected": 152,
+        "found": 150,
+        "right": 150,
+        "precision": 1,
+        "recall": 0.9868421052631579
+      },
+      "every": {
+        "expected": 381,
+        "found": 192,
+        "right": 192,
+        "precision": 1,
+        "recall": 0.5039370078740157
+      },
+      "everyCallable": {
+        "expected": 188,
+        "found": 184,
+        "right": 184,
+        "precision": 1,
+        "recall": 0.9787234042553191
+      }
+    },
+    {
+      "project": "unstorage",
+      "tool": "serena",
+      "sampled": {
+        "expected": 288,
+        "found": 243,
+        "right": 243,
+        "precision": 1,
+        "recall": 0.84375
+      },
+      "sampledCallable": {
+        "expected": 152,
+        "found": 152,
+        "right": 152,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    {
+      "project": "valtio",
+      "tool": "revim",
+      "sampled": {
+        "expected": 248,
+        "found": 248,
+        "right": 248,
+        "precision": 1,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 219,
+        "found": 219,
+        "right": 219,
+        "precision": 1,
+        "recall": 1
+      },
+      "every": {
+        "expected": 330,
+        "found": 330,
+        "right": 330,
+        "precision": 1,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 283,
+        "found": 283,
+        "right": 283,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    {
+      "project": "valtio",
+      "tool": "revim, with could use",
+      "sampled": {
+        "expected": 248,
+        "found": 433,
+        "right": 248,
+        "precision": 0.5727482678983834,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 219,
+        "found": 236,
+        "right": 219,
+        "precision": 0.9279661016949152,
+        "recall": 1
+      },
+      "every": {
+        "expected": 330,
+        "found": 571,
+        "right": 330,
+        "precision": 0.5779334500875657,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 283,
+        "found": 306,
+        "right": 283,
+        "precision": 0.9248366013071896,
+        "recall": 1
+      }
+    },
+    {
+      "project": "valtio",
+      "tool": "gitnexus",
+      "sampled": {
+        "expected": 248,
+        "found": 251,
+        "right": 210,
+        "precision": 0.8366533864541833,
+        "recall": 0.8467741935483871
+      },
+      "sampledCallable": {
+        "expected": 219,
+        "found": 203,
+        "right": 203,
+        "precision": 1,
+        "recall": 0.9269406392694064
+      },
+      "every": {
+        "expected": 330,
+        "found": 320,
+        "right": 277,
+        "precision": 0.865625,
+        "recall": 0.8393939393939394
+      },
+      "everyCallable": {
+        "expected": 283,
+        "found": 259,
+        "right": 259,
+        "precision": 1,
+        "recall": 0.9151943462897526
+      }
+    },
+    {
+      "project": "valtio",
+      "tool": "serena",
+      "sampled": {
+        "expected": 248,
+        "found": 242,
+        "right": 233,
+        "precision": 0.9628099173553719,
+        "recall": 0.9395161290322581
+      },
+      "sampledCallable": {
+        "expected": 219,
+        "found": 204,
+        "right": 204,
+        "precision": 1,
+        "recall": 0.9315068493150684
+      }
+    },
+    {
+      "project": "h3",
+      "tool": "revim",
+      "sampled": {
+        "expected": 340,
+        "found": 342,
+        "right": 340,
+        "precision": 0.9941520467836257,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 155,
+        "found": 155,
+        "right": 155,
+        "precision": 1,
+        "recall": 1
+      },
+      "every": {
+        "expected": 1006,
+        "found": 1012,
+        "right": 1004,
+        "precision": 0.9920948616600791,
+        "recall": 0.9980119284294234
+      },
+      "everyCallable": {
+        "expected": 554,
+        "found": 560,
+        "right": 554,
+        "precision": 0.9892857142857143,
+        "recall": 1
+      }
+    },
+    {
+      "project": "h3",
+      "tool": "revim, with could use",
+      "sampled": {
+        "expected": 340,
+        "found": 600,
+        "right": 340,
+        "precision": 0.5666666666666667,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 155,
+        "found": 289,
+        "right": 155,
+        "precision": 0.5363321799307958,
+        "recall": 1
+      },
+      "every": {
+        "expected": 1006,
+        "found": 1916,
+        "right": 1006,
+        "precision": 0.5250521920668059,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 554,
+        "found": 1065,
+        "right": 554,
+        "precision": 0.5201877934272301,
+        "recall": 1
+      }
+    },
+    {
+      "project": "h3",
+      "tool": "gitnexus",
+      "sampled": {
+        "expected": 340,
+        "found": 152,
+        "right": 151,
+        "precision": 0.993421052631579,
+        "recall": 0.4441176470588235
+      },
+      "sampledCallable": {
+        "expected": 155,
+        "found": 147,
+        "right": 147,
+        "precision": 1,
+        "recall": 0.9483870967741935
+      },
+      "every": {
+        "expected": 1006,
+        "found": 585,
+        "right": 579,
+        "precision": 0.9897435897435898,
+        "recall": 0.5755467196819085
+      },
+      "everyCallable": {
+        "expected": 554,
+        "found": 521,
+        "right": 520,
+        "precision": 0.9980806142034548,
+        "recall": 0.9386281588447654
+      }
+    },
+    {
+      "project": "h3",
+      "tool": "serena",
+      "sampled": {
+        "expected": 340,
+        "found": 399,
+        "right": 340,
+        "precision": 0.8521303258145363,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 155,
+        "found": 156,
+        "right": 155,
+        "precision": 0.9935897435897436,
+        "recall": 1
+      }
+    },
+    {
+      "project": "jotai",
+      "tool": "revim",
+      "sampled": {
+        "expected": 329,
+        "found": 329,
+        "right": 329,
+        "precision": 1,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 216,
+        "found": 216,
+        "right": 216,
+        "precision": 1,
+        "recall": 1
+      },
+      "every": {
+        "expected": 384,
+        "found": 384,
+        "right": 384,
+        "precision": 1,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 231,
+        "found": 231,
+        "right": 231,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    {
+      "project": "jotai",
+      "tool": "revim, with could use",
+      "sampled": {
+        "expected": 329,
+        "found": 345,
+        "right": 329,
+        "precision": 0.9536231884057971,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 216,
+        "found": 231,
+        "right": 216,
+        "precision": 0.935064935064935,
+        "recall": 1
+      },
+      "every": {
+        "expected": 384,
+        "found": 401,
+        "right": 384,
+        "precision": 0.9576059850374065,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 231,
+        "found": 247,
+        "right": 231,
+        "precision": 0.9352226720647774,
+        "recall": 1
+      }
+    },
+    {
+      "project": "jotai",
+      "tool": "gitnexus",
+      "sampled": {
+        "expected": 329,
+        "found": 207,
+        "right": 207,
+        "precision": 1,
+        "recall": 0.6291793313069909
+      },
+      "sampledCallable": {
+        "expected": 216,
+        "found": 196,
+        "right": 196,
+        "precision": 1,
+        "recall": 0.9074074074074074
+      },
+      "every": {
+        "expected": 384,
+        "found": 221,
+        "right": 221,
+        "precision": 1,
+        "recall": 0.5755208333333334
+      },
+      "everyCallable": {
+        "expected": 231,
+        "found": 210,
+        "right": 210,
+        "precision": 1,
+        "recall": 0.9090909090909091
+      }
+    },
+    {
+      "project": "jotai",
+      "tool": "serena",
+      "sampled": {
+        "expected": 329,
+        "found": 301,
+        "right": 301,
+        "precision": 1,
+        "recall": 0.9148936170212766
+      },
+      "sampledCallable": {
+        "expected": 216,
+        "found": 191,
+        "right": 191,
+        "precision": 1,
+        "recall": 0.8842592592592593
+      }
+    },
+    {
+      "project": "zustand",
+      "tool": "revim",
+      "sampled": {
+        "expected": 93,
+        "found": 93,
+        "right": 93,
+        "precision": 1,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 9,
+        "found": 9,
+        "right": 9,
+        "precision": 1,
+        "recall": 1
+      },
+      "every": {
+        "expected": 93,
+        "found": 93,
+        "right": 93,
+        "precision": 1,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 9,
+        "found": 9,
+        "right": 9,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    {
+      "project": "zustand",
+      "tool": "revim, with could use",
+      "sampled": {
+        "expected": 93,
+        "found": 93,
+        "right": 93,
+        "precision": 1,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 9,
+        "found": 9,
+        "right": 9,
+        "precision": 1,
+        "recall": 1
+      },
+      "every": {
+        "expected": 93,
+        "found": 93,
+        "right": 93,
+        "precision": 1,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 9,
+        "found": 9,
+        "right": 9,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    {
+      "project": "zustand",
+      "tool": "gitnexus",
+      "sampled": {
+        "expected": 93,
+        "found": 12,
+        "right": 12,
+        "precision": 1,
+        "recall": 0.12903225806451613
+      },
+      "sampledCallable": {
+        "expected": 9,
+        "found": 8,
+        "right": 8,
+        "precision": 1,
+        "recall": 0.8888888888888888
+      },
+      "every": {
+        "expected": 93,
+        "found": 12,
+        "right": 12,
+        "precision": 1,
+        "recall": 0.12903225806451613
+      },
+      "everyCallable": {
+        "expected": 9,
+        "found": 8,
+        "right": 8,
+        "precision": 1,
+        "recall": 0.8888888888888888
+      }
+    },
+    {
+      "project": "zustand",
+      "tool": "serena",
+      "sampled": {
+        "expected": 93,
+        "found": 86,
+        "right": 86,
+        "precision": 1,
+        "recall": 0.9247311827956989
+      },
+      "sampledCallable": {
+        "expected": 9,
+        "found": 9,
+        "right": 9,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    {
+      "project": "ky",
+      "tool": "revim",
+      "sampled": {
+        "expected": 272,
+        "found": 275,
+        "right": 272,
+        "precision": 0.9890909090909091,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 108,
+        "found": 109,
+        "right": 108,
+        "precision": 0.9908256880733946,
+        "recall": 1
+      },
+      "every": {
+        "expected": 324,
+        "found": 327,
+        "right": 324,
+        "precision": 0.9908256880733946,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 132,
+        "found": 133,
+        "right": 132,
+        "precision": 0.9924812030075187,
+        "recall": 1
+      }
+    },
+    {
+      "project": "ky",
+      "tool": "revim, with could use",
+      "sampled": {
+        "expected": 272,
+        "found": 275,
+        "right": 272,
+        "precision": 0.9890909090909091,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 108,
+        "found": 109,
+        "right": 108,
+        "precision": 0.9908256880733946,
+        "recall": 1
+      },
+      "every": {
+        "expected": 324,
+        "found": 327,
+        "right": 324,
+        "precision": 0.9908256880733946,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 132,
+        "found": 133,
+        "right": 132,
+        "precision": 0.9924812030075187,
+        "recall": 1
+      }
+    },
+    {
+      "project": "ky",
+      "tool": "gitnexus",
+      "sampled": {
+        "expected": 272,
+        "found": 127,
+        "right": 127,
+        "precision": 1,
+        "recall": 0.46691176470588236
+      },
+      "sampledCallable": {
+        "expected": 108,
+        "found": 66,
+        "right": 66,
+        "precision": 1,
+        "recall": 0.6111111111111112
+      },
+      "every": {
+        "expected": 324,
+        "found": 155,
+        "right": 155,
+        "precision": 1,
+        "recall": 0.4783950617283951
+      },
+      "everyCallable": {
+        "expected": 132,
+        "found": 84,
+        "right": 84,
+        "precision": 1,
+        "recall": 0.6363636363636364
+      }
+    },
+    {
+      "project": "ky",
+      "tool": "serena",
+      "sampled": {
+        "expected": 272,
+        "found": 120,
+        "right": 120,
+        "precision": 1,
+        "recall": 0.4411764705882353
+      },
+      "sampledCallable": {
+        "expected": 108,
+        "found": 21,
+        "right": 21,
+        "precision": 1,
+        "recall": 0.19444444444444445
+      }
+    },
+    {
+      "project": "hono",
+      "tool": "revim",
+      "sampled": {
+        "expected": 308,
+        "found": 308,
+        "right": 308,
+        "precision": 1,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 29,
+        "found": 29,
+        "right": 29,
+        "precision": 1,
+        "recall": 1
+      },
+      "every": {
+        "expected": 1849,
+        "found": 1849,
+        "right": 1849,
+        "precision": 1,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 325,
+        "found": 325,
+        "right": 325,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    {
+      "project": "hono",
+      "tool": "revim, with could use",
+      "sampled": {
+        "expected": 308,
+        "found": 338,
+        "right": 308,
+        "precision": 0.9112426035502958,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 29,
+        "found": 31,
+        "right": 29,
+        "precision": 0.9354838709677419,
+        "recall": 1
+      },
+      "every": {
+        "expected": 1849,
+        "found": 1975,
+        "right": 1849,
+        "precision": 0.9362025316455697,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 325,
+        "found": 328,
+        "right": 325,
+        "precision": 0.9908536585365854,
+        "recall": 1
+      }
+    },
+    {
+      "project": "hono",
+      "tool": "gitnexus",
+      "sampled": {
+        "expected": 308,
+        "found": 191,
+        "right": 144,
+        "precision": 0.7539267015706806,
+        "recall": 0.4675324675324675
+      },
+      "sampledCallable": {
+        "expected": 29,
+        "found": 19,
+        "right": 19,
+        "precision": 1,
+        "recall": 0.6551724137931034
+      },
+      "every": {
+        "expected": 1849,
+        "found": 1035,
+        "right": 834,
+        "precision": 0.8057971014492754,
+        "recall": 0.45105462412114655
+      },
+      "everyCallable": {
+        "expected": 325,
+        "found": 289,
+        "right": 177,
+        "precision": 0.6124567474048442,
+        "recall": 0.5446153846153846
+      }
+    },
+    {
+      "project": "hono",
+      "tool": "serena",
+      "sampled": {
+        "expected": 308,
+        "found": 248,
+        "right": 245,
+        "precision": 0.9879032258064516,
+        "recall": 0.7954545454545454
+      },
+      "sampledCallable": {
+        "expected": 29,
+        "found": 24,
+        "right": 24,
+        "precision": 1,
+        "recall": 0.8275862068965517
+      }
+    },
+    {
+      "project": "zod",
+      "tool": "revim",
+      "sampled": {
+        "expected": 420,
+        "found": 413,
+        "right": 413,
+        "precision": 1,
+        "recall": 0.9833333333333333
+      },
+      "sampledCallable": {
+        "expected": 281,
+        "found": 275,
+        "right": 275,
+        "precision": 1,
+        "recall": 0.9786476868327402
+      },
+      "every": {
+        "expected": 4995,
+        "found": 4941,
+        "right": 4938,
+        "precision": 0.9993928354584092,
+        "recall": 0.9885885885885886
+      },
+      "everyCallable": {
+        "expected": 2464,
+        "found": 2413,
+        "right": 2410,
+        "precision": 0.998756734355574,
+        "recall": 0.9780844155844156
+      }
+    },
+    {
+      "project": "zod",
+      "tool": "revim, with could use",
+      "sampled": {
+        "expected": 420,
+        "found": 1209,
+        "right": 420,
+        "precision": 0.34739454094292804,
+        "recall": 1
+      },
+      "sampledCallable": {
+        "expected": 281,
+        "found": 574,
+        "right": 281,
+        "precision": 0.4895470383275261,
+        "recall": 1
+      },
+      "every": {
+        "expected": 4995,
+        "found": 15487,
+        "right": 4995,
+        "precision": 0.3225285723510041,
+        "recall": 1
+      },
+      "everyCallable": {
+        "expected": 2464,
+        "found": 5881,
+        "right": 2464,
+        "precision": 0.4189763645638497,
+        "recall": 1
+      }
+    },
+    {
+      "project": "zod",
+      "tool": "gitnexus",
+      "sampled": {
+        "expected": 420,
+        "found": 258,
+        "right": 102,
+        "precision": 0.3953488372093023,
+        "recall": 0.24285714285714285
+      },
+      "sampledCallable": {
+        "expected": 281,
+        "found": 90,
+        "right": 90,
+        "precision": 1,
+        "recall": 0.3202846975088968
+      },
+      "every": {
+        "expected": 4995,
+        "found": 2567,
+        "right": 641,
+        "precision": 0.24970783015192832,
+        "recall": 0.12832832832832833
+      },
+      "everyCallable": {
+        "expected": 2464,
+        "found": 577,
+        "right": 464,
+        "precision": 0.804159445407279,
+        "recall": 0.18831168831168832
+      }
+    },
+    {
+      "project": "zod",
+      "tool": "serena",
+      "sampled": {
+        "expected": 420,
+        "found": 372,
+        "right": 371,
+        "precision": 0.9973118279569892,
+        "recall": 0.8833333333333333
+      },
+      "sampledCallable": {
+        "expected": 281,
+        "found": 236,
+        "right": 235,
+        "precision": 0.9957627118644068,
+        "recall": 0.8362989323843416
+      }
+    }
+  ],
+  "times": {
+    "zustand": {
+      "gitnexus": {
+        "index": {
+          "seconds": 8.44,
+          "peakMB": 842
+        },
+        "update": {
+          "seconds": 5.08,
+          "peakMB": 643
+        },
+        "storedKB": 30104
+      },
+      "revim": {
+        "index": {
+          "seconds": 0.4,
+          "peakMB": 179
+        },
+        "storedKB": 172,
+        "fullScanAfterChange": {
+          "seconds": 0.63,
+          "peakMB": 180
+        }
+      }
+    },
+    "ky": {
+      "gitnexus": {
+        "index": {
+          "seconds": 12.0,
+          "peakMB": 1093
+        },
+        "storedKB": 50532
+      },
+      "revim": {
+        "index": {
+          "seconds": 0.59,
+          "peakMB": 216
+        },
+        "storedKB": 312
+      }
+    },
+    "jotai": {
+      "gitnexus": {
+        "index": {
+          "seconds": 9.44,
+          "peakMB": 875
+        },
+        "update": {
+          "seconds": 5.27,
+          "peakMB": 646
+        },
+        "storedKB": 46004
+      },
+      "revim": {
+        "index": {
+          "seconds": 0.54,
+          "peakMB": 184
+        },
+        "storedKB": 536,
+        "fullScanAfterChange": {
+          "seconds": 0.6,
+          "peakMB": 204
+        }
+      }
+    },
+    "h3": {
+      "gitnexus": {
+        "index": {
+          "seconds": 20.43,
+          "peakMB": 754
+        },
+        "update": {
+          "seconds": 8.06,
+          "peakMB": 834
+        },
+        "storedKB": 75144
+      },
+      "revim": {
+        "index": {
+          "seconds": 0.77,
+          "peakMB": 215
+        },
+        "storedKB": 740,
+        "fullScanAfterChange": {
+          "seconds": 0.77,
+          "peakMB": 218
+        }
+      }
+    },
+    "hono": {
+      "gitnexus": {
+        "index": {
+          "seconds": 21.26,
+          "peakMB": 861
+        },
+        "update": {
+          "seconds": 8.55,
+          "peakMB": 904
+        },
+        "storedKB": 114188
+      },
+      "revim": {
+        "index": {
+          "seconds": 1.24,
+          "peakMB": 264
+        },
+        "storedKB": 1468,
+        "fullScanAfterChange": {
+          "seconds": 1.24,
+          "peakMB": 312
+        }
+      }
+    },
+    "zod": {
+      "gitnexus": {
+        "index": {
+          "seconds": 18.99,
+          "peakMB": 1139
+        },
+        "update": {
+          "seconds": 6.63,
+          "peakMB": 909
+        },
+        "storedKB": 144280
+      },
+      "revim": {
+        "index": {
+          "seconds": 1.5,
+          "peakMB": 316
+        },
+        "storedKB": 1428,
+        "fullScanAfterChange": {
+          "seconds": 1.54,
+          "peakMB": 320
+        }
+      }
+    }
+  },
+  "serenaTimes": {
+    "zod": {
+      "questions": 300,
+      "medianSeconds": 0.33
+    },
+    "valtio": {
+      "questions": 300,
+      "medianSeconds": 0.31
+    },
+    "ky": {
+      "questions": 300,
+      "medianSeconds": 0.15
+    },
+    "h3": {
+      "questions": 300,
+      "medianSeconds": 0.12
+    },
+    "hono": {
+      "questions": 300,
+      "medianSeconds": 0.2
+    },
+    "zustand": {
+      "questions": 168,
+      "medianSeconds": 0.11
+    },
+    "unstorage": {
+      "questions": 300,
+      "medianSeconds": 0.11
+    },
+    "jotai": {
+      "questions": 300,
+      "medianSeconds": 0.14
+    }
+  },
+  "timesNote": "One run each. GitNexus also groups code and works out flows, so the work is not the same. The ky update is left out, because no fitting file was changed"
+}

@@ -257,7 +257,7 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
   const limits = [
     ...(hasFingerprints(before) !== hasFingerprints(after) ? ["One of the two maps was written by an older Revim, so changes inside functions cannot be compared."] : []),
     ...(outdated ? [`${plural(outdated, "file")} changed again after this comparison was made. Compare again to see what is different inside.`] : []),
-    ...(parts.some(part => part.code?.some(item => item.users?.length)) ? ["Uses were followed by name through functions, methods and imports. A value passed along at run time, or chosen by a name built in code, is not followed."] : []),
+    ...(parts.some(part => part.code?.some(item => item.users?.length)) ? ["Uses were followed by name through functions, methods and imports. A value passed along at run time, or chosen by a name built in code, is not followed. \"Could\" means that a whole file was handed on as one value, or that a name was not found."] : []),
     ...(tests.length ? ["Tests were found by following imports. Revim has not run them."] : [])
   ];
   const files = new Set(parts.flatMap(part => part.path ? [part.path] : [])).size;
@@ -279,7 +279,7 @@ const EFFECTS: Record<RequirementEffect["effect"], string> = {
 };
 export const requirementEffectText = (effect: RequirementEffect): string => EFFECTS[effect.effect];
 
-const sameUsers = (one: CodeChange, other: CodeChange): boolean => one.users?.length === other.users?.length && (one.users ?? []).every((user, at) => user.path === other.users![at].path && user.symbol === other.users![at].symbol);
+const sameUsers = (one: CodeChange, other: CodeChange): boolean => one.users?.length === other.users?.length && (one.users ?? []).every((user, at) => user.path === other.users![at].path && user.maybe === other.users![at].maybe && user.symbol === other.users![at].symbol);
 /** Plain text for a terminal, a pull request or an agent. `limit` caps the parts listed in each area. */
 export function describeChangeset(changeset: Changeset, options: { limit?: number; nameOf?: (id: string) => string; /** Leave out pieces of code, for a text that may hold none. */ code?: boolean } = {}): string {
   const { limit = 8, code = true, nameOf: name = id => id.replace(/^(?:file|function):/, "") } = options;

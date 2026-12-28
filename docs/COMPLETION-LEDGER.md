@@ -48,12 +48,13 @@ Status on 2026-12-28. One row for each part of the completion plan. "Automated" 
 | L26 | Import scanner, test and crash reports | Verified | `packages/core/src/findings.ts` | Automated | SARIF, JUnit XML and stack traces. A crash is placed, its cause is not claimed |
 | L27 | Find unused code, circular imports and repeated code | Verified | `packages/analyzer/src/inspect.ts` | Automated, in VS Code, and [compared with the TypeScript compiler](../benchmarks/README.md#unused-code-and-circles) | TypeScript and JavaScript only. Repeated code was not judged by anything independent |
 | L41 | Say when a tool found here has a newer version, a security notice or no maintainer | Verified | `packages/cli/src/updates.ts` | Automated with a pretend GitHub, and one real question | Only on request, only for tools in Revim's own list, and only what GitHub publishes. It does not know which version is installed |
+| L42 | Compare what uses what with other tools | Verified | `scripts/bench/others/` | [Measured](../benchmarks/README.md#compared-with-gitnexus-and-serena) on eight projects against GitNexus 1.6.12 and Serena 2.1.0, with the TypeScript checker as judge | One question, one computer, TypeScript only. Six of the eight projects were used to improve Revim |
 
 ## Not built
 
 | ID | Requirement | Why it is not here |
 |---|---|---|
-| L30 | Comparing harnesses or other tools by measurement | Harnesses need many paid runs with real agents, and only small ones were approved. Other tools have not been installed or run yet |
+| L30 | Comparing harnesses by measurement, and other tools on more than one question | Harnesses need many paid runs with real agents, and only small ones were approved. GitNexus and Serena were compared on one question (L42) |
 | L31 | Watching for new tool versions and advisories by itself | Needs scheduled network access. `revim updates` looks when someone asks (L41) |
 | L32 | Community submissions beyond a pull request | Needs maintainers who review them |
 | L33 | Projection of a design system on the map | Not started |

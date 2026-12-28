@@ -213,24 +213,35 @@ function lookup(flow: Flow): Definitions {
 export class UseGraph {
   /** Only definitions that use something. Most do not, and looking those up when needed keeps a save quick. */
   private readonly uses = new Map<string, string[]>();
+  /** The same and what could be used as well, because a whole module is handed on or an imported name was not found. */
+  private readonly reaches = new Map<string, string[]>();
+  private readonly loose = new Map<string, Set<string>>();
   private readonly usedBy = new Map<string, string[]>();
+  /** Filled while one name is looked up: definitions that stand for a whole file. */
+  private guesses = new Set<string>();
 
   constructor(private readonly facts: Map<string, SourceFacts>, private readonly resolve: (file: string, reference: { specifier: string; line: number }) => string | undefined) {
     for (const [file, fact] of facts) {
       if (!fact.flow) continue;
       const { byName, busy } = lookup(fact.flow);
       for (const item of busy) {
-        const from = file + SEPARATOR + item.name, targets = new Set<string>();
+        const from = file + SEPARATOR + item.name, targets = new Set<string>(), sure = new Set<string>();
         for (const name of item.uses) {
           const binding = Object.hasOwn(fact.flow.bindings, name) && !byName.has(name) ? fact.flow.bindings[name] : undefined;
-          if (!binding) targets.add(file + SEPARATOR + name);
-          else for (const id of this.behindBinding(file, binding, new Set())) targets.add(id);
+          if (!binding) { targets.add(file + SEPARATOR + name); sure.add(file + SEPARATOR + name); continue; }
+          this.guesses.clear();
+          for (const id of this.behindBinding(file, binding, new Set())) { targets.add(id); if (!this.guesses.has(id)) sure.add(id); }
         }
-        targets.delete(from);
-        if (targets.size) this.uses.set(from, [...targets]);
+        targets.delete(from); sure.delete(from);
+        if (!targets.size) continue;
+        const all = [...targets];
+        this.reaches.set(from, all);
+        if (sure.size) this.uses.set(from, sure.size === all.length ? all : [...sure]);
+        if (sure.size !== all.length) this.loose.set(from, new Set(all.filter(id => !sure.has(id))));
       }
     }
-    for (const [from, targets] of this.uses) for (const target of targets) { const list = this.usedBy.get(target); if (list) list.push(from); else this.usedBy.set(target, [from]); }
+    this.guesses.clear();
+    for (const [from, targets] of this.reaches) for (const target of targets) { const list = this.usedBy.get(target); if (list) list.push(from); else this.usedBy.set(target, [from]); }
   }
 
   private definition(id: string) {
@@ -265,7 +276,8 @@ export class UseGraph {
     seen.add(key);
     if (!flow) return [file + SEPARATOR];
     if (name === "") return lookup(flow).byName.has("") ? [file + SEPARATOR] : [];
-    const everything = () => flow.modules ? flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name) : [...flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name), ...Object.values(flow.exports).flatMap(item => typeof item === "string" ? [] : follow(item)), ...flow.stars.flatMap(star => follow({ ...star, name: "*" }))];
+    const guess = (ids: string[]) => { for (const id of ids) this.guesses.add(id); return ids; };
+    const everything = () => guess(flow.modules ? flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name) : [...flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name), ...Object.values(flow.exports).flatMap(item => typeof item === "string" ? [] : follow(item)), ...flow.stars.flatMap(star => follow({ ...star, name: "*" }))]);
     const follow = (item: Binding): string[] => { if (flow.modules) return this.behindBinding(file, item, seen); const target = this.resolve(file, item); return target ? this.exported(target, item.name, seen) : []; };
     if (name === "*") return everything();
     // `m.one`, where `m` is itself passed on as a whole module. Otherwise the part belongs to `m`.
@@ -322,14 +334,14 @@ export class UseGraph {
     return open;
   }
 
-  /** Every definition that uses this one, nearest first. `distance` 1 names it directly. */
+  /** Every definition that uses this one, nearest first, and then those that only could. `distance` 1 names it directly. */
   usersOf(file: string, name: string): CodeUser[] {
     const start = file + SEPARATOR + name, distance = new Map([[start, 0]]), queue = [start], found: CodeUser[] = [];
-    for (let at = 0; at < queue.length && found.length < MAX_USERS; at += 1) for (const user of this.usedBy.get(queue[at]) ?? []) {
-      if (distance.has(user)) continue;
+    for (const maybe of [false, true]) for (let at = 0; at < queue.length && found.length < MAX_USERS; at += 1) for (const user of this.usedBy.get(queue[at]) ?? []) {
+      if (distance.has(user) || !maybe && this.loose.get(user)?.has(queue[at])) continue;
       distance.set(user, distance.get(queue[at])! + 1); queue.push(user);
       const [path, symbol] = user.split(SEPARATOR);
-      found.push({ path, symbol, line: this.definition(user)?.line ?? 1, distance: distance.get(user)! });
+      found.push({ path, symbol, line: this.definition(user)?.line ?? 1, distance: distance.get(user)!, ...(maybe ? { maybe } : {}) });
     }
     return found;
   }
@@ -340,16 +352,16 @@ export class UseGraph {
    */
   relies(): Map<string, string> {
     const summary = new Map<string, string>(), order = new Map<string, number>(), low = new Map<string, number>(), stack: string[] = [], waiting = new Set<string>();
-    for (const root of this.uses.keys()) {
+    for (const root of this.reaches.keys()) {
       if (order.has(root)) continue;
       const work: Array<{ id: string; next: number }> = [{ id: root, next: 0 }];
       while (work.length) {
-        const top = work[work.length - 1], targets = this.uses.get(top.id) ?? [];
+        const top = work[work.length - 1], targets = this.reaches.get(top.id) ?? [];
         if (top.next === 0) { order.set(top.id, order.size); low.set(top.id, order.get(top.id)!); stack.push(top.id); waiting.add(top.id); }
         if (top.next < targets.length) {
           const target = targets[top.next]; top.next += 1;
           // A definition that uses nothing else is summed up by its own digest.
-          if (!this.uses.has(target)) continue;
+          if (!this.reaches.has(target)) continue;
           if (!order.has(target)) work.push({ id: target, next: 0 });
           else if (waiting.has(target)) low.set(top.id, Math.min(low.get(top.id)!, order.get(target)!));
           // The first visit is told by `next` being 0, so a node is only entered once.
@@ -361,7 +373,7 @@ export class UseGraph {
         if (low.get(top.id) !== order.get(top.id)) continue;
         const circle = stack.splice(stack.indexOf(top.id)), inside = new Set(circle);
         circle.forEach(id => waiting.delete(id));
-        const outside = new Set(circle.flatMap(id => this.uses.get(id) ?? []).filter(id => !inside.has(id)).map(id => summary.get(id) ?? this.print(id)));
+        const outside = new Set(circle.flatMap(id => this.reaches.get(id) ?? []).filter(id => !inside.has(id)).map(id => summary.get(id) ?? this.print(id)));
         const value = digest([...circle.map(id => this.print(id)).sort(), ...[...outside].sort()].join("\n"));
         circle.forEach(id => summary.set(id, value));
       }
@@ -370,7 +382,7 @@ export class UseGraph {
     for (const [file, fact] of this.facts) {
       if (!fact.flow) continue;
       const own = file + SEPARATOR, used = new Set<string>();
-      for (const item of lookup(fact.flow).busy) for (const id of this.uses.get(own + item.name) ?? []) if (!id.startsWith(own)) used.add(summary.get(id) ?? this.print(id));
+      for (const item of lookup(fact.flow).busy) for (const id of this.reaches.get(own + item.name) ?? []) if (!id.startsWith(own)) used.add(summary.get(id) ?? this.print(id));
       if (used.size) result.set(file, digest([...used].sort().join("\n")));
     }
     return result;

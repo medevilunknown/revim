@@ -36,7 +36,7 @@ The projects named in the specification. Facts about repositories come from the 
 
 Connect to coding agents through MCP. Import SCIP when precise symbols are needed. Run scanners and linters as separate programs and show their findings on the map. Build none of these again.
 
-**Alternatives:** build on GitNexus (licence unclear) or CodeGraph (MIT). Both would bring a larger graph and still need the requirement layer.
+**Alternatives:** build on GitNexus (noncommercial licence) or CodeGraph (MIT). Both would bring a larger graph and still need the requirement layer.
 
 **Risks:** any of these projects could add requirements quickly. Revim's defence is an open format and honest states, not secrecy.
 
@@ -52,7 +52,7 @@ Connect to coding agents through MCP. Import SCIP when precise symbols are neede
 
 | Project | Licence | Latest release | Last push | Note |
 |---|---|---|---|---|
-| [abhigyanpatwari/GitNexus](https://github.com/abhigyanpatwari/GitNexus) | Not recognised | v1.6.12, 2026-09-12 | 2026-12-26 | Repository graph for agents and a browser view |
+| [abhigyanpatwari/GitNexus](https://github.com/abhigyanpatwari/GitNexus) | PolyForm Noncommercial 1.0.0 | v1.6.12, 2026-09-12 | 2026-12-26 | Repository graph for agents and a browser view |
 | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | Apache-2.0 | v0.9.133, 2026-12-23 | 2026-12-23 | Repository graph for agents |
 | [KnowifyLab/Understand-Anything](https://github.com/KnowifyLab/Understand-Anything) | MIT | v2.10.6, 2026-12-17 | 2026-12-23 | Generated graph and tours of a codebase |
 | [ahmedkhaleel2004/gitdiagram](https://github.com/ahmedkhaleel2004/gitdiagram) | MIT | None | 2026-12-26 | Diagram from a GitHub address |

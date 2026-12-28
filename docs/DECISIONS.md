@@ -187,3 +187,9 @@ This replaces "no totals" in decision 32. The danger named there was adding a pr
 ## 42. Tools are looked up only when someone asks (2026-12-28)
 
 `revim updates` asks GitHub about the tools found here that are in Revim's own list. A project's own tool descriptions are left out, because they could name any repository. There is no schedule and no agent tool for it, so opening a project never sends anything. Revim does not claim that an update is needed, because it does not know which version is installed.
+
+## 43. "Uses" and "could use" are two statements (2026-12-28)
+
+This changes a part of decision 35. When code hands on a whole library as one value, any part of it could be used there. Revim counted all of it as used, which made two of three stated uses in zod wrong. Now a use is stated only where the code names the definition. The rest is listed after it as "could also be used by".
+
+**"Check again" still follows both.** A confirmation that is doubted for nothing costs a look, and one that is wrongly kept hides a mistake. So earlier confirmations also keep their value. Unused code follows both as well, because something that could be used must not be called unused. **Limit:** in a library that is handed on as a whole, the second list can be long and mostly wrong.

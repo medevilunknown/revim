@@ -131,6 +131,29 @@ export function checkerUses(root, sources, configs = []) {
   return { uses, definitions, unread };
 }
 
+/** Definitions that a file imports or passes on by name, used or not, as `file# > file#name`. */
+export function mentions(root, sources, configs = []) {
+  const known = new Set(sources.map(source => source.path)), resolve = resolver(root, known, configs), found = new Set();
+  const options = { target: 99, module: 99, moduleResolution: 100, jsx: 1, allowImportingTsExtensions: true, noLib: true, types: [], skipLibCheck: true, noEmit: true };
+  const host = { ...ts.createCompilerHost(options, true), resolveModuleNameLiterals: (names, file) => names.map(name => resolve(name.text, file)) };
+  const program = ts.createProgram(sources.map(source => path.join(root, source.path)), options, host), checker = program.getTypeChecker();
+  for (const { path: file } of sources) {
+    const visit = node => {
+      if (ts.isIdentifier(node) && (ts.isImportSpecifier(node.parent) || ts.isExportSpecifier(node.parent) || ts.isImportClause(node.parent) || ts.isExportAssignment(node.parent))) {
+        let symbol = ts.isExportSpecifier(node.parent) ? checker.getExportSpecifierLocalTargetSymbol(node.parent) : checker.getSymbolAtLocation(node);
+        if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+        for (const declared of symbol?.declarations ?? []) {
+          const target = path.relative(root, declared.getSourceFile().fileName).split(path.sep).join("/");
+          if (known.has(target) && target !== file && isTop(declared) && declared.name && ts.isIdentifier(declared.name)) found.add(`${key(file, "")} > ${key(target, declared.name.text)}`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(program.getSourceFile(path.join(root, file)));
+  }
+  return found;
+}
+
 /** Everything that uses one definition, directly or through others. */
 export function usersThrough(uses) {
   const usedBy = new Map();
