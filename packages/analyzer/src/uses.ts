@@ -3,6 +3,8 @@ import type { CodeUser } from "@revim/core";
 import ts from "typescript";
 import { ClassIndex, type ClassFacts } from "./classes.js";
 import type { CsFacts } from "./csflow.js";
+import type { GoFacts } from "./goflow.js";
+import { GoIndex } from "./goindex.js";
 import { CsIndex } from "./csindex.js";
 import { digest, type SourceFacts } from "./facts.js";
 
@@ -22,7 +24,7 @@ export interface Flow {
   /** Further imports of the same name, as in the branches of an `if`. */
   others?: Record<string, Binding[]>;
   /** For a language of classes: what they contain, and what each part asks of others. An empty use stands for these. */
-  classes?: ClassFacts | CsFacts;
+  classes?: ClassFacts | CsFacts | GoFacts;
 }
 
 const MAX_DEFINITIONS = 2000;
@@ -225,16 +227,16 @@ export class UseGraph {
   /** Filled while one name is looked up: definitions that stand for a whole file. */
   private guesses = new Set<string>();
 
-  constructor(private readonly facts: Map<string, SourceFacts>, private readonly resolve: (file: string, reference: { specifier: string; line: number }) => string | undefined) {
-    const java: Array<[string, ClassFacts]> = [], csharp: Array<[string, CsFacts]> = [];
-    for (const [file, { flow }] of facts) if (flow?.classes) { if ("language" in flow.classes) csharp.push([file, flow.classes]); else java.push([file, flow.classes]); }
-    const inJava = new ClassIndex(java), inCsharp = new CsIndex(csharp);
+  constructor(private readonly facts: Map<string, SourceFacts>, private readonly resolve: (file: string, reference: { specifier: string; line: number; whole?: true }) => string | undefined) {
+    const java: Array<[string, ClassFacts]> = [], csharp: Array<[string, CsFacts]> = [], go: Array<[string, GoFacts]> = [];
+    for (const [file, { flow }] of facts) if (flow?.classes) { if (!("language" in flow.classes)) java.push([file, flow.classes]); else if (flow.classes.language === "go") go.push([file, flow.classes]); else csharp.push([file, flow.classes]); }
+    const inJava = new ClassIndex(java), inCsharp = new CsIndex(csharp), inGo = new GoIndex(go, (file, reference) => resolve(file, { ...reference, whole: true }));
     for (const [file, fact] of facts) {
       if (!fact.flow) continue;
       const { byName, busy } = lookup(fact.flow);
       for (const item of busy) {
         const from = file + SEPARATOR + item.name, targets = new Set<string>(), sure = new Set<string>();
-        if (fact.flow.classes) for (const id of ("language" in fact.flow.classes ? inCsharp : inJava).uses(file, item.name)) { targets.add(id); sure.add(id); }
+        if (fact.flow.classes) for (const id of (!("language" in fact.flow.classes) ? inJava : fact.flow.classes.language === "go" ? inGo : inCsharp).uses(file, item.name)) { targets.add(id); sure.add(id); }
         for (const name of item.uses) {
           if (!name && fact.flow.classes) continue;
           const binding = Object.hasOwn(fact.flow.bindings, name) && !byName.has(name) ? fact.flow.bindings[name] : undefined;

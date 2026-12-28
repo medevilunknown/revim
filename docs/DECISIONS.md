@@ -233,3 +233,11 @@ JSON is read by TypeScript's parser. YAML has a small reader of its own for what
 **Why:** Files of one C# namespace use each other without saying so, and Revim used to show them as unconnected. Microsoft's compiler needs .NET and all packages of the project. It is used to check the reader instead: see [Accuracy](../benchmarks/README.md#accuracy).
 
 **Cost:** About 860 lines to maintain. Operators, implicit conversions and generated code are not followed. An edit takes 170 to 320 ms with 2,000 full-size files, which misses the target of 100 ms.
+
+## 49. Go is parsed completely, with types (2026-12-28)
+
+**Decision:** Go gets a full parser and its own type rules, unlike the looser readers for Java and C# (decisions 47 and 48). It knows embedded types, type parameters and what a call gives back. A file that cannot be parsed is not followed at all. A definition that exists once for each system, as in `open_linux.go` and `open_windows.go`, is linked only from files that are built together with it.
+
+**Why:** The grammar of Go is small and changes rarely, so a full parser is no larger than a loose one and misses less. Go's own type checker needs Go installed. It is used to check the reader instead: see [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** About 880 lines to maintain, and new Go syntax has to be added by hand. What a library gives back is only known for a few common functions. An edit takes 280 to 400 ms with 2,000 full-size files, which misses the target of 100 ms.

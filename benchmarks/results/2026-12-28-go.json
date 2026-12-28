@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-28",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "v22.13.1",
+    "go": "1.26.1"
+  },
+  "command": "npm run benchmark:classes -- <source folders>",
+  "truth": "Go's own type checker (go/types), for 16 systems. No code of the projects was run",
+  "limits": "Packages from outside were not present. Uses the type checker could not decide are left out, and so are files that only build with special settings",
+  "projects": [
+    {
+      "project": "cobra",
+      "commit": "7e347144575b042e329f09a3d14110197f6d293a",
+      "usedWhileFixing": true,
+      "files": 36,
+      "milliseconds": 189,
+      "types": {
+        "expected": 1754,
+        "found": 1755,
+        "right": 1754,
+        "precision": 0.9994301994301994,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 1141,
+        "found": 1141,
+        "right": 1141,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 3713,
+        "found": 3714,
+        "right": 3713,
+        "precision": 0.9997307485191168,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "gin",
+      "commit": "83c3daf63456e7c05774e27678c345cad2f11a8d",
+      "usedWhileFixing": true,
+      "files": 104,
+      "milliseconds": 233,
+      "types": {
+        "expected": 3415,
+        "found": 3416,
+        "right": 3415,
+        "precision": 0.9997072599531616,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 2544,
+        "found": 2544,
+        "right": 2544,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 6018,
+        "found": 6019,
+        "right": 6017,
+        "precision": 0.9996677188901811,
+        "recall": 0.9998338318378198
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "lo",
+      "commit": "9996d8ff5bfce14fb6e906ba3dc710b0ee58a415",
+      "usedWhileFixing": true,
+      "files": 106,
+      "milliseconds": 346,
+      "types": {
+        "expected": 3132,
+        "found": 3132,
+        "right": 3132,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 2810,
+        "found": 2810,
+        "right": 2810,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 4021,
+        "found": 4021,
+        "right": 4021,
+        "precision": 1,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "chi",
+      "commit": "7a71d40988a63728d8a700c0667325ed29fd3933",
+      "usedWhileFixing": false,
+      "files": 91,
+      "milliseconds": 107,
+      "types": {
+        "expected": 1076,
+        "found": 1076,
+        "right": 1076,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 708,
+        "found": 708,
+        "right": 708,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 2054,
+        "found": 2054,
+        "right": 2054,
+        "precision": 1,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "bbolt",
+      "commit": "eeed89eccab9a8ebfe00e5f6f18d5bbce20148e5",
+      "usedWhileFixing": false,
+      "files": 126,
+      "milliseconds": 186,
+      "types": {
+        "expected": 2961,
+        "found": 2961,
+        "right": 2961,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 2298,
+        "found": 2298,
+        "right": 2298,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 6976,
+        "found": 6976,
+        "right": 6976,
+        "precision": 1,
+        "recall": 1
+      },
+      "notFollowed": 0
+    }
+  ],
+  "speed": {
+    "command": "npm run benchmark:classes -- --speed <source folders>",
+    "about": "The project repeated under other names up to 2,000 files; median of 11 edits",
+    "results": [
+      {
+        "project": "gin",
+        "files": 2000,
+        "lines": 518744,
+        "firstMs": 3685,
+        "updateMs": 336
+      },
+      {
+        "project": "cobra",
+        "files": 2000,
+        "lines": 938212,
+        "firstMs": 5819,
+        "updateMs": 400
+      },
+      {
+        "project": "bbolt",
+        "files": 2000,
+        "lines": 426104,
+        "firstMs": 3108,
+        "updateMs": 281
+      }
+    ]
+  }
+}
