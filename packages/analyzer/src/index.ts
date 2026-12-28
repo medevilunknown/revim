@@ -220,7 +220,8 @@ function addTables(facts: Map<string, SourceFacts>, nodes: Map<string, RevimNode
 export { isCompatibleDocument, mergeGeneratedDocument } from "./merge.js";
 export { describeCode, findRenames } from "@revim/core";
 export * from "./languages.js";
-export { codeChanges, sourceChanges } from "./semantics.js";
+export { codeChanges, settingsChanges, sourceChanges } from "./semantics.js";
+export { MAX_SETTINGS_BYTES, MAX_SETTINGS_FILES, isSettingsFile } from "./settings.js";
 export { UseGraph } from "./uses.js";
 export { inspectCode, type InspectionFinding } from "./inspect.js";
 export { compileTemplate, readPack, type LanguagePack } from "./packs.js";

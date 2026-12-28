@@ -2,46 +2,12 @@
 import { redact, type CodeByPath, type CodeChange, type CodeChangeKind } from "@revim/core";
 import ts from "typescript";
 import { codeOnly, digest, type LanguageAdapter, type Masking, type SourceFacts, type SourceInput } from "./facts.js";
-import { languageSet, type LanguageSet } from "./languages.js";
+import { isFormat, languageSet, type LanguageSet } from "./languages.js";
+import { MAX_ALIGN, MAX_CHANGES, MAX_FOUND, MAX_USERS_LISTED, SECRET_NAME, align, cut, flatten, focus, lastWord, numberNote, secretText, type Piece } from "./pieces.js";
+import { compareSettings, isSettingsFile, readsAsSettings } from "./settings.js";
 import type { UseGraph } from "./uses.js";
 
-/** Many are collected so that the weightiest can be kept. */
-const MAX_FOUND = 400, MAX_CHANGES = 40, MAX_USERS_LISTED = 12, MAX_TEXT = 160, MAX_ALIGN = 250_000;
 const DEFAULT_SET = languageSet();
-type Piece = Omit<CodeChange, "read" | "users" | "moreUsers">;
-
-const SECRET_NAME = /pass(?:word|wd|phrase)?$|secret|token|credential|api[-_]?key|private[-_]?key|access[-_]?key|signing[-_]?key|encryption[-_]?key/i;
-/** A long run of letters and digits without words is more likely a key than text. */
-const secretText = (text: string) => redact(text).count > 0 || /^[\w+/=-]{24,}$/.test(text) && /\d/.test(text) && /[a-z]/i.test(text);
-const lastWord = (name: string | undefined) => name?.split(".").at(-1) ?? "";
-const flatten = (text: string) => text.replace(/\s+/g, " ").trim();
-const cut = (text: string) => { const flat = flatten(text); return flat.length > MAX_TEXT ? `${flat.slice(0, MAX_TEXT - 1)}…` : flat; };
-/** Two texts, each short enough to read, around the place where they differ. */
-function focus(before: string, after: string): [string, string] {
-  if (before.length <= MAX_TEXT && after.length <= MAX_TEXT) return [before, after];
-  const around = 40, shortest = Math.min(before.length, after.length);
-  let start = 0, end = 0;
-  while (start < shortest && before[start] === after[start]) start += 1;
-  while (end < shortest - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end += 1;
-  const from = Math.max(0, start - around), part = (text: string) => { const to = Math.min(text.length, text.length - end + around, from + MAX_TEXT); return `${from ? "…" : ""}${text.slice(from, to)}${to < text.length ? "…" : ""}`; };
-  return [part(before), part(after)];
-}
-
-const round = (value: number) => Number(value.toPrecision(3)).toString();
-function span(milliseconds: number): string {
-  const units: Array<[number, string]> = [[86_400_000 * 2, "day"], [3_600_000, "hour"], [60_000, "minute"], [1000, "second"]];
-  for (const [size, name] of units) { const one = name === "day" ? 86_400_000 : size; if (milliseconds >= size) { const count = round(milliseconds / one); return `${count} ${name}${count === "1" ? "" : "s"}`; } }
-  return `${round(milliseconds)} milliseconds`;
-}
-/** What two numbers say by themselves. A unit is only read from the end of the name. */
-function numberNote(name: string | undefined, before: number, after: number, shown: boolean): string | undefined {
-  const notes: string[] = [];
-  if (!shown) notes.push(`${before}, now ${after}`);
-  if (before > 0 && after > 0) notes.push(after > before ? `${round(after / before)} times as much` : `${round(after / before * 100)}% of what it was`);
-  const last = lastWord(name), unit = /(?:_ms|Ms|_millis|Millis|Milliseconds|_MS|_MILLISECONDS|_milliseconds)$/.test(last) ? 1 : /(?:_seconds|Seconds|_secs?|Secs?|_SECONDS|_SECS?|^seconds)$/.test(last) ? 1000 : /(?:Minutes|_minutes|_MINUTES|^minutes)$/.test(last) ? 60_000 : 0;
-  if (unit && before > 0 && after > 0) notes.push(`${span(before * unit)}, now ${span(after * unit)}, going by the name`);
-  return notes.length ? notes.join(". ") : undefined;
-}
 
 // ---- JavaScript and TypeScript, by their syntax tree --------------------------------------------
 class Tree {
@@ -56,7 +22,7 @@ class Tree {
   get broken(): boolean { return ((this.source as ts.SourceFile & { parseDiagnostics?: readonly unknown[] }).parseDiagnostics ?? []).length > 0; }
   children(node: ts.Node): ts.Node[] {
     let list = this.lists.get(node);
-    if (!list) { list = []; const add = (child: ts.Node) => { if (child.kind !== ts.SyntaxKind.EmptyStatement && child.kind !== ts.SyntaxKind.EndOfFileToken) list!.push(plain(child)); }; ts.forEachChild(node, add); this.lists.set(node, list); }
+    if (!list) { list = []; const add = (child: ts.Node) => { if (!(ts.isJsxExpression(child) && !child.expression) && child.kind !== ts.SyntaxKind.EmptyStatement && child.kind !== ts.SyntaxKind.EndOfFileToken) list!.push(plain(child)); }; ts.forEachChild(node, add); this.lists.set(node, list); }
     return list;
   }
   /** Equal for code that differs only in comments, spacing, quotes or brackets. */
@@ -130,32 +96,6 @@ const isTest = (node: ts.Node): boolean => isLogic(node) || ts.isPrefixUnaryExpr
 /** The question an `if`, a loop or `? :` asks. */
 const isAsked = (node: ts.Node): boolean => { let { parent } = node, child = node; while (parent && ts.isParenthesizedExpression(parent)) { child = parent; parent = parent.parent; } return Boolean(parent) && ((ts.isIfStatement(parent) || ts.isWhileStatement(parent) || ts.isDoStatement(parent)) && parent.expression === child || (ts.isForStatement(parent) || ts.isConditionalExpression(parent)) && parent.condition === child); };
 const terms = (node: ts.Node, operator: ts.SyntaxKind): ts.Node[] => { node = bare(node); return ts.isBinaryExpression(node) && node.operatorToken.kind === operator ? [...terms(node.left, operator), ...terms(node.right, operator)] : [node]; };
-
-/** Pairs the items of two lists. Equal ones first; what is left between them is paired in order when it is the same kind of thing. */
-function align<T>(left: T[], right: T[], equal: (a: T, b: T) => boolean, alike: (a: T, b: T) => boolean): Array<[T | undefined, T | undefined]> | undefined {
-  let start = 0, end = 0;
-  while (start < left.length && start < right.length && equal(left[start], right[start])) start += 1;
-  while (end < left.length - start && end < right.length - start && equal(left[left.length - 1 - end], right[right.length - 1 - end])) end += 1;
-  const a = left.slice(start, left.length - end), b = right.slice(start, right.length - end);
-  if (a.length * b.length > MAX_ALIGN) return a.length === b.length ? a.map((item, at) => [item, b[at]]) : undefined;
-  const lengths = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
-  for (let i = a.length - 1; i >= 0; i -= 1) for (let j = b.length - 1; j >= 0; j -= 1) lengths[i][j] = equal(a[i], b[j]) ? lengths[i + 1][j + 1] + 1 : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
-  const pairs: Array<[T | undefined, T | undefined]> = [];
-  let gone: T[] = [], come: T[] = [];
-  const flush = () => {
-    for (const item of gone) { const at = come.findIndex(other => alike(item, other)); if (at < 0) pairs.push([item, undefined]); else { for (const extra of come.splice(0, at)) pairs.push([undefined, extra]); pairs.push([item, come.shift()]); } }
-    for (const item of come) pairs.push([undefined, item]);
-    gone = []; come = [];
-  };
-  let i = 0, j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && equal(a[i], b[j])) { flush(); i += 1; j += 1; }
-    else if (j >= b.length || i < a.length && lengths[i + 1][j] >= lengths[i][j + 1]) { gone.push(a[i]); i += 1; }
-    else { come.push(b[j]); j += 1; }
-  }
-  flush();
-  return pairs;
-}
 
 interface Place { in?: string; name?: string }
 function compareTrees(old: Tree, now: Tree): Piece[] {
@@ -239,7 +179,7 @@ function compareTrees(old: Tree, now: Tree): Piece[] {
       if (x.kind !== y.kind) return isExpression(x) && isExpression(y) && !isStep(x) && !isStep(y) || ts.isTypeNode(x) && ts.isTypeNode(y);
       const names = [stepName(x), stepName(y)];
       return !isStep(x) || names[0] === names[1] && (!ts.isExpressionStatement(x) || !ts.isExpressionStatement(y) || headOf(x.expression) === headOf(y.expression));
-    });
+    }, (x, y) => { const subject = subjectOf(old, x); return subject !== undefined && subject === subjectOf(now, y); });
     if (!pairs) { found.push({ kind: "formula", ...place, note: "Too much is different to list", line: now.line(b) }); return; }
     // The parts are the same, so the difference is in the piece itself: `a++` and `a--`, or `let` and `const`.
     if (pairs.every(([x, y]) => x && y && old.key(x) === now.key(y))) { add("formula", place, a, b); return; }
@@ -269,6 +209,16 @@ function compareTrees(old: Tree, now: Tree): Piece[] {
   return found;
 }
 const isExpression = (node: ts.Node): boolean => ts.isExpression(node) && !ts.isTypeNode(node);
+/** What a step such as `assert.equal(fee(), 5)` or `expect(fee()).toBe(5)` is about, whichever method it calls. */
+function subjectOf(tree: Tree, step: ts.Node): string | undefined {
+  const call = ts.isExpressionStatement(step) ? ts.isAwaitExpression(step.expression) ? step.expression.expression : step.expression : undefined;
+  if (!call || !ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return undefined;
+  let target: ts.Node = call.expression.expression;
+  // `expect(x).not` and `expect(x).resolves` are about `x` too.
+  while (ts.isPropertyAccessExpression(target)) target = target.expression;
+  const about = ts.isCallExpression(target) ? target.arguments[0] : call.arguments[0];
+  return about && `${tree.key(target)} ${tree.key(about)}`;
+}
 const headOf = (node: ts.Expression): string => ts.isCallExpression(node) || ts.isAwaitExpression(node) ? headOf(node.expression as ts.Expression) : ts.isPropertyAccessExpression(node) ? `${headOf(node.expression)}.${node.name.text}` : ts.isIdentifier(node) ? node.text : ts.isBinaryExpression(node) ? headOf(node.left) : String(node.kind);
 
 // ---- Every other language, line by line ---------------------------------------------------------
@@ -332,6 +282,10 @@ function usersOfChange(file: string, change: Piece, uses: UseGraph | undefined):
 export function codeChanges(file: string, before: string, after: string, uses?: UseGraph, languages: LanguageSet = DEFAULT_SET): CodeChange[] {
   if (before === after) return [];
   const language = languages.of(file, after);
+  if (readsAsSettings(file) && (language ? isFormat(language) : isSettingsFile(file))) {
+    const found = compareSettings(file, before, after) ?? (/\.json$/i.test(file) ? [] : compareText(before, after, YAML, []));
+    return weightiest(found).map(change => ({ ...change, read: "text" }));
+  }
   if (!language) return [];
   const script = language.id === "typescript" || language.pack?.readAs?.id === "typescript";
   if (script) {
@@ -348,6 +302,7 @@ export function codeChanges(file: string, before: string, after: string, uses?: 
 /** Small changes to a rule or a value often matter more than many new lines, so they come first. */
 const WEIGHT: CodeChangeKind[] = ["condition", "value", "removed", "formula", "type", "added", "order"];
 const weightiest = (changes: Piece[]): Piece[] => [...changes].sort((a, b) => WEIGHT.indexOf(a.kind) - WEIGHT.indexOf(b.kind) || a.line - b.line).slice(0, MAX_CHANGES);
+const YAML: Masking = { line: ["#"], quotes: ["'", '"'] };
 const DEFAULT_STYLE: Record<string, Masking> = { sql: { line: ["--"], block: ["/*", "*/"], quotes: ["'", '"'] } };
 /** Python's own list also names methods, as `Shop.open`. A constant is a definition there, and holds no steps. */
 function symbolsOf(language: LanguageAdapter, file: string, content: string): SourceFacts["symbols"] {
@@ -355,6 +310,16 @@ function symbolsOf(language: LanguageAdapter, file: string, content: string): So
   return flow?.modules ? flow.definitions.filter(item => item.name && /^\s*(?:@|(?:async\s+)?def\b|class\b)/.test(lines[item.line - 1] ?? "")).map(({ name, line }) => ({ name, line })) : symbols;
 }
 
+/** The same for settings files, which are compared but not drawn on the map. A file that says the same in another form is left out. */
+export function settingsChanges(before: SourceInput[], after: SourceInput[]): CodeByPath {
+  const old = new Map(before.map(file => [file.path, file.content])), here = new Set(after.map(file => file.path)), result: CodeByPath = Object.create(null) as CodeByPath;
+  for (const { path, content } of after) {
+    const earlier = old.get(path), changes = earlier === undefined ? [] : codeChanges(path, earlier, content);
+    if (earlier === undefined || changes.length) result[path] = { fingerprint: "", settings: earlier === undefined ? "added" : "changed", changes };
+  }
+  for (const { path } of before) if (!here.has(path)) result[path] = { fingerprint: "", settings: "removed", changes: [] };
+  return result;
+}
 /** Differences in every file that is in both versions. `renames` leads from the earlier path to the later one. */
 export function sourceChanges(before: SourceInput[], after: SourceInput[], fingerprintOf: (file: string) => string | undefined, options: { uses?: UseGraph; renames?: Map<string, string>; languages?: LanguageSet } = {}): CodeByPath {
   const origin = new Map([...options.renames ?? []].map(([from, to]) => [to.replace(/^file:/, ""), from.replace(/^file:/, "")]));

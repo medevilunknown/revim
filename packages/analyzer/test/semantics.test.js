@@ -48,7 +48,7 @@ test("braces around one step, a block that only returns, and the order of functi
 test("a value in a style sheet or a build file is named, and nothing else about its text", () => {
   assert.deepEqual(brief(":root { --accent: #f97316; }\n", ":root { --accent: #2563eb; }\n", "a.css"), ["value||--accent|#f97316|#2563eb|"]);
   assert.deepEqual(brief(".a {\n  padding: 8px; /* why */\n}\n", ".a {\n  padding: 12px;\n}\n", "a.css"), ["value||padding|8|12|1.5 times as much"]);
-  assert.deepEqual(brief("services:\n  web:\n    replicas: 3\n", "services:\n  web:\n    replicas: 1\n", "docker-compose.yml").map(item => item.split("|").slice(2, 5).join("|")), ["replicas|3|1"]);
+  assert.deepEqual(brief("services:\n  web:\n    replicas: 3\n", "services:\n  web:\n    replicas: 1\n", "docker-compose.yml").map(item => item.split("|").slice(2, 5).join("|")), ["services.web.replicas|3|1"]);
   assert.deepEqual(only(".a { color: red; }\n", ".b { color: red; }\n.c { top: 0; }\n", "a.css"), []);
   assert.doesNotMatch(JSON.stringify(only("services:\n  db:\n    password: 'hunter2'\n", "services:\n  db:\n    password: 'hunter3'\n", "docker-compose.yml")), /hunter/);
 });
@@ -248,4 +248,15 @@ test("a change says who uses it, and who could", () => {
   const { uses } = read(shop), [change] = codeChanges("lib.ts", shop["lib.ts"].replace("one = 1", "one = 5"), shop["lib.ts"], uses);
   assert.equal(change.users.filter(item => !item.maybe).length, 2);
   assert.match(describeCode(change), /Used by some in a\.ts, both in a\.ts\. Could also be used by all in a\.ts/);
+});
+test("a check in a test that became weaker is one change, with old and new together", () => {
+  const change = (before, after) => codeChanges("a.test.ts", `test("x", () => { ${before} });`, `test("x", () => { ${after} });`).map(item => [item.before, item.after]);
+  assert.deepEqual(change("assert.equal(fee(100), 5);", "assert.ok(fee(100));"), [["assert.equal(fee(100), 5)", "assert.ok(fee(100))"]]);
+  assert.deepEqual(change("expect(fee(100)).toBe(5);", "expect(fee(100)).toBeTruthy();"), [["expect(fee(100)).toBe(5)", "expect(fee(100)).toBeTruthy()"]]);
+  assert.deepEqual(change("expect(a()).not.toBe(5);", "expect(a()).not.toBeNull();"), [["expect(a()).not.toBe(5)", "expect(a()).not.toBeNull()"]]);
+  assert.deepEqual(change("expect(a()).not.toBe(5);", "expect(a()).toBe(5);").length, 1);
+  // Another subject is another check.
+  assert.deepEqual(change("assert.equal(a(), 5);", "assert.ok(b());"), [["assert.equal(a(), 5);", undefined], [undefined, "assert.ok(b());"]]);
+  // The same check with another number is the closer match.
+  assert.deepEqual(change("assert.equal(a(), 5);", "assert.ok(a()); assert.equal(a(), 6);").at(0), ["5", "6"]);
 });

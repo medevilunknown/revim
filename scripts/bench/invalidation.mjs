@@ -6,13 +6,13 @@ import { commitOf } from "./uses.mjs";
 import { checkerUses, readProject, usersThrough } from "./truth.mjs";
 
 /** The same choice every time, without favouring the start of the project. */
-function sample(items, count, seed = 7) {
+export function sample(items, count, seed = 7) {
   let state = seed;
   const next = () => { state = (state * 48271) % 2147483647; return state / 2147483647; };
   return items.map(item => [next(), item]).sort((a, b) => a[0] - b[0]).slice(0, count).map(([, item]) => item);
 }
 /** Changes the last number, text or true/false in a piece of code to another one. */
-function changed(content, { start, end }) {
+export function changed(content, { start, end }) {
   const source = ts.createSourceFile("a.tsx", content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   let last;
   const visit = node => {

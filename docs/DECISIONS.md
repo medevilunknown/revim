@@ -193,3 +193,11 @@ This replaces "no totals" in decision 32. The danger named there was adding a pr
 This changes a part of decision 35. When code hands on a whole library as one value, any part of it could be used there. Revim counted all of it as used, which made two of three stated uses in zod wrong. Now a use is stated only where the code names the definition. The rest is listed after it as "could also be used by".
 
 **"Check again" still follows both.** A confirmation that is doubted for nothing costs a look, and one that is wrongly kept hides a mistake. So earlier confirmations also keep their value. Unused code follows both as well, because something that could be used must not be called unused. **Limit:** in a library that is handed on as a whole, the second list can be long and mostly wrong.
+
+## 44. Settings files are compared, but not drawn (2026-12-28)
+
+A changed number in a JSON or YAML file can matter more than one in code, and Revim said nothing about it. Now "What changed" names the value by its path, such as `limits.retries`. Spacing and the order of keys do not count as a change. These files stay off the map, because a project can have hundreds and Revim does not know which code reads them.
+
+JSON is read by TypeScript's parser. YAML has a small reader of its own for what settings files usually contain. Templates and other rare forms are compared line by line instead. Lock files are left out. New files that Git ignores are left out too, because they are often private. Anything that looks like a password is reported as changed and never shown. **Alternative:** a YAML library, which would be one more dependency for a format that Revim only compares.
+
+**Random changes instead of chosen ones.** Written examples say little, because the same people wrote the analyzer. `npm run benchmark:changes` makes small random changes in real projects and knows the right answer. It showed that 76% were named where the examples said 91%.

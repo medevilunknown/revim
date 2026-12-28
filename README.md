@@ -195,10 +195,10 @@ Revim is an early version. This table separates what works from what is only pla
 | Goals, requirements and checks | Works |
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
 | What changed since a commit, in words and on the map | Works |
-| Which value, condition or calculation changed inside a file, old and new | Works for TypeScript and JavaScript by their parser. Other languages are compared line by line |
+| Which value, condition or calculation changed inside a file, old and new | Works for TypeScript and JavaScript by their parser, and for JSON and YAML settings by the path to each value. Other languages are compared line by line. [Measured](benchmarks/README.md#accuracy) on small random changes |
 | Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript, JavaScript and Python, by name. [Checked against the TypeScript checker and Python's own parser](benchmarks/README.md#accuracy). Code that hands on a whole library is listed apart, as "could also be used by". A value passed along at run time is not followed |
 | Handing a selection to an agent, with the context shown first | Works |
-| Notes about decisions, rules, facts and failed attempts, which stop counting when their code changes | Works in the Vision panel, `revim memory` and for agents. Only a person can approve one |
+| Notes about decisions, rules, facts and failed attempts, which stop counting when their code changes | Works in the Vision panel, `revim memory` and for agents. Only a person can approve one. [Measured](benchmarks/README.md#accuracy) on eight projects |
 | Unused code, circular imports and repeated code | Works for TypeScript and JavaScript, on request. [Checked against the compiler](benchmarks/README.md#unused-code-and-circles) on five projects |
 | What the agent did, and what it changed in the code | Works for Claude Code in the chat. Tried with two small real runs, whose recorded numbers matched what Claude Code reported |
 | Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, and one small real run in which one Claude Code session wrote and another reviewed |
@@ -230,6 +230,7 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 - Routes are read without prefixes added in another file or an enclosing group, and Rails `resources` are not expanded.
 - Groups are guessed from folders and package descriptions until you name them.
 - Costs are only what someone recorded. Revim cannot check that a source is right, and a total is only as complete as what was recorded. Security and quality problems come only from reports you import.
+- Settings in JSON and YAML are compared, but are not on the map. Revim does not know which code reads them.
 - A note stops counting when the code it is about changes. Revim cannot tell whether the note was right in the first place.
 - "Export not used here" covers only this project. Someone who installs it as a package may use the export.
 - A renamed file keeps its place, name and group, but history still shows it as one part removed and one added.
