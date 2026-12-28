@@ -5,6 +5,7 @@ import { GraphIndex } from "./graph.js";
 import type { RevimDocument, RevimNode, RevimRelationship } from "./index.js";
 import { formatReference, type Reference } from "./references.js";
 import { COST_MAX_AGE, costLine, costsFor } from "./costs.js";
+import { compareScenarios, scenarioTotal } from "./scenarios.js";
 import { reliableMemory } from "./memory.js";
 import { redact } from "./redact.js";
 import { REQUIREMENT_STATES, requirementStatus, requirementsFor } from "./vision.js";
@@ -117,6 +118,7 @@ export function compileContext(document: RevimDocument, selection: Reference[], 
   const costs = ids.length || edges.length ? new Set(ids.flatMap(id => costsFor(document, index, id))) : new Set(document.costs ?? []);
   const priced = [...costs].map(cost => `- ${costLine(cost)} [${cost.id}]`);
   if (priced.length) priced.push(`- An amount holds for its date. After ${COST_MAX_AGE} days, look at the source again. Do not add these amounts together yourself. revim_costs has the totals that hold.`);
+  if (!ids.length && !edges.length) priced.push(...compareScenarios(document).results.map(result => `- What if, ${result.approval}: ${result.title}: ${scenarioTotal(result)}. It rests on assumed quantities, which revim_costs lists [${result.id}]`));
 
   const reaching = new Set<string>();
   for (const id of inside.size ? inside : new Set(edges.flatMap(edge => [edge.source, edge.target]))) for (const other of follow(index, id, "in").keys()) if (index.nodes.get(other)?.kind === "software:test") reaching.add(other);

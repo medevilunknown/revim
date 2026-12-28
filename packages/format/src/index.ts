@@ -1,4 +1,4 @@
-import { costProblems, memoryProblems, type RevimDocument } from "@revim/core";
+import { costProblems, scenarioProblems, memoryProblems, type RevimDocument } from "@revim/core";
 
 export interface ValidationResult {
   valid: boolean;
@@ -170,7 +170,7 @@ export function validateRevim(value: unknown): ValidationResult {
       });
     });
   }
-  for (const [name, problemsOf] of [["costs", costProblems], ["memory", memoryProblems]] as const) {
+  for (const [name, problemsOf] of [["costs", costProblems], ["scenarios", scenarioProblems], ["memory", memoryProblems]] as const) {
     const records = value[name], seen = new Set<unknown>();
     if (records !== undefined && !Array.isArray(records)) errors.push(`${name} must be an array`);
     if (Array.isArray(records)) records.forEach((item: unknown, index) => {

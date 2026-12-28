@@ -4,6 +4,7 @@ import { el, icon } from "./dom.js";
 import { nodeTitle } from "./grammar.js";
 import type { InspectorContext } from "./inspector.js";
 import type { PanelParts } from "./vision.js";
+import { createScenarios } from "./scenarios.js";
 
 /** Amount, kind, source, date and age of one cost. */
 export function costSummary(cost: RevimCost): HTMLElement {
@@ -90,6 +91,7 @@ export function createCostPanel(parts: Pick<PanelParts, "section" | "nodeRow">, 
       ...totals.map(total => el("b", {}, totalLine(total))), ...advice.map(item => el("small", {}, item)),
       leftOut.length ? el("details", { class: "cost-more" }, el("summary", {}, `Not counted: ${leftOut.length}`), ...leftOut.map(item => el("small", {}, `${item.title}: ${item.why}.`))) : null);
   }
+  const scenarios = createScenarios(ctx, document);
   /** The Costs section of the Vision panel, or nothing when there is nothing to show or do. */
   function section(): Node | string {
     const costs = document().costs ?? [], editable = !ctx.readOnly();
@@ -101,7 +103,8 @@ export function createCostPanel(parts: Pick<PanelParts, "section" | "nodeRow">, 
       costs.length ? together(costs) : null,
       costs.length ? el("div", { class: "costs" }, ...costs.map(row)) : null,
       changing ? form : editable ? el("div", { class: "chips" }, button("Add a cost", () => start(null))) : null,
-      changing || !problem.textContent ? null : el("p", { class: "form-error" }, problem.textContent));
+      changing || !problem.textContent ? null : el("p", { class: "form-error" }, problem.textContent),
+      scenarios.block());
   }
   return { section };
 }

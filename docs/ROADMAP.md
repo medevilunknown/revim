@@ -29,7 +29,7 @@ The phases of the [master specification](REVIM-MASTER-SPECIFICATION.md#part-43-d
 | 1. Reliable visualization | Done | Frame rate measurement, matrix view |
 | 2. Vision to reality | Done, first version | Contradictions |
 | 3. Independent core and integrations | Done for the terminal, MCP and HTML | A published package for other tools |
-| 4. Resources and cost | Started: inventory, budget as text, cost records with source and date, totals | Scenarios and comparisons |
+| 4. Resources and cost | Started: inventory, budget as text, cost records with source and date, totals, scenarios and comparisons | When to change the architecture |
 | 5. Agent workflow and sandbox | Started: checks run in Docker, with a test for each limit | A limit on disk space, a sandbox for agents, Podman |
 | 6. Continuous quality | Not started | Import results of existing linters |
 | 7. Security and evolution | Threat model only | Import results of existing scanners |

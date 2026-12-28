@@ -57,6 +57,8 @@ Press `V` and choose **Remember something** to note a decision, a rule, a fact o
 
 Press `V` and choose **Add a cost** to record an amount with its source and date. Revim adds up approved amounts of the same currency, period and certainty, and names what it left out. It looks up no prices.
 
+**Try quantities** shows what it would cost with, for example, 500 people who each watch 30 minutes. You can put several of these side by side.
+
 ## Find unused and repeated code
 
 Open **More actions** and choose **Look for unused and repeated code**. Revim marks the parts with code nothing uses, circular imports and code that appears twice. This works for TypeScript and JavaScript, and nothing is removed.

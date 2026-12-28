@@ -277,6 +277,21 @@ test("an agent reads costs with their source and date, and can only suggest one"
   assert.match(costs().stdout, new RegExp(`Card fees: EUR 0\\.25 per payment\\. Price\\. Source: https://example\\.com/fees, ${checkedAt}\\. Suggested by Test Agent, not approved`));
 });
 
+test("an agent suggests a scenario, and gets the sum with its assumptions instead of working it out", async t => {
+  const folder = project(t), { start, call } = connect(t, folder);
+  await start(); await call("revim_refresh");
+  const file = path.join(folder, "architecture.revim"), map = JSON.parse(fs.readFileSync(file, "utf8"));
+  const price = { id: "fee", title: "Card fees", kind: "price", amount: "0.25", currency: "EUR", per: "payment", source: "https://example.com/fees", checkedAt: new Date().toISOString().slice(0, 10), approval: "approved", statedBy: "You" };
+  fs.writeFileSync(file, JSON.stringify({ ...map, costs: [price] }));
+  const scenario = { op: "add_scenario", title: "Launch", people: "200", uses: [{ costId: "fee", units: "3", each: true, why: "last month" }] };
+  assert.match((await call("revim_edit", { edits: [{ ...scenario, uses: [{ costId: "fee", units: "lots" }] }], reason: "x" })).text, /plain number/);
+  assert.equal((await call("revim_edit", { edits: [scenario], reason: "Budget" })).applied, true);
+  const [result] = (await call("revim_costs")).scenarios.results;
+  assert.deepEqual([result.totals, result.approval, result.complete], [[{ currency: "EUR", month: "150.00" }], "suggested", true]);
+  assert.match(result.lines[0].how, /3 payment each for 200 people.*last month/);
+  assert.match(spawnSync(process.execPath, [server, "costs", folder], { encoding: "utf8" }).stdout, /What if[^]*Launch: about EUR 150\.00 per month\n    Suggested by Test Agent, not approved/);
+});
+
 test("what one agent learns reaches the next once a person approves it, and stops when the code changes", async t => {
   const folder = project(t), first = connect(t, folder, { name: "First Agent" });
   await first.start();

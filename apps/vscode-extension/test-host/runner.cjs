@@ -241,6 +241,24 @@ exports.run = async () => {
     await canvas(async tools => { await pressText(tools, '.cost', 'Edit'); await fill(tools, '.cost-form input[placeholder="25.00"]', '1'); await pressText(tools, '.cost-form', 'Save changes'); });
     await eventually(() => graph().costs[0].amount !== '12.50' && graph().costs[0].checkedAt === checkedAt, 'a changed amount gets a new date');
     checks.push('A cost typed in the panel is refused without a source, and shown with its source and date');
+    // A scenario applies typed quantities to a recorded price.
+    const video = { ...graph().costs[0], id: 'video', title: 'Video', kind: 'price', amount: '2.00', per: '1,000 minutes' };
+    await write('architecture.revim', JSON.stringify({ ...graph(), costs: [{ ...graph().costs[0], amount: '10.00' }, video] }));
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelectorAll('.cost').length === 2`)), 'a price is on the map');
+    await canvas(async tools => {
+      await pressText(tools, '[data-section="vision-costs"]', 'Try quantities');
+      await fill(tools, '.scenario-form input[name="title"]', 'Launch');
+      await fill(tools, '.scenario-form input[name="people"]', '500');
+      await fill(tools, '.scenario-form input[name="units"]', 'many');
+      await tools.evaluate(`document.querySelector('.scenario-form input[name="each"]').click()`);
+      await pressText(tools, '.scenario-form', 'Add scenario');
+    });
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return /number/.test(document.querySelector('.scenario-form .form-error')?.textContent)`)), 'a quantity that is not a number is refused');
+    assert.equal(graph().scenarios, undefined);
+    await canvas(async tools => { await tools.evaluate(`document.querySelector('.scenario-form input[name="units"]').value = ''`); await fill(tools, '.scenario-form input[name="units"]', '30'); await pressText(tools, '.scenario-form', 'Add scenario'); });
+    await eventually(() => graph().scenarios?.[0]?.uses[0]?.units === '30' && graph().scenarios[0].uses[0].each === true, 'the scenario reaches the document');
+    await eventually(() => canvas(({ evaluate }) => evaluate(`const item = document.querySelector('.scenario'); return Boolean(item && ['EUR 40.00 per month', '30 minutes each for 500 people', 'https://example.com/pricing', 'people EUR 30.00'].every(text => item.textContent.includes(text)))`)), 'the panel shows the result with its quantities and sources');
+    checks.push('Quantities typed in the panel give what it would cost, with the assumptions and sources beside it');
     // A note about the selected part counts until its code changes, and a person can say that it still holds.
     await canvas(async tools => {
       await pressText(tools, '[data-section="vision-memory"]', 'Remember something');

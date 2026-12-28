@@ -213,7 +213,7 @@ Revim is an early version. This table separates what works from what is only pla
 | VS Code Marketplace | Not published. Install the file from GitHub, or from source |
 | Costs with source and date | Works in the Vision panel, `revim costs` and for agents. Someone enters each amount; Revim looks up no prices |
 | Cost totals | Works. Only approved amounts of the same currency, period and certainty are added, and the rest is named with the reason |
-| Cost scenarios and comparisons | Planned |
+| Cost scenarios and comparisons | Works. You enter quantities, such as people or minutes a month, and Revim applies them to the recorded prices. It shows a range, what matters most and what it could not count. The quantities are your assumptions |
 | Checks isolated in a sandbox | Works with Docker, from the terminal or with **Prepare in the sandbox** on a harness: no network, no other files, limited memory and time. [What it does not stop](docs/THREAT-MODEL.md#the-sandbox-for-checks) |
 | Agents isolated in a sandbox | Planned. Agents in a harness run use a separate Git copy, which is not a sandbox |
 

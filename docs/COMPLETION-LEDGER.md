@@ -58,7 +58,7 @@ Status on 2026-12-28. One row for each part of the completion plan. "Automated" 
 | L31 | Watching for new tool versions and advisories by itself | Needs scheduled network access. `revim updates` looks when someone asks (L41) |
 | L32 | Community submissions beyond a pull request | Needs maintainers who review them |
 | L33 | Projection of a design system on the map | Not started |
-| L34 | Advice on cost and resources | Started: totals, and what is out of date, unknown or recorded twice. Scenarios and comparisons are not started |
+| L34 | Advice on cost and resources | Started: totals, and what is out of date, unknown or recorded twice. Scenarios with ranges, comparison and the quantity that matters most work. When to change the architecture is not started |
 | L35 | Real parsers and uses for languages other than TypeScript, JavaScript and Python, and data flow and runtime for all | Other languages are read as text today. Real parsers are next on the [roadmap](ROADMAP.md) |
 | L36 | Trying Revim on a private product | Needs access and permission from its owner |
 | L37 | Study with five people | Needs people |
