@@ -1,9 +1,12 @@
-// Does Revim know what uses what in Java? Usage: node scripts/bench/classes.mjs <source folder>...   With --speed: how long an edit takes when the folder is repeated up to 2,000 files.  Needs a JDK (17 or newer), and never runs the project's code.
+// Does Revim know what uses what in Java or C#? Usage: node scripts/bench/classes.mjs <source folder>...   With --speed: how long an edit takes when the folder is repeated up to 2,000 files.  For Java it needs a JDK (17 or newer) as JAVA, and for C# the compiled judge CsharpTruth.cs as CSHARP. Never runs the project's code.
 import * as fs from "node:fs"; import * as path from "node:path"; import { execFileSync } from "node:child_process";
 import { score } from "./truth.mjs"; import { analyzeSources } from "../../packages/analyzer/out/index.js";
-export function compareJava(root, saved) {
-  const paths = fs.readdirSync(root, { recursive: true }).map(item => item.replaceAll("\\", "/")).filter(item => /\.java$/.test(item) && !/(?:^|\/)(?:module|package)-info\.java$/.test(item)).sort();
-  const text = saved ? fs.readFileSync(saved, "utf8") : execFileSync(process.env.JAVA ?? "java", [path.join(import.meta.dirname, "JavaTruth.java"), root], { input: paths.join("\n"), maxBuffer: 1 << 30, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] });
+const LANGUAGES = { java: /\.java$/, cs: /\.cs$/ }, OWN = /(?:^|\/)(?:(?:module|package)-info\.java$|(?:obj|bin)\/)/;
+const languageOf = root => fs.readdirSync(root, { recursive: true }).some(item => LANGUAGES.cs.test(item)) ? "cs" : "java";
+export function compareClasses(root, saved) {
+  const language = languageOf(root);
+  const paths = fs.readdirSync(root, { recursive: true }).map(item => item.replaceAll("\\", "/")).filter(item => LANGUAGES[language].test(item) && !OWN.test(item)).sort();
+  const text = saved ? fs.readFileSync(saved, "utf8") : execFileSync(...(language === "cs" ? [(process.env.CSHARP ?? "").split(" ")[0], [...(process.env.CSHARP ?? "").split(" ").slice(1), root, process.env.CSHARP_REFS ?? ""]] : [process.env.JAVA ?? "java", [path.join(import.meta.dirname, "JavaTruth.java"), root]]), { input: paths.join("\n"), maxBuffer: 1 << 30, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] });
   let graph; const began = performance.now();
   analyzeSources("Benchmark", paths.map(item => ({ path: item, content: fs.readFileSync(path.join(root, item), "utf8") })), [], { uses: value => { graph = value; } });
   const milliseconds = Math.round(performance.now() - began), types = [new Set(), new Set()], parts = [new Set(), new Set()], between = [new Set(), new Set()];
@@ -12,24 +15,25 @@ export function compareJava(root, saved) {
     if (fromFile + a !== toFile + b) { const use = `${fromFile}#${a} > ${toFile}#${b}`; types[at].add(use); if (fromFile !== toFile) between[at].add(use); }
     if (fromFile + from !== toFile + to && !(a === from && fromFile === toFile && to.startsWith(`${a}.`))) parts[at].add(`${fromFile}#${from} > ${toFile}#${to}`);
   };
-  for (const line of text.split("\n").filter(Boolean)) { const [from, part, to, target] = line.split("\t"), [fromFile, a] = from.split("#"), [toFile, b] = to.split("#"); put(0, fromFile, part ? `${a}.${part}` : a, toFile, target ? `${b}.${target}` : b); }
+  for (const line of text.split("\n").filter(Boolean)) { const [from, part, to, target] = line.split("\t"); if (from.endsWith("#")) continue; const [fromFile, a] = from.split("#"), [toFile, b] = to.split("#"); put(0, fromFile, part ? `${a}.${part}` : a, toFile, target ? `${b}.${target}` : b); }
   for (const [from, targets] of graph.uses) for (const target of targets) { const [a, b] = from.split("\0"), [c, d] = target.split("\0"); if (b && d) put(1, a, b, c, d); }
   const off = ([truth, found]) => ({ missed: [...truth].filter(use => !found.has(use)), extra: [...found].filter(use => !truth.has(use)) });
   return { files: paths.length, milliseconds, notFollowed: paths.filter(item => !graph.follows(item)), types: score(...types), betweenFiles: score(...between), parts: score(...parts), wrong: { types: off(types), parts: off(parts) } };
 }
 /** Repeats a project under other package names until there are 2,000 files, then changes one file at a time. */
-export function speedJava(root, count = 2000) {
-  const files = fs.readdirSync(root, { recursive: true }).map(item => item.replaceAll("\\", "/")).filter(item => /\.java$/.test(item) && !/-info\.java$/.test(item)).sort().map(item => ({ path: item, content: fs.readFileSync(path.join(root, item), "utf8") }));
-  const packages = files.map(file => /^package\s+([\w.]+)/m.exec(file.content)?.[1]).filter(Boolean).sort(), base = packages[0], list = [], cache = new Map(), times = [];
+export function speedClasses(root, count = 2000) {
+  const language = languageOf(root);
+  const files = fs.readdirSync(root, { recursive: true }).map(item => item.replaceAll("\\", "/")).filter(item => LANGUAGES[language].test(item) && !OWN.test(item)).sort().map(item => ({ path: item, content: fs.readFileSync(path.join(root, item), "utf8") }));
+  const packages = files.map(file => /^\s*(?:package|namespace)\s+([\w.]+)/m.exec(file.content)?.[1]).filter(Boolean).sort(), base = packages[0], list = [], cache = new Map(), times = [];
   for (let copy = 0; list.length < count; copy += 1) for (const file of files) if (list.length < count) list.push({ path: `c${copy}/${file.path}`, content: file.content.replaceAll(base, `c${copy}.${base}`) });
   const run = () => { const began = performance.now(); analyzeSources("Benchmark", list, [], { cache }); return Math.round(performance.now() - began); }, first = run();
   for (let turn = 0; turn < 11; turn += 1) { const at = (turn * 131) % count; list[at] = { ...list[at], content: `${list[at].content}\n// ${turn}\n` }; times.push(run()); }
   return { files: count, lines: list.reduce((sum, file) => sum + file.content.split("\n").length, 0), firstMs: first, updateMs: times.sort((a, b) => a - b)[5] };
 }
 const folders = process.argv.slice(2).filter(item => item !== "--speed");
-if (import.meta.filename === process.argv[1] && process.argv.includes("--speed")) for (const folder of folders) console.log(folder, JSON.stringify(speedJava(path.resolve(folder))));
+if (import.meta.filename === process.argv[1] && process.argv.includes("--speed")) for (const folder of folders) console.log(folder, JSON.stringify(speedClasses(path.resolve(folder))));
 else if (import.meta.filename === process.argv[1]) for (const folder of folders) {
-  const [root, saved] = folder.split("="), { wrong, notFollowed, ...result } = compareJava(path.resolve(root), saved), show = Number(process.env.SHOW ?? 0), some = list => list.filter((_, index) => index % Math.max(1, Math.floor(list.length / show)) === 0).slice(0, show);
+  const [root, saved] = folder.split("="), { wrong, notFollowed, ...result } = compareClasses(path.resolve(root), saved), show = Number(process.env.SHOW ?? 0), some = list => list.filter((_, index) => index % Math.max(1, Math.floor(list.length / show)) === 0).slice(0, show);
   console.log(root, JSON.stringify({ ...result, notFollowed: notFollowed.length }));
   if (show) for (const [name, { missed, extra }] of Object.entries(wrong)) console.log(name, "missed", missed.length, some(missed), "extra", extra.length, some(extra));
 }

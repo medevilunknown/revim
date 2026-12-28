@@ -71,7 +71,7 @@ Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and
 - 7 files of the standard library are broken on purpose, and Python itself cannot read them.
 - These packages were also used to find and fix mistakes, so they are not an unseen test.
 
-**What uses what in Java (RB-04, RB-06).** Measured on 28 December 2026 with `npm run benchmark:java`. [All numbers](results/2026-12-28-java.json). The right answers come from the Java compiler (OpenJDK 17), which reads the code without running it. "Parts" are methods, fields and constructors.
+**What uses what in Java (RB-04, RB-06).** Measured on 28 December 2026 with `npm run benchmark:classes`. [All numbers](results/2026-12-28-java.json). The right answers come from the Java compiler (OpenJDK 17), which reads the code without running it. "Parts" are methods, fields and constructors.
 
 | Project | Files | Between classes: precision / recall | Between parts: precision / recall |
 |---|---:|---:|---:|
@@ -86,6 +86,21 @@ Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and
 - Missing are mostly uses through a function that is handed over, and through what a library gives back.
 - All five are libraries. Applications that build their objects from settings or annotations, as with Spring, were not measured.
 - **Speed misses the target.** Repeated up to 2,000 files, jsoup and javapoet have over 600,000 lines, and an edit takes about 510 ms. slf4j-api has 368,000, and it takes about 205 ms. The target is 100 ms.
+
+**What uses what in C# (RB-04, RB-06).** Measured on 28 December 2026 with `npm run benchmark:classes`. [All numbers](results/2026-12-28-csharp.json). The right answers come from Microsoft's C# compiler (Roslyn 4.11), which reads the code without running it.
+
+| Project | Files | Between classes: precision / recall | Between parts: precision / recall |
+|---|---:|---:|---:|
+| MediatR `1fad4c7` | 44 | 100.0 / 100.0 | 99.5 / 99.3 |
+| Dapper `a0407f3` | 51 | 100.0 / 99.8 | 100.0 / 99.7 |
+| FluentValidation `5903fa6` | 141 | 100.0 / 99.5 | 100.0 / 98.8 |
+| serilog `f951c20`, unseen | 113 | 100.0 / 99.8 | 99.95 / 97.9 |
+| GuardClauses `7a5cbc0`, unseen | 15 | 100.0 / 100.0 | 100.0 / 99.1 |
+
+- The first three were used to find and fix mistakes. No mistake was fixed because of the last two's accuracy. serilog did show a crash when it was repeated for the speed test. That was fixed, and all five were measured again with the same result.
+- The packages of the projects were not there, so uses that the compiler could not decide are left out.
+- All five are libraries. Applications that are put together when they start, as with ASP.NET, were not measured.
+- **Speed misses the target.** Repeated up to 2,000 files, an edit takes about 317 ms in Dapper (420,000 lines), 246 ms in serilog (252,000) and 174 ms in FluentValidation (193,000). The target is 100 ms.
 
 **Which change was made (RB-06).** A script made 6,528 small random changes in eight public projects, one at a time, so the right answer is known. A change counts as named when Revim shows the old and the new text together. Measured with `npm run benchmark:changes`. [All numbers](results/2026-12-28-changes.json).
 
@@ -131,6 +146,16 @@ Measured on 28 December 2026 with `npm run benchmark:inspect` on the same five p
 - 50 files (ky 21, hono 26, zod 3) hold imports the checker could not follow, so it did not judge them completely.
 - Repeated code, found 12 times in hono and zod, was not judged by anything independent.
 - TypeScript only. Security problems are not looked for.
+
+## Agents with and without Revim
+
+**Prepared, not run (RB-10).** Nothing here says yet that Revim makes an agent better. `npm run benchmark:agents -- <TypeScript projects>` lists the questions and the highest price. With `--pay <USD>` it runs them with Claude Code, and stops before that amount could be passed.
+
+- The question is always: which files does a change to this definition reach? TypeScript's checker knows the answer.
+- Both sides get the same words, model, budget and files. One of them can also ask Revim. Neither can change anything or run commands.
+- Settings, hooks and other servers of the computer are left out. The order alternates, and every question is asked more than once.
+- Counted are right and missing files, price, time and turns. Failed runs count as wrong.
+- It measures one kind of question, the one Revim is built for. Whether an agent then writes better code needs tasks with hidden tests, which are not prepared yet.
 
 ## Compared with GitNexus and Serena
 

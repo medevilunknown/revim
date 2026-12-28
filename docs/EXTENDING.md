@@ -14,6 +14,7 @@
 | `revim_vision` | The goal, each requirement, and what nobody has confirmed |
 | `revim_costs` | Recorded costs, each with its source, date and the parts it pays for, and what adds up |
 | `revim_memory` | Decisions, rules, facts and failed attempts that still count, and how many need another look |
+| `revim_users` | Who uses one function, method or type, directly or through other code |
 | `revim_inspect` | Unused code, circular imports and repeated code in TypeScript and JavaScript |
 | `revim_resources` | Hardware and tool names of this computer |
 | `revim_undo` | Undo the last edit of this session |

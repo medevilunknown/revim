@@ -13,7 +13,7 @@ interface ClassType { path: string; params: Array<{ n: string; t?: Type }>; supe
 export interface ClassFacts { package: string; imports: Array<{ path: string; star: boolean; fixed: boolean }>; types: Map<string, ClassType>; chains: Map<string, Chain[]>; /** A digest of everything here that other files can notice. */ shape: string }
 
 type Kind = 0 | 1 | 2; // name, literal, operator
-interface Tokens { text: string[]; kind: Kind[]; line: number[]; jump: number[] }
+export interface Tokens { text: string[]; kind: Kind[]; line: number[]; jump: number[] }
 const WORD = /[\p{ID_Start}_$][\p{ID_Continue}$]*/uy, NUMBER = /\.?\d(?:[\w.]|(?<=[eEpP])[+-])*/y, BLOCK = /"""[ \t\f]*\r?\n(?:[^"\\]|\\[^]|"(?!""))*"""/y, STRING = /"(?:[^"\\\n]|\\.)*"/y, CHAR = /'(?:[^'\\\n]|\\.[^'\n]*)'/y, OPERATOR = /->|::|\.\.\.|&&|\|\||[=!<+\-*/%&|^]=|\+\+|--|[^\s]/uy;
 const PAIRS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
@@ -50,13 +50,14 @@ const KEYWORDS = new Set("abstract assert break case catch class const continue 
 const PRIMITIVE = new Set("boolean byte char double float int long short void".split(" "));
 const MODIFIERS = new Set("public private protected static final abstract native synchronized transient volatile strictfp default sealed".split(" "));
 /** Longest chain and deepest nesting that is followed. Real code stays far below. */
-const MAX_STEPS = 40, MAX_DEPTH = 12, MAX_DEFINITIONS = 5000;
+const MAX_STEPS = 40, MAX_DEFINITIONS = 5000;
+export const MAX_DEPTH = 12;
 type Local = Chain | null;
 /** Steps of a chain with those handed over inside it, so that chains built from each other cannot grow without end. */
 const WEIGHTS = new WeakMap<Chain, number>();
 const weight = (chain: Chain): number => { let found = WEIGHTS.get(chain); if (found === undefined) WEIGHTS.set(chain, found = chain.s.reduce((sum, step) => sum + 1 + (step.to ? weight(step.to) : 0), 1)); return found; };
 interface Scope { until: number; names: Map<string, Local>; anon?: Type }
-interface Part { name: string; line: number; spans: Array<[number, number]>; chains: Map<string, Chain> }
+export interface Part<C = Chain> { name: string; line: number; spans: Array<[number, number]>; chains: Map<string, C> }
 
 export function readJavaFlow(content: string): Flow | undefined {
   const read = javaTokens(content);
@@ -365,6 +366,12 @@ export function readJavaFlow(content: string): Flow | undefined {
     at = Math.max(at, first) + 1;
   }
 
+  facts.shape = digest(JSON.stringify([facts.package, facts.imports, [...facts.types.values()].map(type => [type.path, type.params, type.supers, [...type.members], [...type.nested]])]));
+  return flowFrom(parts, text, facts);
+}
+
+/** The definitions of a file, from what was found in each part. */
+export function flowFrom<C>(parts: Map<string, Part<C>>, text: string[], facts: { chains: Map<string, C[]> } & NonNullable<Flow["classes"]>): Flow {
   const flow: Flow = { definitions: [], bindings: {}, exports: {}, stars: [], classes: facts };
   const inner = [...parts.keys()].filter(name => name.includes("."));
   for (const part of [...parts.values()].slice(0, MAX_DEFINITIONS)) {
@@ -377,7 +384,6 @@ export function readJavaFlow(content: string): Flow | undefined {
     for (const [from, to] of part.spans) { let at = from; for (const [skip, until] of taken) { if (skip < at || skip >= to) continue; print.push(text.slice(at, skip).join(" ")); at = Math.max(at, until); } print.push(text.slice(at, to).join(" ")); }
     flow.definitions.push({ name: part.name, line: part.line, fingerprint: digest(print.join("\n")), uses: chains.length ? ["", ...uses] : uses } satisfies Definition);
   }
-  facts.shape = digest(JSON.stringify([facts.package, facts.imports, [...facts.types.values()].map(type => [type.path, type.params, type.supers, [...type.members], [...type.nested]])]));
   return flow;
 }
 
@@ -392,7 +398,14 @@ const ELEMENT = new Set("get next previous remove first last getFirst getLast re
 const FUNCTIONS = new Set(["map", "flatMap", "mapToObj", "thenApply", "thenCompose"]);
 
 /** What each file was found to use, and for which shape of the whole project. Editing the inside of a method changes no shape, so all other files keep their answer. */
-const answers = new WeakMap<ClassFacts, { project: string; uses: Map<string, Set<string>> }>();
+const answers = new WeakMap<object, { project: string; uses: Map<string, Set<string>> }>();
+export function answered(facts: object, project: string, name: string, find: (into: Set<string>) => void): Set<string> {
+  let kept = answers.get(facts);
+  if (kept?.project !== project) answers.set(facts, kept = { project, uses: new Map() });
+  let into = kept.uses.get(name);
+  if (!into) { find(into = new Set()); kept.uses.set(name, into); }
+  return into;
+}
 /** Follows chains through every class of the project. */
 export class ClassIndex {
   private readonly byName = new Map<string, Known>();
@@ -569,10 +582,6 @@ export class ClassIndex {
   uses(file: string, name: string): Set<string> {
     const facts = this.files.get(file)!, chains = facts.chains.get(name);
     if (!chains) return new Set();
-    let kept = answers.get(facts);
-    if (kept?.project !== this.project) answers.set(facts, kept = { project: this.project, uses: new Map() });
-    let into = kept.uses.get(name);
-    if (!into) { into = new Set(); for (const chain of chains) this.follow(file, chain, into, 0); kept.uses.set(name, into); }
-    return into;
+    return answered(facts, this.project, name, into => { for (const chain of chains) this.follow(file, chain, into, 0); });
   }
 }

@@ -1,3 +1,4 @@
+import { readCsharpFlow } from "./csflow.js";
 import { lineCounter, mask, statedPurpose, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference } from "./facts.js";
 
 const STYLE: Masking = { line: ["//"], block: ["/*", "*/"], quotes: ['"', "'"], triple: ['"""'] };
@@ -33,10 +34,10 @@ export const csharp: LanguageAdapter = {
       for (; at < match.index; at += 1) if (code[at] === "{") depth += 1; else if (code[at] === "}") depth -= 1;
       return depth <= top ? [{ name: match[1], line: lineAt(match.index + match[0].search(/\S/)) }] : [];
     });
-    const documentation = statedPurpose(content, symbols[0]?.line, /^\s*(?:\/\/|\/?\*)/, /^\s*\[/);
+    const flow = readCsharpFlow(content), documentation = statedPurpose(content, symbols[0]?.line, /^\s*(?:\/\/|\/?\*)/, /^\s*\[/);
     return withFingerprints({
       imports, symbols, reexports: [], routes: routesIn(content, code, lineAt), package: /^[ \t]*namespace[ \t]+([\w.]+)/m.exec(code)?.[1] ?? "",
-      uses: new Set(code.match(/\b[A-Z]\w*\b/g) ?? []), ...(documentation ? { documentation } : {})
+      uses: new Set(code.match(/\b[A-Z]\w*\b/g) ?? []), ...(flow ? { flow } : {}), ...(documentation ? { documentation } : {})
     }, content, STYLE);
   },
   prepare({ paths, facts }, own) {
