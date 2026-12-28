@@ -71,6 +71,22 @@ Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and
 - 7 files of the standard library are broken on purpose, and Python itself cannot read them.
 - These packages were also used to find and fix mistakes, so they are not an unseen test.
 
+**What uses what in Java (RB-04, RB-06).** Measured on 28 December 2026 with `npm run benchmark:java`. [All numbers](results/2026-12-28-java.json). The right answers come from the Java compiler (OpenJDK 17), which reads the code without running it. "Parts" are methods, fields and constructors.
+
+| Project | Files | Between classes: precision / recall | Between parts: precision / recall |
+|---|---:|---:|---:|
+| gson `e44a74a` | 81 | 100.0 / 100.0 | 100.0 / 98.8 |
+| jsoup `d90d575` | 94 | 100.0 / 100.0 | 99.97 / 98.6 |
+| commons-cli `21f13ef` | 36 | 100.0 / 100.0 | 100.0 / 98.9 |
+| javapoet `b9017a9`, unseen | 17 | 100.0 / 100.0 | 100.0 / 99.2 |
+| slf4j-api `69d28be`, unseen | 47 | 100.0 / 100.0 | 100.0 / 99.3 |
+
+- The first three were used to find and fix mistakes. The last two were measured once, after the fixes, and nothing was changed for them.
+- The libraries of the projects were not there, so the compiler could not judge uses that go through a type of theirs. The 3 uses in jsoup that count as wrong are of a field with such a type, and the code does use it.
+- Missing are mostly uses through a function that is handed over, and through what a library gives back.
+- All five are libraries. Applications that build their objects from settings or annotations, as with Spring, were not measured.
+- **Speed misses the target.** Repeated up to 2,000 files, jsoup and javapoet have over 600,000 lines, and an edit takes about 510 ms. slf4j-api has 368,000, and it takes about 205 ms. The target is 100 ms.
+
 **Which change was made (RB-06).** A script made 6,528 small random changes in eight public projects, one at a time, so the right answer is known. A change counts as named when Revim shows the old and the new text together. Measured with `npm run benchmark:changes`. [All numbers](results/2026-12-28-changes.json).
 
 | Change | Tried | Named | Before this work |

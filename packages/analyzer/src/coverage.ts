@@ -34,7 +34,7 @@ export function standsAlone(file: string, adapter: LanguageAdapter, node: RevimN
   if (/\.gradle(?:\.kts)?$|\.d\.[cm]?ts$/i.test(file)) return { reason: "expected", text: "The build tool or compiler picks it up by its name." };
   if (language === "csharp" || language === "php") return { reason: "unclear", text: "Files of one namespace use each other without importing, and Revim does not follow that. It may also be unused." };
   if (language === "ruby") return { reason: "unclear", text: "Rails and similar frameworks load Ruby files by name, and Revim does not follow that. It may also be unused." };
-  if (language === "jvm" || language === "go") return { reason: "unclear", text: "Files of one package use each other without importing, and Revim does not follow that. It may also be unused." };
+  if (language === "jvm" && !fact.flow || language === "go") return { reason: "unclear", text: "Files of one package use each other without importing, and Revim does not follow that. It may also be unused." };
   if (node.tags.some(tag => tag.startsWith("route:"))) return { reason: "expected", text: "The framework or server opens it by its address." };
   if (node.kind === "software:config" || node.kind === "software:command" || /(?:^|\/)(?:main|index|app|setup|manage|__init__|_\w+)\.\w+$/i.test(file)) return { reason: "expected", text: "Files like this are usually started by a tool or a person, not imported." };
   return { reason: "unclear", text: "No file that Revim read uses it, and it uses none. It may be unused, or be loaded in a way Revim cannot see, such as by name while the program runs." };

@@ -217,3 +217,11 @@ JSON is read by TypeScript's parser. YAML has a small reader of its own for what
 **Why:** A container with an ordinary network can send the whole project anywhere. A list of names is something a person can read and approve. Git runs programs that a Git folder names, so a folder from an agent must not reach the Git of this computer.
 
 **Cost:** Docker 28, an image the person builds, and a key in a variable. The approved service still sees everything the agent sends it.
+
+## 47. Java is read by its own small reader, with types (2026-12-28)
+
+**Decision:** Revim reads the declarations, scopes and types of Java itself. It follows `cart.item().price()` from type to type, and draws a link between two files of one package although no import says so. When a type is unknown, it says nothing instead of guessing by the name of the method.
+
+**Why:** In Java a name alone says little, because many classes have a `get` or a `close`. The Java compiler knows the answer, but needs a JDK and all libraries of the project. Many people who look at a map have neither. The compiler is used to check the reader instead: see [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** About 550 lines to maintain, and new Java syntax has to be added by hand. What a library gives back is only known for common collections. The found uses are kept as long as no declaration in the project changes. Even so, an edit takes about half a second in 600,000 lines, which is more than the target of 100 ms.

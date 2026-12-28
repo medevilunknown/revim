@@ -196,7 +196,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
 | What changed since a commit, in words and on the map | Works |
 | Which value, condition or calculation changed inside a file, old and new | Works for TypeScript and JavaScript by their parser, and for JSON and YAML settings by the path to each value. Other languages are compared line by line. [Measured](benchmarks/README.md#accuracy) on small random changes |
-| Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript, JavaScript and Python, by name. [Checked against the TypeScript checker and Python's own parser](benchmarks/README.md#accuracy). Code that hands on a whole library is listed apart, as "could also be used by". A value passed along at run time is not followed |
+| Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript, JavaScript and Python by name, and for Java by name and type. [Checked against the TypeScript checker, Python's own parser and the Java compiler](benchmarks/README.md#accuracy). Code that hands on a whole library is listed apart, as "could also be used by". A value passed along at run time is not followed |
 | Handing a selection to an agent, with the context shown first | Works |
 | Notes about decisions, rules, facts and failed attempts, which stop counting when their code changes | Works in the Vision panel, `revim memory` and for agents. Only a person can approve one. [Measured](benchmarks/README.md#accuracy) on eight projects |
 | Unused code, circular imports and repeated code | Works for TypeScript and JavaScript, on request. [Checked against the compiler](benchmarks/README.md#unused-code-and-circles) on five projects |
@@ -222,9 +222,9 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 <details>
 <summary><b>Known limits</b></summary>
 
-- Only TypeScript, JavaScript and the statements and names of Python are read completely. Other languages are read as text, so unusual code can be missed.
-- In TypeScript, JavaScript and Python, Revim follows which function uses which by name. The flow of data and what happens at run time are not read in any language.
-- In Go, Java, Kotlin, C#, PHP, Swift and some others, files that use each other within one package or namespace without an import are not connected. Neither are Ruby files that Rails loads by name.
+- Only TypeScript, JavaScript, Java, and the statements and names of Python are read completely. Other languages are read as text, so unusual code can be missed.
+- In TypeScript, JavaScript and Python, Revim follows which function uses which by name, and in Java also by type. The flow of data and what happens at run time are not read in any language.
+- In Go, Kotlin, C#, PHP, Swift and some others, files that use each other within one package or namespace without an import are not connected. Neither are Ruby files that Rails loads by name.
 - C and C++ includes are matched by file name and folder, because Revim does not read the build settings. When two files fit equally well, the link is left out.
 - Closing the map stops Claude Code when it is working in the chat.
 - Routes are read without prefixes added in another file or an enclosing group, and Rails `resources` are not expanded.

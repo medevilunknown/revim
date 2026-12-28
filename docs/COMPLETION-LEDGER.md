@@ -48,6 +48,7 @@ Status on 2026-12-28. One row for each part of the completion plan. "Automated" 
 | L26 | Import scanner, test and crash reports | Verified | `packages/core/src/findings.ts` | Automated | SARIF, JUnit XML and stack traces. A crash is placed, its cause is not claimed |
 | L27 | Find unused code, circular imports and repeated code | Verified | `packages/analyzer/src/inspect.ts` | Automated, in VS Code, and [compared with the TypeScript compiler](../benchmarks/README.md#unused-code-and-circles) | TypeScript and JavaScript only. Repeated code was not judged by anything independent |
 | L41 | Say when a tool found here has a newer version, a security notice or no maintainer | Verified | `packages/cli/src/updates.ts` | Automated with a pretend GitHub, and one real question | Only on request, only for tools in Revim's own list, and only what GitHub publishes. It does not know which version is installed |
+| L43 | Say what uses what in Java, also inside one package | Verified | `packages/analyzer/src/classes.ts` | [Measured](../benchmarks/README.md#accuracy) against the Java compiler on five projects, two of them unseen | Kotlin is still read as text. An edit takes up to half a second with 2,000 full-size files |
 | L42 | Compare what uses what with other tools | Verified | `scripts/bench/others/` | [Measured](../benchmarks/README.md#compared-with-gitnexus-and-serena) on eight projects against GitNexus 1.6.12 and Serena 2.1.0, with the TypeScript checker as judge | One question, one computer, TypeScript only. Six of the eight projects were used to improve Revim |
 
 ## Not built
@@ -59,7 +60,7 @@ Status on 2026-12-28. One row for each part of the completion plan. "Automated" 
 | L32 | Community submissions beyond a pull request | Needs maintainers who review them |
 | L33 | Projection of a design system on the map | Not started |
 | L34 | Advice on cost and resources | Started: totals, and what is out of date, unknown or recorded twice. Scenarios with ranges, comparison and the quantity that matters most work. When to change the architecture is not started |
-| L35 | Real parsers and uses for languages other than TypeScript, JavaScript and Python, and data flow and runtime for all | Other languages are read as text today. Real parsers are next on the [roadmap](ROADMAP.md) |
+| L35 | Real parsers and uses for languages other than TypeScript, JavaScript, Python and Java, and data flow and runtime for all | Other languages are read as text today. C# is next on the [roadmap](ROADMAP.md) |
 | L36 | Trying Revim on a private product | Needs access and permission from its owner |
 | L37 | Study with five people | Needs people |
 | L38 | Teams of agents that share work through Revim | One small real run with a writer and a reviewer was made. A trial that shows whether a team does better needs many paid runs |

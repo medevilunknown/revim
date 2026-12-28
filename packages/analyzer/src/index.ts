@@ -27,6 +27,8 @@ export interface AnalysisOptions {
 /** Keeps large modules from flooding the document; the inspector links to the file for the rest. */
 const MAX_SYMBOLS = 40;
 const MAX_ROUTES = 12;
+/** Places shown for one link between two files. */
+const MAX_USE_SITES = 6;
 const MAX_COLUMNS = 12;
 /** Structured facts kept as tags, so that two versions of a map can be compared without reading prose. */
 const MAX_FACETS = 200;
@@ -164,6 +166,15 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     return first && "file" in first && first.file !== file ? first.file : undefined;
   });
   for (const [file, digest] of uses.relies()) nodeById.get(`file:${file}`)!.sources![0].relies = digest;
+  for (const file of facts.keys()) {
+    const shown = new Map<string, number>();
+    for (const { from, line, target, name } of uses.across(file)) {
+      const count = shown.get(target) ?? 0;
+      if (count === MAX_USE_SITES || evidenceByEdge.has(`import:file:${file}->file:${target}`)) continue;
+      shown.set(target, count + 1);
+      link("code-use", `file:${file}`, `file:${target}`, "uses", "confirmed", record(`use-site:${file}:${from}:${target}:${name}`, `${from || "The file"} uses ${name || path.posix.basename(target)}`, file, line), "uses");
+    }
+  }
   options.uses?.(uses);
 
   const nodes = [...nodeById.values()].sort((left, right) => left.id.localeCompare(right.id));

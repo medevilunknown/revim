@@ -145,7 +145,7 @@ export class MapStore {
     const problems: AnalysisProblem[] = [];
     let uses: UseGraph | undefined;
     const generated = analyzeSources(path.basename(this.root), collected.sources, collected.configFiles, { cache: this.cache, problems, unread: collected.unread, languages: collected.languages, uses: graph => { uses = graph; } });
-    return { uses, document: mergeGeneratedDocument(generated, previous as Parameters<typeof mergeGeneratedDocument>[1]), collected, problems, imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length };
+    return { uses, document: mergeGeneratedDocument(generated, previous as Parameters<typeof mergeGeneratedDocument>[1]), collected, problems, imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length, unimported: generated.relationships.filter(edge => edge.id.startsWith("code-use:")).length };
   }
 
   /** The map as it would have been drawn at a commit, with today's names and groups so that the two line up. */
@@ -406,10 +406,10 @@ export class MapStore {
       previous = parsed as RevimDocument;
       if (previous.project.map === ENGINEERING) throw new Error(`${path.basename(file)} is a map of tools, not of source code. Update it with: revim tools --map`);
     }
-    const { document, collected, problems, imports } = this.scan(previous);
+    const { document, collected, problems, imports, unimported } = this.scan(previous);
     const changed = !previous || !isEmptyPatch(createPatch(previous, document)) || canonicalJson(previous.coverage ?? null) !== canonicalJson(document.coverage ?? null);
     const revision = changed ? this.write(file, text === undefined ? null : revisionOf(text), document) : revisionOf(text!);
-    return { file, changed, revision, files: collected.sources.length, imports, truncated: collected.truncated, skipped: collected.skipped, unlisted: collected.unlisted, problems, warning: coverageWarning(document.coverage), summary: coverageSummary(document) };
+    return { file, changed, revision, files: collected.sources.length, imports, unimported, truncated: collected.truncated, skipped: collected.skipped, unlisted: collected.unlisted, problems, warning: coverageWarning(document.coverage), summary: coverageSummary(document) };
   }
 
   /** Leaves an explanation where an open Revim editor picks it up. The folder ignores itself in Git. */
