@@ -212,8 +212,9 @@ test("a result that contains the key is not taken over", needsDocker, () => {
   }
 });
 
+// What is not yet on the disk counts as memory, so the step writes it out each time. Otherwise the memory limit can be reached first.
 test("a step that fills the disk is ended", needsDocker, () => {
-  const shop = project([{ run: ["node", "fill.js"] }], { "fill.js": `const fs = require("fs"), file = fs.openSync("big", "w"), block = Buffer.alloc(32 << 20, 1); const more = () => { fs.writeSync(file, block); setImmediate(more); }; more();` });
+  const shop = project([{ run: ["node", "fill.js"] }], { "fill.js": `const fs = require("fs"), file = fs.openSync("big", "w"), block = Buffer.alloc(32 << 20, 1); const more = () => { fs.writeSync(file, block); fs.fsyncSync(file); setImmediate(more); }; more();` });
   try { shop.run(...shop.approved()); assert.equal(shop.record().steps[0].state, "failed"); assert.match(shop.record().steps[0].reason, /disk/); } finally { shop.done(); }
 });
 
