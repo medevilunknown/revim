@@ -2,6 +2,7 @@ import * as path from "node:path";
 import { builtinModules } from "node:module";
 import ts from "typescript";
 import { tablesInQuery } from "./sql.js";
+import { readFlow } from "./uses.js";
 import { digest, purposeSentence, type DataAccessReference, type RequestReference, type ImportReference, type LanguageAdapter, type RouteReference, type SourceFacts, type SourceInput, type SymbolReference } from "./facts.js";
 
 interface PathAliasConfig {
@@ -50,10 +51,16 @@ function fingerprinter(source: ts.SourceFile, content: string): (from: number, t
   collect(source);
   literals.sort((a, b) => a.start - b.start);
   const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, " ").replace(/\s+/g, " ").replace(/ ?([^\w$ ]) ?/g, "$1").replace(/,(?=[)\]}])/g, "").trim();
+  const known = new Map<string, string>();
   return (from, to) => {
-    let result = "", at = from;
-    for (const literal of literals) if (literal.start >= from && literal.end <= to) { result += code(content.slice(at, literal.start)) + literal.text; at = literal.end; }
-    return digest(result + code(content.slice(at, to)));
+    const key = `${from}:${to}`, earlier = known.get(key);
+    if (earlier !== undefined) return earlier;
+    let result = "", at = from, first = 0, last = literals.length;
+    while (first < last) { const middle = (first + last) >> 1; if (literals[middle].start < from) first = middle + 1; else last = middle; }
+    for (let index = first; index < literals.length && literals[index].start < to; index += 1) { const literal = literals[index]; if (literal.end > to) continue; result += code(content.slice(at, literal.start)) + literal.text; at = literal.end; }
+    const value = digest(result + code(content.slice(at, to)));
+    known.set(key, value);
+    return value;
   };
 }
 
@@ -208,7 +215,7 @@ function inspectSource(fileName: string, content: string): SourceFacts {
   };
   visit(source);
   const print = fingerprinter(source, content);
-  return { fingerprint: print(0, content.length), imports, reexports: [...new Set(reexports)], symbols: exportedSymbols(source, print), internals: internalFunctions(source, print), documentation: moduleDocumentation(content), routes, ...(requests.length ? { requests } : {}), ...(dataAccess.length ? { dataAccess } : {}), ...(problem ? { problem } : {}) };
+  return { fingerprint: print(0, content.length), imports, reexports: [...new Set(reexports)], symbols: exportedSymbols(source, print), internals: internalFunctions(source, print), flow: readFlow(source, print), documentation: moduleDocumentation(content), routes, ...(requests.length ? { requests } : {}), ...(dataAccess.length ? { dataAccess } : {}), ...(problem ? { problem } : {}) };
 }
 
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
@@ -221,10 +228,9 @@ function resolveSourcePath(base: string, knownPaths: Set<string>): string | unde
     candidates.push(`${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.cts`);
   } else if (extension === ".jsx") {
     candidates.push(`${base.slice(0, -extension.length)}.tsx`);
-  } else if (!/\.[^/]+$/.test(base)) {
-    candidates.push(...extensions.map(extension => `${base}${extension}`));
-    candidates.push(...extensions.map(extension => `${base}/index${extension}`));
   }
+  // "./user.service" has a dot and no extension, so what follows a dot does not end the search.
+  candidates.push(...extensions.map(extension => `${base}${extension}`), ...extensions.map(extension => `${base}/index${extension}`));
   return candidates.find(candidate => knownPaths.has(candidate));
 }
 
@@ -374,7 +380,8 @@ export const typescript: LanguageAdapter = {
     const packages = workspacePackages(configFiles.filter(isManifest));
     const aliases = parsePathAliasConfigs(configFiles.filter(file => /^[tj]sconfig[\w.-]*\.json$/.test(path.posix.basename(file.path))), packages);
     return (importer, { specifier }) => {
-      const beside = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier));
+      // "./" and "../" name a folder, and a path that ends in a slash matches no file.
+      const beside = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier)).replace(/(?<=.)\/$/, "");
       const file = specifier.startsWith(".")
         ? resolveSourcePath(beside, paths) ?? builtFrom(beside, paths)
         : pathAliasTarget(importer, specifier, paths, aliases) ?? workspaceTarget(specifier, packages, paths);

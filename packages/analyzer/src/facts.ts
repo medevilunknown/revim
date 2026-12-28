@@ -3,6 +3,7 @@ import type { RevimClaim, RevimDocument, RevimEvidence, RevimNode as CoreNode, R
 
 import type { NotebookCell } from "./notebook.js";
 import type { LanguagePack } from "./packs.js";
+import type { Flow } from "./uses.js";
 
 export interface SourceInput { path: string; content: string }
 export type RevimNode = CoreNode & { tags: string[]; claims?: RevimClaim[] };
@@ -61,6 +62,8 @@ export interface SourceFacts {
   fingerprint?: string;
   /** Digests of functions and methods that are not exported themselves. */
   internals?: Record<string, string>;
+  /** What each definition uses, for a language read by its parser. */
+  flow?: Flow;
   /** The cells of a notebook that hold code. */
   cells?: NotebookCell[];
   /** First syntax error, when the file could not be read completely. */
@@ -79,6 +82,8 @@ export interface LanguageAdapter {
   readonly extensions: readonly string[];
   /** Project files, other than source, that `prepare` needs. */
   readonly configFiles?: RegExp;
+  /** How comments and text are written, for a language read as text. */
+  readonly style?: Masking;
   /** The description this reader was made from. */
   readonly pack?: LanguagePack;
   inspect(path: string, content: string): SourceFacts;

@@ -23,7 +23,7 @@ function functionsIn(code: string, header: boolean, lineAt: (offset: number) => 
 }
 
 export const c: LanguageAdapter = {
-  id: "c", name: "C and C++", extensions: [".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"],
+  id: "c", name: "C and C++", style: STYLE, extensions: [".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"],
   inspect(file, content) {
     const code = mask(content, STYLE), lineAt = lineCounter(content);
     const imports: ImportReference[] = [];

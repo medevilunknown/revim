@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import type { EditorMessage, HostMessage, RunSummary, TaskRecord } from "@revim/editor";
+import type { CodeByPath } from "@revim/core";
 import { stableCommand } from "./agent";
 import { finishedWork } from "./conversation";
 
@@ -67,7 +68,7 @@ export class Project {
           if (!picked) return undefined;
           since = picked;
         }
-        try { return { type: "baseline", ...await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "Revim is reading the earlier version" }, () => this.call<{ label: string; nodes: []; relationships: [] }>("baseline", { since })) }; }
+        try { return { type: "baseline", ...await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "Revim is reading the earlier version" }, () => this.call<{ label: string; nodes: []; relationships: []; code: CodeByPath }>("baseline", { since })) }; }
         catch (error) { return { type: "baseline", error: (error as Error).message }; }
       }
       case "loadTools":

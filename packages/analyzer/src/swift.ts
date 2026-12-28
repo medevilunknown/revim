@@ -6,7 +6,7 @@ const FUNCTION = /^(?:@\w+(?:\([^)\n]*\))?\s+)*(?:(?:public|internal|package)[ \
 
 /** Swift, read as text. Files of one module use each other without an import, so only imported modules become links. */
 export const swift: LanguageAdapter = {
-  id: "swift", name: "Swift", extensions: [".swift"],
+  id: "swift", name: "Swift", style: STYLE, extensions: [".swift"],
   inspect(_file, content) {
     const code = mask(content, STYLE), lineAt = lineCounter(content);
     const imports = [...code.matchAll(/^(?:@\w+[ \t]+)*(?:public[ \t]+|internal[ \t]+)?import[ \t]+(?:(?:class|struct|enum|protocol|func|var|let|typealias)[ \t]+)?(\w+)/gm)].map(match => ({ specifier: match[1], line: lineAt(match.index) }));

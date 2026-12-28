@@ -208,8 +208,14 @@ export function addFeatureHierarchy(
   const groupNodes = [...groups.values()].sort((a, b) => a.id.localeCompare(b.id));
   nodes.push(...groupNodes);
   relationships.push(...aggregateDependencies(nodes, relationships));
-  for (const scope of [undefined, ...groupNodes.map(group => group.id)]) {
-    positionScope(nodes.filter(node => node.parentId === scope), relationships);
+  // Only connections between two parts of the same group decide where they stand in it.
+  const scopes = new Map<string | undefined, { nodes: RevimNode[]; edges: RevimRelationship[] }>(), scopeOf = new Map<string, string | undefined>();
+  for (const node of nodes) {
+    scopeOf.set(node.id, node.parentId);
+    const scope = scopes.get(node.parentId);
+    if (scope) scope.nodes.push(node); else scopes.set(node.parentId, { nodes: [node], edges: [] });
   }
+  for (const edge of relationships) if (scopeOf.has(edge.source) && scopeOf.has(edge.target) && scopeOf.get(edge.source) === scopeOf.get(edge.target)) scopes.get(scopeOf.get(edge.source))!.edges.push(edge);
+  for (const scope of scopes.values()) positionScope(scope.nodes, scope.edges);
 }
 

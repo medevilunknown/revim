@@ -6,6 +6,7 @@ import { addCells } from "./cells.js";
 import { addFeatureHierarchy, displayName, fileRole } from "./hierarchy.js";
 import { languageSet as makeSet, isGeneratedCode, type LanguageSet } from "./languages.js";
 import { fileRoute, nextRoots, workspacePackages } from "./typescript.js";
+import { UseGraph } from "./uses.js";
 
 const DEFAULT_SET = makeSet();
 /** Facts by path. Pass the same cache again and only files whose text changed are read again. */
@@ -19,6 +20,8 @@ export interface AnalysisOptions {
   unread?: string[];
   /** The languages of this project, when it describes some of its own. */
   languages?: LanguageSet;
+  /** Receives what uses what, for a caller that wants to follow one definition. */
+  uses?: (graph: UseGraph) => void;
 }
 
 /** Keeps large modules from flooding the document; the inspector links to the file for the rest. */
@@ -156,6 +159,13 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     link("request", `file:${file}`, `file:${[...targets][0]}`, "calls", "inferred", record(`request-site:${file}:${request.line}`, `requests ${request.method === "ANY" ? "" : `${request.method} `}${request.path}`, file, request.line), `${request.method === "ANY" ? "requests" : request.method} ${request.path}`);
   }
 
+  const uses = new UseGraph(facts, (file, reference) => {
+    const targets = resolvers.get(languages.get(file)!.id)!(file, reference), first = targets === "skip" ? undefined : targets.find(target => "file" in target);
+    return first && "file" in first && first.file !== file ? first.file : undefined;
+  });
+  for (const [file, digest] of uses.relies()) nodeById.get(`file:${file}`)!.sources![0].relies = digest;
+  options.uses?.(uses);
+
   const nodes = [...nodeById.values()].sort((left, right) => left.id.localeCompare(right.id));
   const relationships: RevimRelationship[] = [...evidenceByEdge.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([id, refs]) => {
     const separator = id.indexOf("->");
@@ -208,8 +218,10 @@ function addTables(facts: Map<string, SourceFacts>, nodes: Map<string, RevimNode
 }
 
 export { isCompatibleDocument, mergeGeneratedDocument } from "./merge.js";
-export { findRenames } from "@revim/core";
+export { describeCode, findRenames } from "@revim/core";
 export * from "./languages.js";
+export { codeChanges, sourceChanges } from "./semantics.js";
+export { UseGraph } from "./uses.js";
 export { compileTemplate, readPack, type LanguagePack } from "./packs.js";
 export { DATA, UNREAD } from "./library/index.js";
 export type { GeneratedDocument, ImportReference, ImportTarget, LanguageAdapter, Project, SourceFacts, SourceInput } from "./facts.js";

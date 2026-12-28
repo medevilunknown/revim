@@ -37,6 +37,10 @@ Source references are relative to the workspace or document location and contain
 a path, optional 1-based line and optional symbol name. They are navigational
 evidence, not embedded source.
 
+On a whole file (a source without `symbol`), three optional digests help to notice change: `fingerprint` for the
+file, `internals` for functions that other files cannot use directly, and `relies` for the code in other files that
+this one uses, directly or through others. A digest cannot be turned back into code.
+
 ## Presentation and views
 
 Optional node `presentation` holds `title`, `summary`, `tone` and `icon`. It changes how
@@ -79,8 +83,10 @@ A requirement has `id`, `title`, `approval`, `requestedBy` and `criteria`, and o
 
 - `approval` is `approved` or `suggested`. Revim's tools let only a person write `approved`.
 - A criterion may have `result` (`passed` or `failed`), `checkedBy`, `checkedAt`, `evidenceRefs`, and
-  `basis`: a fingerprint of the linked parts' names, exports and outgoing connections at that time. If it
-  no longer matches, the result is shown as "Check again". Changes inside a function do not alter it.
+  `basis`: a digest of what the confirmation rests on: the linked parts, their connections, the code inside them, the
+  linked tests, and code in other files that they use where `relies` is known. If it no longer matches, the result is
+  shown as "Check again". It starts with the number of its version, `2:` or `3:`; a basis without one is version 1 and
+  covers names, exports and connections only.
 - `nodeIds` may name parts that no longer exist. That is information and must be kept.
 - The state of a requirement is never stored. Readers compute it, so it cannot go out of date.
 

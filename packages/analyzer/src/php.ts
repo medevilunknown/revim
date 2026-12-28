@@ -18,7 +18,7 @@ function routesIn(content: string, code: string, lineAt: (offset: number) => num
 }
 
 export const php: LanguageAdapter = {
-  id: "php", name: "PHP", extensions: [".php"],
+  id: "php", name: "PHP", style: STYLE, extensions: [".php"],
   inspect(_file, content) {
     const code = mask(content, STYLE), lineAt = lineCounter(content);
     const imports: ImportReference[] = [];

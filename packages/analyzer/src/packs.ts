@@ -262,7 +262,7 @@ export function adapterFor(pack: LanguagePack): LanguageAdapter {
   };
   const conceptsIn = (content: string, code: string, lineAt: (offset: number) => number) => concepts.flatMap(({ name, pattern }) => { const [first] = find(pattern, content, code); return first ? [{ name, line: lineAt(first.index) }] : []; });
   return {
-    id: pack.id, name: pack.name, extensions: [], pack, ...(pack.configFiles ? { configFiles: pack.configFiles } : {}),
+    id: pack.id, name: pack.name, extensions: [], pack, style, ...(pack.configFiles ? { configFiles: pack.configFiles } : {}),
     inspect(file, original) {
       const whole = pack.extract ? pack.extract(original) : original;
       const content = pack.untrusted ? whole.replace(/^.{500,}$/gm, line => " ".repeat(line.length)) : whole;

@@ -29,6 +29,12 @@ AI can write a feature in minutes. Reading fifty changed files to find out what 
 
 It runs on your computer. There is no account and no telemetry, and nothing about you or your project is sent anywhere unless you connect an AI and agree.
 
+## Benchmarks
+
+[RevimBench](benchmarks/README.md) measures how fast Revim is and how often it is right about what uses what. The picture shows 26 December 2026; [later speeds](benchmarks/README.md#speed-since-then) are listed there. No other tool has been measured yet.
+
+![Recorded Revim indexing performance](benchmarks/indexing.svg)
+
 ## Install
 
 You need [VS Code](https://code.visualstudio.com), Git and [Node.js](https://nodejs.org) 20.11 or newer. Get the code once:
@@ -179,6 +185,8 @@ Revim is an early version. This table separates what works from what is only pla
 | Goals, requirements and checks | Works |
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
 | What changed since a commit, in words and on the map | Works |
+| Which value, condition or calculation changed inside a file, old and new | Works for TypeScript and JavaScript by their parser. Other languages are compared line by line |
+| Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript and JavaScript, by name. A value passed along at run time is not followed |
 | Handing a selection to an agent, with the context shown first | Works |
 | Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, not a real one |
 | Importing scanner, test and crash reports | Works for SARIF, JUnit XML and stack traces |

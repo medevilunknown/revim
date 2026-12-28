@@ -96,7 +96,8 @@ test("a confirmation stops holding when the code or the linked test changes, and
   assert.deepEqual(stateAfter({ "src/orders/create.ts": `// Note.\n${files["src/orders/create.ts"]}` }), ["verified", undefined]);
   assert.deepEqual(stateAfter({ "src/orders/create.ts": files["src/orders/create.ts"].replace("save(total)", "save(0)") }), ["recheck", "check-again"]);
   assert.deepEqual(stateAfter({ "src/orders/create.test.ts": 'import { create } from "./create";\ncreate(2);\n' }), ["recheck", "check-again"]);
-  assert.deepEqual(stateAfter({ "src/db/orders.ts": "export function save() { return 0; }\n" }), ["verified", "relies-on-changed"]);
+  assert.deepEqual(stateAfter({ "src/db/orders.ts": "export function save() { return 0; }\n" }), ["recheck", "check-again"]);
+  assert.deepEqual(stateAfter({ "src/db/orders.ts": `${files["src/db/orders.ts"]}export const unused = 1;\n` }), ["verified", "relies-on-changed"]);
 });
 test("a confirmation recorded by an older Revim still holds until its shape changes", () => {
   const older = confirmed();

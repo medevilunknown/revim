@@ -386,6 +386,15 @@ exports.run = async () => {
     const panel = text => eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').textContent.includes(${JSON.stringify(text)})`)), `the panel shows ${text}`);
     await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
     await panel('1 file changed in 1 area');
+    await canvas(async tools => {
+      await tools.evaluate(`document.querySelectorAll('.area').forEach(item => { item.open = true; })`);
+      assert.deepEqual(await tools.evaluate(`const box = document.querySelector('.code-change.value'); return [box.querySelector('b').textContent, box.querySelector('del').textContent, box.querySelector('ins').textContent]`), ['main', '1', '43']);
+      await pressText(tools, '.code-change', 'Change this with your agent');
+      assert.match(await tools.evaluate(`return document.querySelector('.inspector textarea').value`), /About main \(src\/main\.ts, line 1\)\. It was: 1\. It is now: 43\./);
+    });
+    checks.push('A changed value shows old and new, and can be handed to the agent');
+    await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
+    await panel('1 file changed in 1 area');
     await canvas(async tools => { assert.ok(await tools.evaluate(`return Boolean(document.querySelector('.stage [data-change]'))`), 'the canvas marks the change'); await reveal(tools); await tools.press(main); await tools.press('.ask .chip');
       assert.ok(await tools.evaluate(`return !document.querySelector('.player').hidden && !document.querySelector('.in-past')`), 'a question asked while comparing is answered on the current map'); });
     checks.push('Comparing with the last commit shows what changed on the canvas and in words');

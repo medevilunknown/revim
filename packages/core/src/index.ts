@@ -21,6 +21,8 @@ export interface SourceReference {
   fingerprint?: string;
   /** On a whole file: digests of functions and methods that other files cannot use directly, by name. */
   internals?: Record<string, string>;
+  /** On a whole file: digest of the code in other files that it uses, directly or through others. */
+  relies?: string;
 }
 
 export interface RevimPosition {
@@ -178,6 +180,7 @@ export * from "./costs.js";
 export * from "./edit.js";
 export * from "./assistant.js";
 export * from "./renames.js";
+export * from "./code.js";
 export * from "./changes.js";
 export * from "./references.js";
 export * from "./context.js";

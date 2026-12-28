@@ -23,7 +23,7 @@ function routesIn(content: string, code: string, lineAt: (offset: number) => num
 
 /** Dart and Flutter, read as text. */
 export const dart: LanguageAdapter = {
-  id: "dart", name: "Dart", extensions: [".dart"], configFiles: /^pubspec\.yaml$/,
+  id: "dart", name: "Dart", style: STYLE, extensions: [".dart"], configFiles: /^pubspec\.yaml$/,
   inspect(_file, content) {
     const code = mask(content, STYLE), lineAt = lineCounter(content);
     const imports: ImportReference[] = [], reexports: string[] = [];

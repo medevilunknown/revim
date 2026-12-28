@@ -1,5 +1,5 @@
 // The complete contract between the editor and whatever embeds it.
-import type { Changeset, FindingRun, RevimDocument, RevimExplanation, RevimNode, RevimRelationship, SourceReference, ToolAdvice, ToolStatus } from "@revim/core";
+import type { Changeset, CodeByPath, FindingRun, RevimDocument, RevimExplanation, RevimNode, RevimRelationship, SourceReference, ToolAdvice, ToolStatus } from "@revim/core";
 
 export interface PreviewLine { number: number; text: string }
 
@@ -69,7 +69,7 @@ export type HostMessage =
   /** Puts the person in the question box, ready to give the coding agent work. */
   | { type: "openChat" }
   /** The map as it was at a commit, drawn with today's names and groups. */
-  | { type: "baseline"; label: string; nodes: RevimNode[]; relationships: RevimRelationship[]; error?: undefined } | { type: "baseline"; error: string }
+  | { type: "baseline"; label: string; nodes: RevimNode[]; relationships: RevimRelationship[]; /** What is different inside each file. */ code?: CodeByPath; error?: undefined } | { type: "baseline"; error: string }
   /** Local records of this project. */
   | { type: "records"; tasks: TaskRecord[]; findings: FindingRun[]; runs: RunSummary[] }
   | { type: "tools"; statuses: ToolStatus[]; advice: ToolAdvice[]; presets: Array<{ id: string; title: string; summary: string }>; error?: undefined } | { type: "tools"; error: string }

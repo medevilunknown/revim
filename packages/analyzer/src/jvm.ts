@@ -5,7 +5,7 @@ const TYPE = /^(?:(?:public|private|protected|internal|abstract|final|sealed|non
 const STYLE: Masking = { line: ["//"], block: ["/*", "*/"], quotes: ['"', "'"], triple: ['"""'] };
 
 export const jvm: LanguageAdapter = {
-  id: "jvm", name: "Java and Kotlin", extensions: [".java", ".kt", ".kts"],
+  id: "jvm", name: "Java and Kotlin", style: STYLE, extensions: [".java", ".kt", ".kts"],
   inspect(file, content) {
     const code = mask(content, STYLE);
     const lineAt = lineCounter(content);

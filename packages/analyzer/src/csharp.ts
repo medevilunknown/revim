@@ -21,7 +21,7 @@ function routesIn(content: string, code: string, lineAt: (offset: number) => num
 }
 
 export const csharp: LanguageAdapter = {
-  id: "csharp", name: "C#", extensions: [".cs"],
+  id: "csharp", name: "C#", style: STYLE, extensions: [".cs"],
   inspect(_file, content) {
     const code = mask(content, STYLE), lineAt = lineCounter(content);
     // `using (…)` and `using var …` open a resource and import nothing.

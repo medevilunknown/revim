@@ -488,6 +488,10 @@
             "type": "string"
           },
           "description": "On a whole file: digests of functions and methods other files cannot use directly, by name."
+        },
+        "relies": {
+          "type": "string",
+          "description": "On a whole file: digest of the code in other files that it uses, directly or through others."
         }
       }
     },

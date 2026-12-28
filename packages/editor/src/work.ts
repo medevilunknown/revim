@@ -1,7 +1,7 @@
 // Panels for working with an agent: what changed, a selection with its context, and the tools around the project.
 import {
-  CHANGE_KINDS, INTENTS, PROGRAM_FUNCTION, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, formatReference, isKnownScan, readHarness, requirementEffectText,
-  type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type RevimStep, type ToolState, type ToolStatus
+  CHANGE_KINDS, CODE_KINDS, INTENTS, PROGRAM_FUNCTION, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, formatReference, isKnownScan, readHarness, requirementEffectText,
+  type CodeChange, type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type RevimStep, type ToolState, type ToolStatus
 } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
 import { nodeIcon, nodeTitle, nodeTone } from "./grammar.js";
@@ -23,6 +23,8 @@ export interface WorkActions {
   clearSelection(): void;
   /** Opens the panel that prepares context for these parts. */
   workOn(ids: string[], intent?: Intent): void;
+  /** Starts a request about one place in the code of a part. */
+  workOnCode(id: string, objective: string): void;
   review(): Review | null;
   openReview(review: Review): void;
   closeReview(): void;
@@ -33,7 +35,7 @@ export interface WorkActions {
 }
 
 const plural = (count: number, noun: string) => `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
-const KIND_ICONS: Record<ChangeKind, string> = { contract: "check", effect: "run", access: "auth", api: "api", data: "data", removed: "close", dependency: "dependency", interface: "component", added: "add", config: "config", connection: "arrange", logic: "logic", renamed: "edit", moved: "group", tests: "test", plan: "bookmark" };
+const KIND_ICONS: Record<ChangeKind, string> = { contract: "check", effect: "run", access: "auth", condition: "arrange", value: "logic", api: "api", data: "data", removed: "close", dependency: "dependency", interface: "component", added: "add", config: "config", connection: "arrange", logic: "logic", renamed: "edit", moved: "group", tests: "test", plan: "bookmark" };
 const partsIn = (area: ChangeArea): PartChange[] => [...area.parts, ...area.areas.flatMap(partsIn)];
 
 export function createWorkPanels({ heading, section, nodeRow, capped, show }: PanelParts, ctx: WorkActions) {
@@ -51,8 +53,27 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
     const facts = part.facts.filter(fact => !kind || fact.kind === kind);
     const mark = { added: "New", removed: "Removed", changed: "Changed" }[part.state];
     const content = [icon(node ? nodeIcon(node) : "file"), el("span", {}, el("b", {}, part.title), el("em", {}, ` ${mark}`), ...facts.map(fact => el("small", {}, icon(KIND_ICONS[fact.kind]), `${fact.text}${fact.certainty === "confirmed" ? "" : ` (${fact.certainty})`}`)))];
-    return el("div", { class: "row-group" }, node ? el("button", { type: "button", class: `row change-row tone-${nodeTone(node)}`, onclick: () => ctx.reveal(part.nodeId) }, ...content) : el("div", { class: "row static change-row" }, ...content),
-      host.capabilities.source && part.path && part.state !== "removed" ? iconButton("file", `Open ${part.path}`, () => host.post({ type: "openSource", source: { path: part.path! } })) : null);
+    const pieces = (Array.isArray(part.code) ? part.code : []).filter(item => !kind || item.kind === kind || kind === "logic" || kind === "tests");
+    return el("div", { class: "part-change" }, el("div", { class: "row-group" }, node ? el("button", { type: "button", class: `row change-row tone-${nodeTone(node)}`, onclick: () => ctx.reveal(part.nodeId) }, ...content) : el("div", { class: "row static change-row" }, ...content),
+      host.capabilities.source && part.path && part.state !== "removed" ? iconButton("file", `Open ${part.path}`, () => host.post({ type: "openSource", source: { path: part.path! } })) : null),
+      pieces.length ? el("div", { class: "code-changes" }, ...capped(pieces, 5, item => codeBox(part, item))) : null);
+  }
+  /** One difference inside the code: what it was, what it is, and who uses it. */
+  function codeBox(part: PartChange, item: CodeChange): Node {
+    const place = item.name ?? item.in ?? "", users = item.users ?? [], more = item.moreUsers ?? 0, open = host.capabilities.source && part.path && part.state !== "removed" && item.kind !== "removed";
+    const files = [...new Map(users.map(user => [user.path, users.filter(other => other.path === user.path).map(other => other.symbol || "on load")])).entries()];
+    return el("div", { class: `code-change ${item.kind}`, role: "group", "aria-label": `${CODE_KINDS[item.kind]} ${place}` },
+      el("div", { class: "code-change-head" }, el("b", {}, place || CODE_KINDS[item.kind]), el("small", {}, [place ? CODE_KINDS[item.kind] : "", item.name && item.in ? `in ${item.in}` : ""].filter(Boolean).join(" ")),
+        open ? el("button", { type: "button", class: "text-button", title: `Open ${part.path}, line ${item.line}`, onclick: () => host.post({ type: "openSource", source: { path: part.path!, line: item.line } }) }, `Line ${item.line}`) : null),
+      item.secret ? text("Changed. It looks like a password or key, so it is not shown.", "quiet") : el("div", { class: "before-after" }, item.before === undefined ? null : el("del", { "aria-label": `Before: ${item.before}` }, item.before), item.after === undefined ? null : el("ins", { "aria-label": `Now: ${item.after}` }, item.after)),
+      item.note ? text(item.note, "code-note") : null,
+      files.length ? el("div", { class: "code-users" }, el("small", {}, "Used by"), ...files.slice(0, 4).map(([path, symbols]) => { const id = `file:${path}`, name = `${symbols.slice(0, 2).join(", ")}${symbols.length > 2 ? ` and ${symbols.length - 2} more` : ""}`; return ctx.index().nodes.has(id) ? el("button", { type: "button", class: "chip", title: path, onclick: () => ctx.reveal(id) }, name) : el("span", { class: "chip", title: path }, name); }), files.length > 4 || more ? el("small", {}, `and ${plural(files.slice(4).reduce((sum, [, symbols]) => sum + symbols.length, 0) + more, "more place")}`) : null) : null,
+      part.state !== "removed" && ctx.index().nodes.has(part.nodeId) ? el("button", { type: "button", class: "text-button", onclick: () => ctx.workOnCode(part.nodeId, codeRequest(part, item)) }, icon("send"), "Change this with your agent") : null);
+  }
+  function codeRequest(part: PartChange, item: CodeChange): string {
+    const where = `${part.path ?? part.title}, line ${item.line}${item.in ? `, in ${item.in}` : ""}`, name = item.name ?? CODE_KINDS[item.kind].toLowerCase();
+    const was = item.secret ? "It changed, and looks secret, so its value is left out here." : `${item.before === undefined ? "It is new" : `It was: ${item.before}`}. ${item.after === undefined ? "It is gone now" : `It is now: ${item.after}`}.`;
+    return `About ${name} (${where}). ${was}\nChange only this and leave other behaviour as it is. Afterwards say what its value or rule is, and which code that uses it you checked.\n\nWhat I want: `;
   }
   function areaBlock(area: ChangeArea, depth: number): Node | null {
     const parts = area.parts.filter(part => !kind || part.facts.some(fact => fact.kind === kind));
@@ -122,6 +143,8 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
   objective.addEventListener("input", () => { intent.value = ""; drawContext(); });
   const contextBody = el("div", { class: "context-body" });
   const preview = el("details", { class: "context-preview" }, el("summary", {}, "Read it before you share it"), el("pre", {}));
+  function setObjective(value: string): void { intent.value = ""; objective.value = value; }
+  function focusObjective(): void { objective.focus(); objective.setSelectionRange(objective.value.length, objective.value.length); }
   function setIntent(id: Intent): void { intent.value = id; objective.value = INTENTS[id].objective; }
   function compile(exclude = excluded): CompiledContext {
     return compileContext(ctx.document(), ctx.selection(), objective.value, { exclude: [...exclude], ...(ctx.review() ? { changeset: ctx.review()!.changeset } : {}), issues: ctx.problems().map(item => ({ nodeId: item.nodeId, path: item.path, line: item.line, text: `${item.run.tool}: ${item.name}. ${item.text}${item.stale ? " (the file changed since)" : ""}` })) });
@@ -137,7 +160,7 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
         box.addEventListener("change", () => { if (box.checked) excluded.delete(item.id); else excluded.add(item.id); drawContext(); });
         return el("label", {}, box, item.label, el("small", {}, plural(item.lines.length + item.dropped, "line")));
       })),
-      text(`${compiled.characters.toLocaleString()} characters and ${plural(compiled.files.length, "file name")}. It holds no source code.${compiled.redactions ? ` ${plural(compiled.redactions, "value")} that looked like a credential ${compiled.redactions === 1 ? "was" : "were"} removed.` : ""}`, "quiet"),
+      text(`${compiled.characters.toLocaleString()} characters and ${plural(compiled.files.length, "file name")}. It holds no source code, except what your request quotes.${compiled.redactions ? ` ${plural(compiled.redactions, "value")} that looked like a credential ${compiled.redactions === 1 ? "was" : "were"} removed.` : ""}`, "quiet"),
       el("div", { class: "form-actions" }, host.capabilities.project ? el("button", { type: "button", class: "primary", title: "A connected agent sees this when you say \"this\"", onclick: () => host.post({ type: "shareSelection", references: compiled.references, objective: compiled.objective }) }, "Point my agent here") : null,
         el("button", { type: "button", class: host.capabilities.project ? "text-button" : "primary", onclick: () => copy(compiled.text, "Context copied. Paste it into your agent.") }, "Copy context")));
   }
@@ -222,5 +245,5 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
       host.capabilities.project && isolates ? text(`The sandbox needs Docker. Checks then get no network, no other files and none of your settings.${outside.length ? ` ${outside.join(" and ")} still run outside it.` : ""}`, "quiet") : null,
       runs.length ? el("ol", { class: "timeline inset" }, ...capped([...runs].reverse(), 3, runItem)) : null);
   }
-  return { showChanges, showWork, showLibrary, requests, problemsOf, harnessOf, setIntent, setTools: (data: ToolsData) => { tools = data; }, needsTools: () => tools === null };
+  return { showChanges, showWork, showLibrary, requests, problemsOf, harnessOf, setIntent, setObjective, focusObjective, setTools: (data: ToolsData) => { tools = data; }, needsTools: () => tools === null };
 }
