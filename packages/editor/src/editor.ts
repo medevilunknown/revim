@@ -214,7 +214,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     else if (selected?.type === "node") inspector.showNode(selected.id);
     else if (edge) inspector.showEdge(edge);
     else inspector.showOverview();
-    inspectorRoot.scrollTop = top;
+    inspector.composer.moved(); inspectorRoot.scrollTop = top;
   }
 
   // ---- Viewport -----------------------------------------------------------------------------
@@ -629,7 +629,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     if (!documentModel || readOnly()) return "This view is read-only.";
     const { document: next, errors } = applyEdits(documentModel, edits, { author: "someone using the editor", reason: "Edited in the Vision panel", actor: "person" });
     if (!next) return errors.map(error => error.replace(/^edits\[\d+\]: /, "")).join("; ");
-    commit(document => { Object.assign(document, next); for (const key of ["vision", "requirements", "costs"] as const) if (!next[key]) delete document[key]; });
+    commit(document => { Object.assign(document, next); for (const key of ["vision", "requirements", "costs", "memory"] as const) if (!next[key]) delete document[key]; });
     return undefined;
   }
   function adopt(next: RevimDocument): void {
@@ -865,6 +865,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     { label: "Fit to view", icon: "fit", run: () => fit() },
     ...(readOnly() ? [] : [{ label: "Arrange automatically", icon: "arrange", run: arrange }, { label: "Save a view", icon: "bookmark", run: () => { selected = null; panel = "auto"; closedSections.delete("views"); setInspector(true); refreshInspector(); decorate(); inspectorRoot.querySelector<HTMLElement>("[data-section=views] input")?.focus(); } }]), null,
     ...(host.capabilities.project ? [{ label: "What changed since the last commit", icon: "compare", run: () => host.post({ type: "compareWithRevision" }) }, { label: "Parts library (L)", icon: "library", run: () => togglePanel("library") },
+      { label: "Look for unused and repeated code", icon: "problem", run: () => { if (past) leavePast(); host.post({ type: "inspectCode" }); } },
       { label: "Import a test or security report", icon: "problem", run: () => host.post({ type: "importReport" }) }, null] : []),
     { label: "Expand all descriptions", icon: "expand", run: () => setDescriptions(true) }, { label: "Collapse all descriptions", icon: "collapse", run: () => setDescriptions(false) }, null,
     { label: distraction ? "Leave distraction-free mode" : "Distraction-free mode", icon: "distraction", run: () => setDistraction(!distraction) },
@@ -1041,7 +1042,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     const leaving = diff?.nodes.removed.map(id => cards.get(id)).filter((item): item is HTMLElement => Boolean(item)) ?? [];
     if (message.undoable && documentModel) { undoStack = [...undoStack, createPatch(documentModel, incoming)].slice(-100); redoStack = []; }
     documentModel = incoming;
-    if (past && past.mode !== "view" && review) reviewPast(review.label);
+    if (past && past.mode !== "view" && review) { reviewPast(review.label); renderBanner(); }
     if (review && !past) { review = null; onlyChanges = false; if (panel === "changes") panel = "auto"; renderBanner(); }
     if (diff && !past) {
       changed = new Map([...diff.nodes.added.map(id => [id, "added"] as const), ...diff.nodes.modified.map(id => [id, "modified"] as const)]);

@@ -1,6 +1,6 @@
 # Completion ledger
 
-Status on 2026-12-26. One row for each part of the completion plan. "Automated" means tests in this repository. "In VS Code" means a real VS Code window was driven by the host test or by hand.
+Status on 2026-12-28. One row for each part of the completion plan. "Automated" means tests in this repository. "In VS Code" means a real VS Code window was driven by the host test or by hand.
 
 | State | Meaning |
 |---|---|
@@ -31,6 +31,9 @@ Status on 2026-12-26. One row for each part of the completion plan. "Automated" 
 | L13 | Choose model and effort, add files, pick a mode | Stand-in | `packages/editor/src/composer.ts`, `apps/vscode-extension/src/ai.ts` | Automated, controls seen in VS Code | No paid question has been sent to a real model |
 | L14 | Hand work to Claude Code from the question box | Partial | `apps/vscode-extension/src/agent.ts` | Automated, and one small real task with a follow-up in Claude Code 2.1.337 | Larger real tasks have not been tried. Claude Code only |
 | L15 | Record a question, talk with the AI | Stand-in | `apps/vscode-extension/src/voice.ts` | Automated | No real microphone, transcriber or spoken answer has been tried. Not on Windows |
+| L16 | Remember decisions, rules, facts and failed attempts, and notice when they no longer hold | Verified | `packages/core/src/memory.ts` | Automated, in VS Code | It notices changed code by the same check as L04. How often a stale note is caught has not been measured separately. Whether notes help an agent has not been tested |
+| L17 | Record what the agent did: model, tools, files, commands, permissions, tokens and cost | Stand-in | `apps/vscode-extension/src/trace.ts` | Automated, in VS Code with a stand-in | Claude Code in the chat only. No real run has been recorded. Kept on this computer, not in the map |
+| L18 | Compare the code before and after the agent's work, instead of trusting its summary | Verified | `packages/core/src/trace.ts`, `packages/cli/src/store.ts` | Automated, in VS Code with a stand-in | Claude Code in the chat only. Says what changed, not whether it is right. Changes made by someone else at the same time are included |
 
 ## Tools, harnesses and safety
 
@@ -43,6 +46,7 @@ Status on 2026-12-26. One row for each part of the completion plan. "Automated" 
 | L24 | Isolated execution | Partial | `packages/cli/src/runner.ts`, `packages/cli/src/sandbox.ts` | Automated, with attacks on each limit | `--sandbox` isolates checks in Docker. Agents and scans run outside it, and disk space is not limited |
 | L25 | Unattended runs | Partial | `packages/cli/src/cli.ts` | Automated | One approved run. No scheduler |
 | L26 | Import scanner, test and crash reports | Verified | `packages/core/src/findings.ts` | Automated | SARIF, JUnit XML and stack traces. A crash is placed, its cause is not claimed |
+| L27 | Find unused code, circular imports and repeated code | Verified | `packages/analyzer/src/inspect.ts` | Automated, in VS Code, and [compared with the TypeScript compiler](../benchmarks/README.md#unused-code-and-circles) | TypeScript and JavaScript only. Repeated code was not judged by anything independent |
 
 ## Not built
 
@@ -56,5 +60,6 @@ Status on 2026-12-26. One row for each part of the completion plan. "Automated" 
 | L35 | Real parsers and uses for languages other than TypeScript and JavaScript, and data flow and runtime for all | Other languages are read as text today. Real parsers are next on the [roadmap](ROADMAP.md) |
 | L36 | Trying Revim on a private product | Needs access and permission from its owner |
 | L37 | Study with five people | Needs people |
+| L38 | Teams of agents that share work through Revim | A trial needs paid runs with real agents, which nobody has approved |
 
 `npm audit` reports open advisories in `cheerio`, which only the packaging tool `vsce` uses. The extension and the command line do not contain it.

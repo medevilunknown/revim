@@ -52,7 +52,7 @@ for (const modern of [false, true]) test(`an agent using the ${modern ? "2026-07
   const hello = await start();
   assert.ok(hello.result, JSON.stringify(hello));
   const { result: { tools } } = await request("tools/list");
-  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_changes", "revim_context", "revim_costs", "revim_edit", "revim_explain", "revim_find", "revim_node", "revim_outline", "revim_overview", "revim_problems", "revim_refresh", "revim_resources", "revim_selection", "revim_show", "revim_task", "revim_tools", "revim_undo", "revim_vision"]);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_changes", "revim_context", "revim_costs", "revim_edit", "revim_explain", "revim_find", "revim_inspect", "revim_memory", "revim_node", "revim_outline", "revim_overview", "revim_problems", "revim_refresh", "revim_resources", "revim_selection", "revim_show", "revim_task", "revim_tools", "revim_undo", "revim_vision"]);
   assert.match((await call("revim_overview")).text, /revim_refresh/);
   assert.equal((await call("revim_refresh")).files, 2);
   assert.equal((await call("revim_refresh")).changed, false, "refreshing twice changes nothing");
@@ -272,4 +272,53 @@ test("an agent reads costs with their source and date, and can only suggest one"
   assert.match((await edit([{ op: "update_cost", id: "c", approved: true }])).text, /only a person/);
   assert.equal((await call("revim_node", { id: "file:src/pay.ts" })).costs[0].source, "https://example.com/fees");
   assert.match(costs().stdout, new RegExp(`Card fees: EUR 0\\.25 per payment\\. Price\\. Source: https://example\\.com/fees, ${checkedAt}\\. Suggested by Test Agent, not approved`));
+});
+
+test("what one agent learns reaches the next once a person approves it, and stops when the code changes", async t => {
+  const folder = project(t), first = connect(t, folder, { name: "First Agent" });
+  await first.start();
+  await first.call("revim_refresh");
+  assert.match((await first.call("revim_memory")).note, /Nothing is recorded/);
+  const note = { op: "add_memory", id: "m", kind: "fact", text: "The provider refuses amounts below 50 cents", source: "Test run", nodeIds: ["file:src/pay.ts"] };
+  assert.equal((await first.call("revim_edit", { edits: [note], reason: "Learned while testing" })).applied, true);
+  assert.match((await first.call("revim_edit", { edits: [{ op: "update_memory", id: "m", approved: true }], reason: "x" })).text, /only a person/);
+  const second = connect(t, folder, { name: "Second Agent" });
+  await second.start();
+  const context = async () => (await second.call("revim_context", { references: ["src/pay.ts"] })).context;
+  assert.doesNotMatch(await context(), /50 cents/);
+  assert.match(await context(), /1 suggested and not approved/);
+  // A person approves in the editor, which writes the map.
+  const map = read(folder); map.memory[0].approval = "approved";
+  fs.writeFileSync(path.join(folder, "architecture.revim"), JSON.stringify(map));
+  assert.match(await context(), /refuses amounts below 50 cents\. Learned from: Test run\. First Agent, \d{4}-\d\d-\d\d/);
+  const list = () => spawnSync(process.execPath, [server, "memory", folder], { encoding: "utf8" }).stdout;
+  assert.match(list(), /Counts\n {2}Learned: The provider refuses/);
+  const { id } = await second.call("revim_task", { action: "start", title: "Change the charge" });
+  fs.writeFileSync(path.join(folder, "src", "pay.ts"), "// Charges a customer once.\nexport const pay = 2;\n");
+  const done = await second.call("revim_task", { action: "finish", id });
+  assert.deepEqual(done.memoryToCheck, [{ id: "m", text: note.text, state: "recheck" }]);
+  assert.doesNotMatch(await context(), /50 cents/);
+  const { notes: [stale] } = await second.call("revim_memory", { id: "file:src/pay.ts" });
+  assert.deepEqual([stale.state, stale.codeChangedSince], ["recheck", true]);
+  assert.match(list(), /Check again\n {2}Learned: The provider refuses/);
+});
+
+test("an agent can have the code inspected, and the results are kept with the other problems until the code changes", async t => {
+  const folder = project(t), { start, call } = connect(t, folder);
+  await start();
+  await call("revim_refresh");
+  fs.writeFileSync(path.join(folder, "src", "pay.ts"), "// Charges a customer once.\nexport const pay = 1;\nfunction forgotten() { return pay; }\n");
+  const result = await call("revim_inspect");
+  assert.deepEqual(result.found, [{ name: "Not used", path: "src/pay.ts", line: 3, text: "Nothing in this file uses forgotten, and it is not exported." }]);
+  assert.match(result.note, /TypeScript and JavaScript/);
+  await call("revim_inspect");
+  const known = async () => (await call("revim_problems", { id: "file:src/pay.ts" })).problems;
+  assert.deepEqual((await known()).map(item => [item.tool, item.name, item.stale]), [["Revim", "Not used", false]]);
+  const shown = spawnSync(process.execPath, [server, "inspect", folder], { encoding: "utf8" });
+  assert.match(shown.stdout, /src\/pay\.ts:3 {2}Not used\. Nothing in this file uses forgotten/);
+  fs.writeFileSync(path.join(folder, "src", "pay.ts"), "// Charges a customer once.\nexport const pay = 1;\n");
+  await call("revim_refresh");
+  assert.equal((await known())[0].stale, true);
+  assert.match(spawnSync(process.execPath, [server, "inspect", folder], { encoding: "utf8" }).stdout, /Nothing stood out/);
+  assert.deepEqual(await known(), []);
 });

@@ -89,3 +89,24 @@ test("the tool registry that ships is complete and up to date", () => {
   const checked = spawnSync(process.execPath, [path.join(__dirname, "../../../scripts/registry.mjs"), "--check"], { encoding: "utf8" });
   assert.equal(checked.status, 0, checked.stderr);
 });
+test("work in the chat is recorded with what it changed, without writing the map", t => {
+  const { folder, write } = project(t);
+  const ask = (action, input = {}) => { const result = spawnSync(process.execPath, [cli, "bridge", folder, action], { input: JSON.stringify({ map: "architecture.revim", ...input }), encoding: "utf8" }); assert.equal(result.status, 0, result.stderr); return JSON.parse(result.stdout); };
+  assert.equal(run(folder).status, 0);
+  const report = { agent: "Claude Code", models: ["m"], mode: "manual", state: "finished", startedAt: "2026-12-28T12:00:00.000Z", seconds: 3, tools: { Edit: 1 }, read: [], edited: ["src/pay.ts"], commands: [], failed: 0, helperSteps: 0, permissions: { asked: 1, allowed: 1, refused: 0 } };
+  const { id } = ask("work-start", { request: "Charge\ntwice" });
+  const map = fs.readFileSync(path.join(folder, "architecture.revim"), "utf8");
+  write("src/pay.ts", "export function pay(total: number) { return total * 2; }\n");
+  const { lines } = ask("work-finish", { id, report, nodeId: "file:src/shop é.ts" });
+  assert.match(lines[0], /^src\/pay\.ts: .*pay/); assert.match(lines.at(-1), /^Nothing changed in shop é\.ts, which you selected/);
+  assert.equal(fs.readFileSync(path.join(folder, "architecture.revim"), "utf8"), map);
+  const [task] = ask("records").tasks;
+  assert.deepEqual([task.title, task.request, task.author, task.report.tools], ["Charge twice", "Charge\ntwice", "Claude Code", { Edit: 1 }]);
+  assert.equal(task.changeset.files, 1);
+  const never = ask("work-start", { request: "Never began" });
+  ask("work-drop", { id: never.id });
+  assert.deepEqual(ask("records").tasks.map(item => item.title), ["Charge twice"]);
+  assert.deepEqual(fs.readdirSync(path.join(folder, ".revim")).filter(name => name.startsWith("before-")), []);
+  const second = ask("work-start", { request: "What is this?" });
+  assert.deepEqual(ask("work-finish", { id: second.id, report: { ...report, edited: [], tools: { Read: 1 } } }).lines, ["The code is the same as before."]);
+});

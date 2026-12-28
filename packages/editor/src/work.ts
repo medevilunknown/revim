@@ -1,6 +1,6 @@
 // Panels for working with an agent: what changed, a selection with its context, and the tools around the project.
 import {
-  CHANGE_KINDS, CODE_KINDS, INTENTS, PROGRAM_FUNCTION, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, formatReference, isKnownScan, readHarness, requirementEffectText,
+  CHANGE_KINDS, CODE_KINDS, INTENTS, PROGRAM_FUNCTION, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, describeReport, formatReference, isKnownScan, readHarness, requirementEffectText,
   type CodeChange, type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type RevimStep, type ToolState, type ToolStatus
 } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
@@ -119,10 +119,11 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
     const chips = compareChips();
     return [
       ...(chips.length ? [el("div", { class: "chips padded" }, ...chips)] : []),
-      ...(tasks.length ? [section("requests", "Requests", String(tasks.length), text("Reported by agents through Revim. What else changed at the same time is included.", "quiet"), el("ol", { class: "timeline inset" }, ...capped([...tasks].reverse(), 5, task => el("li", {}, when(task.finishedAt ?? task.startedAt), el("strong", {}, task.title),
+      ...(tasks.length ? [section("requests", "Requests", String(tasks.length), text("What agents did here. What else changed at the same time is included.", "quiet"), el("ol", { class: "timeline inset" }, ...capped([...tasks].reverse(), 5, task => el("li", {}, when(task.finishedAt ?? task.startedAt), el("strong", {}, task.title),
         task.request && task.request !== task.title ? el("span", {}, `"${task.request.slice(0, 300)}"`) : null, el("span", {}, task.finishedAt ? `Implemented by ${task.author}. ${task.changeset?.headline ?? ""}` : `Started by ${task.author}, not finished`),
         task.overlaps?.length ? el("span", {}, "Another task was open at the same time, so some of this may belong to it.") : null,
-        task.changeset ? el("div", { class: "chips" }, chip("What changed", () => ctx.openReview({ label: task.title, changeset: task.changeset!, both: false }))) : null))))] : []),
+        task.report ? el("details", { class: "run-step" }, el("summary", {}, "How it went"), ...describeReport(task.report).map(line => el("span", {}, `${line}.`)), task.report.commands.length ? el("pre", {}, task.report.commands.join("\n")) : null) : null,
+        task.changeset?.areas.length ? el("div", { class: "chips" }, chip("What changed", () => ctx.openReview({ label: task.title, changeset: task.changeset!, both: false }))) : null))))] : []),
       ...(runs.length ? [section("runs", "Harness runs", String(runs.length), el("ol", { class: "timeline inset" }, ...capped([...runs].reverse(), 5, runItem)))] : [])
     ];
   }
@@ -222,7 +223,7 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
     if (!found.length) return null;
     const fresh = found.filter(item => !item.stale).length;
     return section("problems", "Known problems", fresh === found.length ? String(found.length) : `${fresh}, and ${found.length - fresh} out of date`,
-      text(ctx.index().nodes.get(id)?.kind === PROGRAM_FUNCTION ? "From the compiler. It followed every call, whatever the conditions on the way are." : "From reports you imported. A scan suspects a problem; a clean one does not prove safety.", "quiet"),
+      text(ctx.index().nodes.get(id)?.kind === PROGRAM_FUNCTION ? "From the compiler. It followed every call, whatever the conditions on the way are." : "From reports you imported and from Revim's own reading. A scan suspects a problem; a clean one does not prove safety.", "quiet"),
       el("div", { class: "rows" }, ...capped(found, 6, item => el(host.capabilities.source && item.path ? "button" : "div", { class: `row problem-${item.level}${item.stale ? " stale" : ""}`, ...(host.capabilities.source && item.path ? { type: "button", onclick: () => host.post({ type: "openSource", source: { path: item.path!, ...(item.line ? { line: item.line } : {}) } }) } : {}) },
         icon("problem"), el("span", {}, item.name, el("small", {}, `${{ error: "Error", warning: "Warning", note: "Note" }[item.level]} from ${item.run.tool}${item.stale ? ". The file changed since, so check again" : ""}`), el("small", {}, item.text))))));
   }

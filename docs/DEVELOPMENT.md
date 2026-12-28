@@ -14,6 +14,9 @@ Last updated 2026-12-26.
 | Computer inventory | CLI and MCP tests; run on one Mac |
 | Goal and gaps for agents | MCP tests; `revim gaps` |
 | Costs with source and date | Core, format and MCP tests; `revim costs`; a VS Code window test |
+| Notes that stop counting when their code changes | Core, format, analyzer and MCP tests; `revim memory`; a VS Code window test that changes a used file |
+| Unused code, circular imports, repeated code | Analyzer and MCP tests; `revim inspect`; compared with the TypeScript compiler on five projects; a VS Code window test |
+| What Claude Code did, and a comparison of the code before and after | Core and extension tests; a VS Code window test with a stand-in agent. Not with a real run |
 | Master specification and portal | `npm run docs:check`; opened in Chrome without network |
 
 ## First milestone: feature-first exploration

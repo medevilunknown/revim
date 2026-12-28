@@ -1,9 +1,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
-import { IGNORED_DIRECTORIES, LANGUAGE_FOLDER, MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, isCompatibleDocument, isConfigFile, isFormat, languageSet, unreadLanguage, mergeGeneratedDocument, sourceChanges, type AnalysisCache, type AnalysisProblem, type LanguageSet, type SourceInput, type UseGraph } from "@revim/analyzer";
+import { IGNORED_DIRECTORIES, LANGUAGE_FOLDER, MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, inspectCode, isCompatibleDocument, isConfigFile, isFormat, languageSet, unreadLanguage, mergeGeneratedDocument, sourceChanges, type AnalysisCache, type AnalysisProblem, type LanguageSet, type SourceInput, type UseGraph } from "@revim/analyzer";
 import { ENGINEERING, adviseTools, applyEdits, applyPatch, canonicalJson, compareMaps, compileContext, composeHarness, coverageSummary, coverageWarning, createPatch, currentFindings, describeChangeset, engineeringMap, fileFingerprint, findRenames, harnessFlows, HARNESS_PRESETS, isEmptyPatch, readHarness, readReport, resolveReference, toolStatuses, type Changeset, type CodeByPath, type CompiledContext, type ContextOptions, type DocumentPatch, type FindingRun, type Harness, type Reference, type RevimDocument, type ToolAdvice, type ToolSightings, type ToolStatus } from "@revim/core";
 import { parseRevim, serializeRevim } from "@revim/format";
+import { FINDING_LIMIT, type AgentReport } from "@revim/core";
 import { detectTools, loadTools } from "./detect.js";
 import { runHarness, type RunOptions, type RunRecord } from "./runner.js";
 import { headCommit, resolveRevision, sourcesAt, type Revision } from "./git.js";
@@ -11,6 +12,8 @@ import { headCommit, resolveRevision, sourcesAt, type Revision } from "./git.js"
 export const DEFAULT_MAP = "architecture.revim";
 /** The map of agents, tools and checks around the code. */
 export const TOOLS_MAP = "engineering.revim";
+/** The name under which Revim's own results are kept. */
+const INSPECTOR = "Revim";
 const MAX_MAP_BYTES = 100 * 1024 * 1024;
 const MAX_UNSAVED = 5 * 1024 * 1024;
 
@@ -60,6 +63,8 @@ export interface Task {
   finishedAt?: string;
   revision?: string;
   changeset?: Changeset;
+  /** What the agent said about its own work, when it ran inside Revim. */
+  report?: AgentReport;
   /** Other tasks that were open at the same time, whose changes cannot be told apart from this one's. */
   overlaps?: string[];
 }
@@ -221,6 +226,20 @@ export class MapStore {
     return added;
   }
 
+  /** What Revim itself can say about the code as it is now. The results are kept like those of any other tool. */
+  inspect(map?: string): FindingRun {
+    this.refresh({ map });
+    const { uses, collected, document } = this.scan(this.read(map).document), found = uses ? inspectCode(collected.sources, uses) : [], nodes = new Map(document.nodes.map(node => [node.id, node]));
+    const now = new Date().toISOString(), revision = headCommit(this.root), others = this.findings().filter(run => run.tool !== INSPECTOR);
+    const run: FindingRun = {
+      id: `run-${Date.parse(now)}-1`, tool: INSPECTOR, kind: "scan", importedAt: now, ...(revision ? { revision } : {}), omitted: Math.max(0, found.length - FINDING_LIMIT),
+      findings: found.slice(0, FINDING_LIMIT).map((item, at) => { const fingerprint = fileFingerprint(nodes.get(`file:${item.path}`)); return { id: `finding-1-${at + 1}`, ...item, ...(fingerprint ? { fingerprint } : {}) }; }),
+      limits: "Covers TypeScript and JavaScript. Code that is reached by its name as text, or by a framework, can look unused. It finds no security problems."
+    };
+    this.keep("findings", [...others.slice(-19), run]);
+    return run;
+  }
+
   context(wanted: string[], objective: string, options: ContextOptions & { map?: string } = {}): CompiledContext {
     const { document } = this.read(options.map);
     const references: Reference[] = wanted.map(text => {
@@ -241,6 +260,13 @@ export class MapStore {
     this.keep("tasks", [...this.tasks(), task].slice(-50));
     return task;
   }
+  /** Forgets a task that never began. */
+  dropTask(id: string): void {
+    const tasks = this.tasks(), task = tasks.find(item => item.id === id && !item.finishedAt);
+    if (!task) return;
+    this.keep("tasks", tasks.filter(item => item !== task));
+    fs.rmSync(path.join(this.root, ".revim", `before-${task.id}.json`), { force: true });
+  }
   /** Files that differ from the commit when a task starts, so that work from before it is not counted as part of it. `null` is a file that was gone. */
   private unsaved(commit: string, sources: SourceInput[]): Record<string, string | null> | undefined {
     try {
@@ -258,23 +284,29 @@ export class MapStore {
       return [...files].map(([file, content]) => ({ path: file, content }));
     } catch { return undefined; }
   }
-  finishTask(id: string | undefined, map?: string): Task {
+  /** With a report the work ran inside the editor, which keeps its map up to date itself, so the map is not written here. */
+  finishTask(id: string | undefined, map?: string, report?: AgentReport): Task {
+    return this.finish(id, map, report).task;
+  }
+  finish(id: string | undefined, map?: string, report?: AgentReport): { task: Task; document: RevimDocument } {
     const tasks = this.tasks();
     const task = id ? tasks.find(item => item.id === id) : tasks.filter(item => !item.finishedAt).at(-1);
     if (!task || task.finishedAt) throw new Error(id ? `There is no open task ${id}` : "No task was started");
     const before = this.recall<Pick<RevimDocument, "nodes" | "relationships"> & { unsaved?: Record<string, string | null> }>(`before-${task.id}`);
     if (!before) throw new Error("The record of how the project was before this task is gone");
-    this.refresh({ map });
-    const { document } = this.read(map), sources = this.startedWith(task.revision, before.unsaved);
+    if (!report) this.refresh({ map });
+    const now = report && this.scan(this.exists(map) ? this.read(map).document : undefined);
+    const document = now?.document ?? this.read(map).document, sources = this.startedWith(task.revision, before.unsaved);
     let code: CodeByPath | undefined;
-    if (sources) { const { uses, collected } = this.scan(document); code = this.inside({ document: before, sources }, { document, sources: collected.sources, languages: collected.languages, uses }); }
+    if (sources) { const { uses, collected } = now ?? this.scan(document); code = this.inside({ document: before, sources }, { document, sources: collected.sources, languages: collected.languages, uses }); }
     task.changeset = compareMaps(before, document, { code });
     if (!sources && task.changeset.areas.length) task.changeset.limits.push("What is different inside each file is only shown for a project in Git, up to 5 MB of files that were not committed when the work started.");
+    if (report) task.report = report;
     task.finishedAt = new Date().toISOString();
     task.overlaps = tasks.filter(item => item !== task && item.startedAt < task.finishedAt! && (item.finishedAt ?? "~") > task.startedAt).map(item => item.id);
     this.keep("tasks", tasks);
     fs.rmSync(path.join(this.root, ".revim", `before-${task.id}.json`), { force: true });
-    return task;
+    return { task, document };
   }
 
   // ---- What surrounds the code: agents, tools, checks and the chains made of them. ----------

@@ -5,6 +5,8 @@ import { realpath } from "node:fs/promises";
 import * as path from "node:path";
 import type { AgentMode, WorkAnswer, WorkQuestion } from "@revim/editor";
 import { isAgentMode, isModelName, mapServer } from "./agent";
+import type { AgentReport } from "@revim/core";
+import { Trace } from "./trace";
 import { LIVE, claudeEnvironment, pieceOf } from "./claude";
 
 type Fields = Record<string, unknown>;
@@ -15,8 +17,8 @@ const cut = (value: string, limit: number) => value.length > limit ? `${value.sl
 const oneLine = (value: string, limit = 160) => cut(value.replace(/\s+/g, " ").trim(), limit);
 
 /** Reading the map changes nothing, so it needs no permission. */
-const READS_MAP = ["overview", "outline", "find", "node", "explain", "selection", "vision", "costs"].map(name => `mcp__revim__revim_${name}`);
-const STYLE = "Your replies appear as plain text in a narrow chat panel inside Revim. Write short paragraphs without tables or headings.";
+const READS_MAP = ["overview", "outline", "find", "node", "explain", "selection", "vision", "costs", "memory"].map(name => `mcp__revim__revim_${name}`);
+const STYLE = "Your replies appear as plain text in a narrow chat panel inside Revim. Write short paragraphs without tables or headings. Revim itself records this request and what it changes, so do not call revim_task.";
 const MAX_DETAIL = 6000, MAX_LINE = 32 * 1024 * 1024;
 
 const place = (folder: string, file: string) => { const inside = path.relative(folder, file); return inside && !inside.startsWith("..") && !path.isAbsolute(inside) ? inside.split(path.sep).join("/") : file; };
@@ -93,7 +95,9 @@ export interface WorkEvents {
   /** The question no longer needs an answer. */
   withdrawn(id: string): void;
 }
-export interface Work { done: Promise<{ text: string }>; answer(id: string, answer: WorkAnswer): boolean; stop(): void }
+export interface Work { done: Promise<{ text: string }>; answer(id: string, answer: WorkAnswer): boolean; stop(): void;
+  /** What it reported about its work so far. */
+  report(): AgentReport }
 
 /** Starts one request. The person's words travel over the program's input, so no shell ever reads them. */
 export async function startWork(context: vscode.ExtensionContext, folder: vscode.Uri, request: string, options: WorkOptions, events: WorkEvents): Promise<Work> {
@@ -105,6 +109,7 @@ export async function startWork(context: vscode.ExtensionContext, folder: vscode
     "--permission-mode", isAgentMode(mode) ? mode : "manual", "--mcp-config", await mapServer(context), "--allowedTools", READS_MAP.join(","), "--append-system-prompt", STYLE,
     ...(isModelName(model) ? ["--model", model] : []), ...(/^[a-z]+$/.test(effort) ? ["--effort", effort] : []), ...(resume && /^[A-Za-z0-9][\w-]{0,79}$/.test(resume) ? ["--resume", resume] : [])
   ], { cwd: home, env: claudeEnvironment(), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+  const trace = new Trace(home, isAgentMode(mode) ? mode : "manual");
   const send = (value: unknown) => { if (child.stdin.writable) child.stdin.write(`${JSON.stringify(value)}\n`); };
   let stopped = false, force: ReturnType<typeof setTimeout> | undefined;
   const stop = () => {
@@ -117,6 +122,7 @@ export async function startWork(context: vscode.ExtensionContext, folder: vscode
   const done = new Promise<{ text: string }>((resolve, reject) => {
     let rest = "", errors = "", last = "", result: Fields | undefined, failure: Error | undefined;
     const receive = (message: Fields) => {
+      trace.receive(message);
       const piece = pieceOf(message);
       if (piece) { events.piece(piece.kind, piece.text); return; }
       if (message.type === "system" && message.subtype === "init") events.started(text(message.session_id));
@@ -132,7 +138,7 @@ export async function startWork(context: vscode.ExtensionContext, folder: vscode
         const id = text(message.request_id);
         if (message.request.subtype !== "can_use_tool") { send({ type: "control_response", response: { subtype: "error", request_id: id, error: "Revim does not support this request" } }); return; }
         const item = questionFrom(home, id, message.request);
-        pending.set(id, item); events.ask(item.question);
+        pending.set(id, item); trace.asked(); events.ask(item.question);
       }
       else if (message.type === "control_cancel_request") { const id = text(message.request_id); if (pending.delete(id)) events.withdrawn(id); }
       else if (message.type === "result") { result = message; child.stdin.end(); }
@@ -155,20 +161,21 @@ export async function startWork(context: vscode.ExtensionContext, folder: vscode
       clearTimeout(force);
       for (const id of pending.keys()) events.withdrawn(id);
       pending.clear();
-      if (failure) reject(failure);
-      else if (stopped) resolve({ text: last });
-      else if (result && result.is_error !== true) resolve({ text: text(result.result).trim() || last });
-      else if (/unknown option|invalid.*permission-mode/i.test(errors)) reject(new Error("this Claude Code is too old for Revim. Update it with: claude update"));
-      else reject(new Error(`Claude Code said: ${cut(text(result?.result) || list(result?.errors).map(item => text(item.message)).join(" ") || (Array.isArray(result?.errors) ? result.errors.filter(item => typeof item === "string").join(" ") : "") || errors.trim() || "nothing", 400)}`));
+      const settle = (error?: Error) => { trace.end(error ? "failed" : stopped ? "stopped" : "finished", error?.message.replace(/^Claude Code said: /, "")); if (error) reject(error); };
+      if (failure) settle(failure);
+      else if (stopped) { settle(); resolve({ text: last }); }
+      else if (result && result.is_error !== true) { settle(); resolve({ text: text(result.result).trim() || last }); }
+      else if (/unknown option|invalid.*permission-mode/i.test(errors)) settle(new Error("this Claude Code is too old for Revim. Update it with: claude update"));
+      else settle(new Error(`Claude Code said: ${cut(text(result?.result) || list(result?.errors).map(item => text(item.message)).join(" ") || (Array.isArray(result?.errors) ? result.errors.filter(item => typeof item === "string").join(" ") : "") || errors.trim() || "nothing", 400)}`));
     });
   });
   send({ type: "user", message: { role: "user", content: request }, parent_tool_use_id: null });
   return {
-    done, stop,
+    done, stop, report: () => trace.get(),
     answer(id, answer) {
       const item = pending.get(id);
       if (!item) return false;
-      pending.delete(id);
+      pending.delete(id); trace.answered(answer.allow);
       send({ type: "control_response", response: { subtype: "success", request_id: id, response: item.reply(answer) } });
       return true;
     }

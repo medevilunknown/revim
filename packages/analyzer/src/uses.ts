@@ -280,6 +280,23 @@ export class UseGraph {
     return Object.hasOwn(flow.exports, name) || flow.definitions.some(item => item.name === name) || flow.stars.some(star => { const target = this.resolve(file, star); return target !== undefined && this.offers(target, name, seen); });
   }
 
+  /** Whether uses in this file are followed, and the file could be read completely. */
+  follows(file: string): boolean { const fact = this.facts.get(file); return Boolean(fact?.flow) && !fact!.problem; }
+  isUsed(file: string, name: string): boolean { return this.usedBy.has(file + SEPARATOR + name); }
+  fileOf(file: string, reference: { specifier: string; line: number }): string | undefined { return this.resolve(file, reference); }
+  /** The definitions that an exported name stands for, as `file\0name`. */
+  behind(file: string, name: string): string[] { return this.exported(file, name, new Set()); }
+  /** Files whose users may be out of sight: nothing here imports them, another file passes them on, or a file whose uses are not followed imports them. */
+  openFiles(): Set<string> {
+    const imported = new Set<string>(), open = new Set<string>();
+    for (const [file, fact] of this.facts) {
+      for (const reference of fact.imports) { const target = this.resolve(file, reference); if (target) (this.follows(file) ? imported : open).add(target); }
+      if (fact.flow) for (const passed of [...fact.flow.stars, ...Object.values(fact.flow.exports).filter(item => typeof item !== "string")]) { const target = this.resolve(file, passed); if (target) open.add(target); }
+    }
+    for (const file of this.facts.keys()) if (!imported.has(file)) open.add(file);
+    return open;
+  }
+
   /** Every definition that uses this one, nearest first. `distance` 1 names it directly. */
   usersOf(file: string, name: string): CodeUser[] {
     const start = file + SEPARATOR + name, distance = new Map([[start, 0]]), queue = [start], found: CodeUser[] = [];

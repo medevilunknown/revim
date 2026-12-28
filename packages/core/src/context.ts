@@ -5,6 +5,8 @@ import { GraphIndex } from "./graph.js";
 import type { RevimDocument, RevimNode, RevimRelationship } from "./index.js";
 import { formatReference, type Reference } from "./references.js";
 import { COST_MAX_AGE, costLine, costsFor } from "./costs.js";
+import { reliableMemory } from "./memory.js";
+import { redact } from "./redact.js";
 import { REQUIREMENT_STATES, requirementStatus, requirementsFor } from "./vision.js";
 
 /** What people most often ask of a selection. Each is only wording: Revim changes nothing by itself. */
@@ -22,7 +24,7 @@ export const INTENTS = {
 } as const;
 export type Intent = keyof typeof INTENTS;
 
-export type ContextSectionId = "parts" | "connections" | "requirements" | "costs" | "tests" | "changes" | "issues" | "notes" | "limits";
+export type ContextSectionId = "parts" | "connections" | "requirements" | "costs" | "tests" | "changes" | "issues" | "memory" | "notes" | "limits";
 export interface ContextSection {
   id: ContextSectionId;
   label: string;
@@ -51,24 +53,11 @@ export interface ContextOptions {
 }
 export const CONTEXT_LIMIT = 24_000;
 
-const SECRETS = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, /\bgh[pousr]_[A-Za-z0-9]{30,}\b/g, /\bgithub_pat_\w{40,}\b/g, /\bsk-[A-Za-z0-9_-]{20,}/g, /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,
-  /\bAIza[\w-]{30,}/g, /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}/g, /(?<=:\/\/[^\s/:@]+:)[^\s/@]+(?=@)/g,
-  /(?<=\b(?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*["']?)[^\s"',;]{8,}/gi
-];
-/** Blanks out text shaped like a credential. It is a safety net, not a guarantee. */
-export function redact(text: string): { text: string; count: number } {
-  let count = 0;
-  for (const pattern of SECRETS) text = text.replace(pattern, () => { count += 1; return "[removed]"; });
-  return { text, count };
-}
-
 const nameOf = (node: RevimNode) => node.presentation?.title || node.title;
 const oneLine = (text: string, limit = 400) => { const flat = text.replace(/\s+/g, " ").trim(); return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat; };
 const partsOf = (area: ChangeArea): PartChange[] => [...area.parts, ...area.areas.flatMap(partsOf)];
 /** Least useful first: these give way when the text is too long. */
-const YIELD: ContextSectionId[] = ["notes", "tests", "connections", "changes", "issues", "costs", "parts"];
+const YIELD: ContextSectionId[] = ["notes", "tests", "connections", "changes", "issues", "costs", "memory", "parts"];
 
 /** The same map, selection and options always give the same text. */
 export function compileContext(document: RevimDocument, selection: Reference[], objective: string, options: ContextOptions = {}): CompiledContext {
@@ -135,6 +124,7 @@ export function compileContext(document: RevimDocument, selection: Reference[], 
 
   const changes = options.changeset ? options.changeset.areas.flatMap(partsOf).filter(part => inside.has(part.nodeId)).map(part => `- ${part.path ?? part.title}: ${part.facts.map(fact => fact.text).join(". ")}`) : [];
   const issues = (options.issues ?? []).filter(issue => issue.nodeId ? inside.has(issue.nodeId) : issue.path !== undefined && inside.has(`file:${issue.path}`)).map(issue => `- ${issue.path ? `${issue.path}${issue.line ? `:${issue.line}` : ""}: ` : ""}${oneLine(issue.text)}`);
+  const memory = reliableMemory(document, index, ids.length ? ids : [...new Set(edges.flatMap(edge => [edge.source, edge.target]))]);
   const around = new Set([...inside, ...ids.flatMap(id => index.lineage(id))]);
   const notes = (document.annotations ?? []).filter(note => note.nodeId && around.has(note.nodeId)).map(note => `- ${oneLine(note.text)} [${note.nodeId}]`);
   const limits = [
@@ -142,8 +132,8 @@ export function compileContext(document: RevimDocument, selection: Reference[], 
     ...(tests.length ? ["- Tests were found by following imports. Revim has not run them."] : inside.size ? ["- No test on the map reaches this."] : [])
   ];
 
-  const labels: Record<ContextSectionId, string> = { parts: "Selected parts", connections: "Connections to the rest", requirements: "Goal and requirements", costs: "Recorded costs", tests: "Tests that reach it", changes: "What changed here recently", issues: "Known problems", notes: "Notes and decisions", limits: "What this does not say" };
-  const content: Record<ContextSectionId, string[]> = { parts, connections, requirements: wanted, costs: priced, tests, changes, issues, notes, limits };
+  const labels: Record<ContextSectionId, string> = { parts: "Selected parts", connections: "Connections to the rest", requirements: "Goal and requirements", costs: "Recorded costs", tests: "Tests that reach it", changes: "What changed here recently", issues: "Known problems", memory: "What was decided and learned", notes: "Notes", limits: "What this does not say" };
+  const content: Record<ContextSectionId, string[]> = { parts, connections, requirements: wanted, costs: priced, tests, changes, issues, memory, notes, limits };
   let redactions = 0;
   const clean = (line: string) => { const result = redact(line); redactions += result.count; return result.text; };
   const sections = (Object.keys(labels) as ContextSectionId[]).filter(id => content[id].length).map((id): ContextSection => ({ id, label: labels[id], lines: content[id].map(clean), dropped: 0, included: !options.exclude?.includes(id) }));

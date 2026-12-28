@@ -1,5 +1,5 @@
 // Reads what other tools report (scans, test runs, crashes) and places it on the map. Report text is untrusted data.
-import { redact } from "./context.js";
+import { redact } from "./redact.js";
 import type { RevimDocument } from "./index.js";
 import { fileFingerprint } from "./renames.js";
 
@@ -28,6 +28,8 @@ export interface FindingRun {
   passed?: number;
   skipped?: number;
   findings: Finding[];
+  /** What this tool cannot see, in its own words. */
+  limits?: string;
   /** Results left out because of the limit, or because they were outside the project. */
   omitted: number;
 }
