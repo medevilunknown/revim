@@ -1684,8 +1684,8 @@ Measure whether optimization actually improves outcomes.
 
 <!-- status -->
 
-- **Implemented:** Checks can run in Docker without network, other files or settings. Limits and tests are in [Agent harness](AGENT-HARNESS.md#sandbox).
-- **Proposed:** A sandbox for agents, and stronger isolation.
+- **Implemented:** Checks can run in Docker without network, other files or settings. Agents can too, with a way out to approved hosts only. Limits and tests are in [Agent harness](AGENT-HARNESS.md#sandbox).
+- **Proposed:** Stronger isolation.
 
 <!-- /status -->
 

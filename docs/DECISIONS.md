@@ -209,3 +209,11 @@ JSON is read by TypeScript's parser. YAML has a small reader of its own for what
 **Why:** A second place for prices would grow old unseen. A guessed unit can be wrong by a factor of a thousand, and nobody would notice it in a total.
 
 **Cost:** Prices in steps, and charges for full packages, are not supported. People have to write units in a form that Revim can read.
+
+## 46. An agent may leave its sandbox only through a gate (2026-12-28)
+
+**Decision:** An agent runs in a container on a network without a way out. A second container, the gate, connects to the host names a person approved. The result comes back as plain files, never as a Git folder.
+
+**Why:** A container with an ordinary network can send the whole project anywhere. A list of names is something a person can read and approve. Git runs programs that a Git folder names, so a folder from an agent must not reach the Git of this computer.
+
+**Cost:** Docker 28, an image the person builds, and a key in a variable. The approved service still sees everything the agent sends it.

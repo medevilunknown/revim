@@ -37,4 +37,4 @@ States: **Verified** in a real VS Code window, **Implemented** with automated te
 
 ## Not in this release
 
-Sandboxed execution, security or quality findings, runtime traces, plug-ins, and maps across repositories.
+Security or quality findings, runtime traces, plug-ins, and maps across repositories.

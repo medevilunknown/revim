@@ -65,7 +65,7 @@ Open **More actions** and choose **Look for unused and repeated code**. Revim ma
 
 ## Run your checks in a sandbox
 
-With Docker running, Revim can test your last commit without giving the project's code your network, other files or settings. Open **More actions**, then **Parts library**, and add **Checks only** to the Engineering Map. Select it there and press **Prepare in the sandbox**. Press Enter in the terminal, read what would run, and agree. Agents and scans run outside the sandbox, and disk space is not limited. [What it does not stop](https://github.com/medevilunknown/revim/blob/main/docs/THREAT-MODEL.md#the-sandbox-for-checks)
+With Docker running, Revim can test your last commit without giving the project's code your network, other files or settings. Open **More actions**, then **Parts library**, and add **Checks only** to the Engineering Map. Select it there and press **Prepare in the sandbox**. Press Enter in the terminal, read what would run, and agree. Scans run outside the sandbox. Agents do too, unless you use `revim run --sandbox --agent-image` in a terminal. [What it does not stop](https://github.com/medevilunknown/revim/blob/main/docs/THREAT-MODEL.md#the-sandbox-for-checks)
 
 ## Live updates
 
