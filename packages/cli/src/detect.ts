@@ -12,8 +12,10 @@ const JOBS: Array<[RegExp, ToolJob]> = [[/^test(?::(?:unit|all|ci))?$/, "run-tes
 /** A project can add its own manifests here. They get the same checks as those that ship with Revim. */
 export const PROJECT_TOOLS = "revim-tools";
 
+/** Only the descriptions that come with Revim. */
+export const toolRegistry = (): ToolManifest[] => [...registry.tools] as unknown as ToolManifest[];
 export function loadTools(root: string): { tools: ToolManifest[]; problems: string[] } {
-  const tools = [...registry.tools] as unknown as ToolManifest[], problems: string[] = [];
+  const tools = toolRegistry(), problems: string[] = [];
   const names = list(root, PROJECT_TOOLS).filter(entry => entry.isFile() && entry.name.endsWith(".json")).slice(0, 200);
   for (const { name } of names) {
     const file = `${PROJECT_TOOLS}/${name}`;

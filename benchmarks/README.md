@@ -54,7 +54,21 @@ Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and
 - A few places in zod pass the whole library on as a value. Any part of it could be used there, so Revim counts all of it. That is why the precision is low.
 - The checker could not follow some imports of packages whose built files are missing. Uses it could not judge are counted apart, and the last column is a lower bound.
 - A class counts as one definition. Methods called on an object that was passed in are not compared.
-- These projects were also used to find and fix mistakes, so they are not an unseen test. TypeScript only.
+- These projects were also used to find and fix mistakes, so they are not an unseen test.
+
+**What uses what in Python (RB-04, RB-06).** Measured on 28 December 2026 with `npm run benchmark:python`. [All numbers](results/2026-12-28-python.json). The right answers come from Python's own parser and symbol table (`ast` and `symtable`, Python 3.12.8), which read the code without running it. Only uses between files are listed.
+
+| Package | Files | Precision by name | Recall | Precision, counting whole modules |
+|---|---:|---:|---:|---:|
+| attrs 26.1.0 | 13 | 100.0% | 100.0% | 87.6% |
+| fontTools 4.63.0 | 337 | 99.8% | 100.0% | 79.6% |
+| matplotlib 3.10.9 | 247 | 99.0% | 100.0% | 81.3% |
+| Python 3.12.8 standard library | 1,754 | 99.3% | 99.97% | 49.4% |
+
+- When code hands on a whole module, as in `patch(os, "getcwd")`, any part of it could be used, so Revim counts all of it. The last column includes those, and the others leave them out.
+- Methods called on an object that was passed in are not followed by Revim, and not expected by the comparison either.
+- 7 files of the standard library are broken on purpose, and Python itself cannot read them.
+- These packages were also used to find and fix mistakes, so they are not an unseen test.
 
 **Which change was made (RB-06).** Of 33 small changes in 12 languages and formats, 30 were named, which is 91% and below the target of 95%. Missed: a value in plain JSON, a value in a YAML file of no known kind, and a test assertion replaced by a weaker one, which appears as one removed and one added. Of 11 rewrites that change nothing, 1 was reported as a change: a renamed local variable. The [examples](../scripts/bench/changes.json) were written by the same project that wrote the analyzer.
 
@@ -81,6 +95,7 @@ From the repository root after installing the project's dependencies:
 npm run benchmark
 npm run benchmark:accuracy -- path/to/project another/project
 npm run benchmark:inspect -- path/to/project another/project
+npm run benchmark:python -- path/to/package
 ```
 
 See the [development record](../docs/DEVELOPMENT.md) for the existing command. Record commit, hardware, OS, runtime, dependency versions, fixture, repetitions, raw samples, failures and analysis coverage. Keep historical results separate.
@@ -146,4 +161,4 @@ Change a commission from 5% to 8%, authorization AND to OR, session expiry from 
 
 Pin public project commits and tool versions. Use independently reviewed ground truth, compiler output and hidden tests. Separate static and runtime analysis, cold and warm runs, and different hardware. Compare identical agent/model versions and budgets where possible; report deviations. Test one agent, two agents (same or different providers), and larger teams at equal total budget as well as equal per-agent budget. Report raw results, uncertainty, failures and limitations; no aggregate ranking without transparent weights. Human studies require consenting real participants. Paid runs and private repositories require authorization. Security tests run only in disposable authorized environments.
 
-The current implementation status is tracked in the [completion ledger](../docs/COMPLETION-LEDGER.md). Tracks RB-01, RB-02 and parts of RB-06, RB-07, RB-14 and RB-16 have results. The others have not been run.
+The current implementation status is tracked in the [completion ledger](../docs/COMPLETION-LEDGER.md). Tracks RB-01, RB-02 and parts of RB-04, RB-06, RB-07, RB-14 and RB-16 have results. The others have not been run.

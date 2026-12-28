@@ -270,6 +270,9 @@ test("an agent reads costs with their source and date, and can only suggest one"
   const [item] = (await call("revim_costs")).costs;
   assert.deepEqual([item.amount, item.source, item.checkedAt, item.approval, item.statedBy], ["0.25", "https://example.com/fees", checkedAt, "suggested", "Test Agent"]);
   assert.match((await edit([{ op: "update_cost", id: "c", approved: true }])).text, /only a person/);
+  const { totals, leftOut } = await call("revim_costs");
+  assert.deepEqual([totals, leftOut.map(entry => entry.why)], [[], ["nobody has approved it"]]);
+  assert.match(costs().stdout, /Not counted\n  Card fees: nobody has approved it/);
   assert.equal((await call("revim_node", { id: "file:src/pay.ts" })).costs[0].source, "https://example.com/fees");
   assert.match(costs().stdout, new RegExp(`Card fees: EUR 0\\.25 per payment\\. Price\\. Source: https://example\\.com/fees, ${checkedAt}\\. Suggested by Test Agent, not approved`));
 });

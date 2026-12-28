@@ -5,11 +5,13 @@ import type { ToolJob, ToolStatus } from "./tools.js";
 export type StepType = "agent" | "check" | "approval";
 export interface RevimStep {
   type: StepType;
-  /** Program and arguments, never a shell line. "{objective}" is replaced, as one argument, by what the person asked for. */
+  /** Program and arguments, never a shell line. "{objective}" is replaced, as one argument, by what the person asked for, and "{feedback}" by what a later step found when it sent the work back. */
   run?: string[];
   timeoutMinutes?: number;
   /** How often the step, or the step it sends work back to, may be tried again. */
   retries?: number;
+  /** The agent only reads, and its last line must say whether the work is good. Anything else counts as a failure. */
+  verdict?: boolean;
   /** Names of environment variables it may see besides the basics. Values are never stored. */
   env?: string[];
 }
@@ -64,10 +66,12 @@ export function readHarness(document: RevimDocument, flowId: string, statuses: T
       }
     }
     for (const [key, most] of [["timeoutMinutes", 240], ["retries", 5]] as const) if (step[key] !== undefined && (typeof step[key] !== "number" || !(step[key]! >= 0) || step[key]! > most)) say("error", node.id, `${key === "retries" ? "Retries" : "The time limit"} must be between 0 and ${most}.`);
+    if (step.verdict !== undefined && (step.verdict !== true || step.type !== "agent")) say("error", node.id, "Only an agent can give a verdict.");
     if (step.env !== undefined && (!Array.isArray(step.env) || step.env.some(item => !/^[A-Za-z_]\w{0,99}$/.test(String(item))))) say("error", node.id, "It may list only names of environment variables, never values.");
   }
   const typeOf = (node: RevimNode) => (node.step as RevimStep | undefined)?.type;
-  const lastAgent = steps.map(typeOf).lastIndexOf("agent");
+  // A review changes nothing, so nothing has to be checked after it.
+  const lastAgent = steps.map(node => typeOf(node) === "agent" && !node.step?.verdict).lastIndexOf(true);
   if (lastAgent >= 0) {
     if (!steps.slice(lastAgent + 1).some(node => typeOf(node) === "check")) say("warning", steps[lastAgent].id, "Nothing checks the work after this agent.");
     if (!steps.some(node => typeOf(node) === "approval")) say("warning", flowId, "No step waits for you. The result is still only a patch until you apply it.");
@@ -81,7 +85,7 @@ export const HARNESS_PRESETS: HarnessPreset[] = [
   { id: "careful", title: "Careful", summary: "One agent, tests and type checks, one more try if they fail, then you decide.", jobs: ["types", "lint"], approval: "after", retries: 1 },
   { id: "security-first", title: "Security first", summary: "Adds scans for unsafe code, vulnerable packages and leaked keys. Scans suspect; they do not prove safety.", jobs: ["types", "static-scan", "dependency-scan", "secret-scan"], approval: "after", retries: 1 },
   { id: "checks-only", title: "Checks only", summary: "No agent and no model cost. Runs what the project and this computer already offer.", jobs: ["types", "lint", "secret-scan", "dependency-scan"], approval: "none", retries: 0 },
-  { id: "second-opinion", title: "Second opinion", summary: "One agent writes and a different one reviews before you decide. Uses two plans.", jobs: ["types"], approval: "after", review: true, retries: 1 }
+  { id: "second-opinion", title: "Second opinion", summary: "One agent writes and a second one reviews. What it finds goes back to the first, at most once. Then you decide. Uses your plan more than once.", jobs: ["types"], approval: "after", review: true, retries: 1 }
 ];
 /** Non-interactive forms from each maker's own documentation. */
 const AGENT_COMMANDS: Record<string, { write: string[]; read: string[] }> = {
@@ -97,6 +101,13 @@ const SCAN_COMMANDS: Record<string, string[]> = {
 export const isKnownScan = (step: RevimStep): boolean => step.type === "check" && Object.values(SCAN_COMMANDS).some(command => JSON.stringify(command) === JSON.stringify(step.run));
 const SCAN_JOBS: Partial<Record<ToolJob, string[]>> = { "static-scan": ["semgrep"], "dependency-scan": ["osv-scanner", "trivy"], "secret-scan": ["gitleaks"] };
 
+const REVIEW = "Review the uncommitted changes in this folder, including new files, against the request below. Do not change files. List only problems that make the result wrong, unsafe or incomplete, each with its file and line. End with one line that says exactly VERDICT: PASS or VERDICT: CHANGES NEEDED. Request: {objective}";
+/** What a review ended with. A verdict that is only quoted in the middle is not one. */
+export function verdictOf(output: string): "pass" | "changes" | undefined {
+  const last = output.trim().split("\n").at(-1)?.replace(/[*_`#]/g, "").trim() ?? "", found = /^VERDICT:\s*(PASS|CHANGES NEEDED)\.?$/i.exec(last)?.[1].toUpperCase();
+  return found === "PASS" ? "pass" : found ? "changes" : undefined;
+}
+
 /** Builds a harness from what is really here. What is missing is reported, not replaced by an imaginary step. */
 export function composeHarness(preset: HarnessPreset, statuses: ToolStatus[], scripts: Array<{ name: string; file: string; job?: ToolJob }>): { nodes: RevimNode[]; relationships: RevimRelationship[]; missing: string[] } {
   const here = new Set(statuses.filter(item => item.state === "in-project" || item.state === "installed").map(item => item.tool.id));
@@ -104,7 +115,7 @@ export function composeHarness(preset: HarnessPreset, statuses: ToolStatus[], sc
   const agents = preset.id === "checks-only" ? [] : Object.keys(AGENT_COMMANDS).filter(id => here.has(id));
   const titleOf = (id: string) => statuses.find(item => item.tool.id === id)!.tool.name;
   if (preset.id !== "checks-only") {
-    if (agents[0]) parts.push({ title: `Ask ${titleOf(agents[0])}`, summary: "Does the work in a separate copy of the project.", step: { type: "agent", run: [...AGENT_COMMANDS[agents[0]].write, "{objective}"], timeoutMinutes: 30, retries: preset.retries } });
+    if (agents[0]) parts.push({ title: `Ask ${titleOf(agents[0])}`, summary: "Does the work in a separate copy of the project.", step: { type: "agent", run: [...AGENT_COMMANDS[agents[0]].write, preset.review ? "{objective}{feedback}" : "{objective}"], timeoutMinutes: 30, retries: preset.retries } });
     else missing.push("No coding agent was found that can run without a window.");
   }
   // Only scripts of the project's main folder: a script elsewhere would need another working folder.
@@ -124,9 +135,10 @@ export function composeHarness(preset: HarnessPreset, statuses: ToolStatus[], sc
     else missing.push(`Nothing found for "${{ "static-scan": "unsafe code", "dependency-scan": "vulnerable packages", "secret-scan": "leaked keys" }[job as "static-scan"]}". ${candidates.join(" or ")} would cover it.`);
   }
   if (preset.review) {
-    const second = agents[1];
-    if (second) parts.push({ title: `Review with ${titleOf(second)}`, summary: "A second agent reads the change. Its opinion is not a test.", step: { type: "agent", run: [...AGENT_COMMANDS[second].read, "Review the uncommitted changes in this folder against this request, and list problems. Do not change files. Request: {objective}"], timeoutMinutes: 15 } });
-    else missing.push("Only one agent was found, so nobody gives a second opinion.");
+    const second = agents[1] ?? agents[0];
+    if (second) parts.push({ title: `Review with ${titleOf(second)}`, summary: second === agents[0] ? "The same agent in a new session reads the change. It may share the blind spots of the first. Its opinion is not a test." : "A second agent reads the change. Its opinion is not a test.",
+      step: { type: "agent", run: [...AGENT_COMMANDS[second].read, REVIEW], timeoutMinutes: 15, retries: preset.retries, verdict: true } });
+    if (second && second === agents[0]) missing.push(`A different agent for the review. Only ${titleOf(second)} was found, so the same agent in a new session does it.`);
   }
   if (preset.approval === "after" && parts.length) parts.push({ title: "You decide", summary: "Look at the change and the results before the patch is kept as accepted.", step: { type: "approval" } });
   const flowId = `flow:${preset.id}`;
@@ -136,7 +148,7 @@ export function composeHarness(preset: HarnessPreset, statuses: ToolStatus[], sc
     const id = `${flowId}:${index + 1}`;
     nodes.push({ id, kind: "harness:step", title: part.title, summary: part.summary, parentId: flowId, position: { x: 60 + index * 330, y: 60 }, verified: "proposed", tags: [`step:${part.step.type}`], step: part.step });
     if (index) relationships.push({ id: `${flowId}:next:${index}`, source: `${flowId}:${index}`, target: id, kind: "harness:next", label: "then", certainty: "proposed" });
-    if (part.step.type === "check" && preset.retries && parts[0].step.type === "agent") relationships.push({ id: `${flowId}:retry:${index + 1}`, source: id, target: `${flowId}:1`, kind: "harness:retry", label: "if it fails", certainty: "proposed" });
+    if ((part.step.type === "check" || part.step.verdict) && preset.retries && parts[0].step.type === "agent") relationships.push({ id: `${flowId}:retry:${index + 1}`, source: id, target: `${flowId}:1`, kind: "harness:retry", label: "if it fails", certainty: "proposed" });
   });
   return { nodes, relationships, missing };
 }

@@ -42,24 +42,25 @@ Status on 2026-12-28. One row for each part of the completion plan. "Automated" 
 | L20 | Parts library that works without AI | Verified | `registry/`, `packages/core/src/tools.ts` | Automated, in VS Code | 45 tools |
 | L21 | Add a tool description without changing the core | Verified | `registry/README.md` | Automated | Descriptions only, no executable adapters |
 | L22 | Keep, use, replace or remove advice | Verified | `packages/core/src/tools.ts` | Automated | Simple rules over the map. No preview of adopting a tool |
-| L23 | Compose, check and run a harness | Stand-in | `packages/core/src/harness.ts`, `packages/cli/src/runner.ts` | Automated, checks run for real | No real agent has been run. Five presets of the nine requested. Straight chains only |
+| L23 | Compose, check and run a harness | Partial | `packages/core/src/harness.ts`, `packages/cli/src/runner.ts` | Automated, checks run for real, and one small real run with a writer and a reviewer | Larger real work has not been tried. Five presets of the nine requested. A review can send work back; there are no other branches |
 | L24 | Isolated execution | Partial | `packages/cli/src/runner.ts`, `packages/cli/src/sandbox.ts` | Automated, with attacks on each limit | `--sandbox` isolates checks in Docker. Agents and scans run outside it, and disk space is not limited |
 | L25 | Unattended runs | Partial | `packages/cli/src/cli.ts` | Automated | One approved run. No scheduler |
 | L26 | Import scanner, test and crash reports | Verified | `packages/core/src/findings.ts` | Automated | SARIF, JUnit XML and stack traces. A crash is placed, its cause is not claimed |
 | L27 | Find unused code, circular imports and repeated code | Verified | `packages/analyzer/src/inspect.ts` | Automated, in VS Code, and [compared with the TypeScript compiler](../benchmarks/README.md#unused-code-and-circles) | TypeScript and JavaScript only. Repeated code was not judged by anything independent |
+| L41 | Say when a tool found here has a newer version, a security notice or no maintainer | Verified | `packages/cli/src/updates.ts` | Automated with a pretend GitHub, and one real question | Only on request, only for tools in Revim's own list, and only what GitHub publishes. It does not know which version is installed |
 
 ## Not built
 
 | ID | Requirement | Why it is not here |
 |---|---|---|
-| L30 | Comparing harnesses or other tools by measurement | Harnesses need paid runs with real agents, which nobody has approved. Other tools have not been installed or run yet |
-| L31 | Watching for new tool versions and advisories | Needs scheduled network access. The registry only carries the date each entry was checked |
+| L30 | Comparing harnesses or other tools by measurement | Harnesses need many paid runs with real agents, and only small ones were approved. Other tools have not been installed or run yet |
+| L31 | Watching for new tool versions and advisories by itself | Needs scheduled network access. `revim updates` looks when someone asks (L41) |
 | L32 | Community submissions beyond a pull request | Needs maintainers who review them |
 | L33 | Projection of a design system on the map | Not started |
-| L34 | Advice on cost and resources | Started: costs are recorded with source and date. Advice is not started |
-| L35 | Real parsers and uses for languages other than TypeScript and JavaScript, and data flow and runtime for all | Other languages are read as text today. Real parsers are next on the [roadmap](ROADMAP.md) |
+| L34 | Advice on cost and resources | Started: totals, and what is out of date, unknown or recorded twice. Scenarios and comparisons are not started |
+| L35 | Real parsers and uses for languages other than TypeScript, JavaScript and Python, and data flow and runtime for all | Other languages are read as text today. Real parsers are next on the [roadmap](ROADMAP.md) |
 | L36 | Trying Revim on a private product | Needs access and permission from its owner |
 | L37 | Study with five people | Needs people |
-| L38 | Teams of agents that share work through Revim | A trial needs paid runs with real agents, which nobody has approved |
+| L38 | Teams of agents that share work through Revim | One small real run with a writer and a reviewer was made. A trial that shows whether a team does better needs many paid runs |
 
 `npm audit` reports open advisories in `cheerio`, which only the packaging tool `vsce` uses. The extension and the command line do not contain it.

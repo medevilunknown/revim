@@ -171,3 +171,19 @@ Revim notes how the code is before Claude Code starts and compares it afterwards
 ## 38. Unused code is reported only where the graph of uses can know it (2026-12-28)
 
 "Not used" and "Export not used here" are different statements, because a package may be used by projects Revim cannot see. Files whose uses cannot be followed are named as not judged. Nothing is removed automatically. **Limit:** TypeScript and JavaScript only.
+
+## 39. Python is read by Revim's own reader (2026-12-28)
+
+Asking an installed `python3` would be exact, but many people have none, and versions differ. A bundled Tree-sitter would add native or WebAssembly code. So Revim has a small reader for statements, scopes and names, in the same language as the rest. It never runs the project. Python's own parser is the judge in a benchmark, not a part of Revim. A confirmation made before this keeps its earlier form and stays valid until its own code changes. **Limit:** types, decorators that replace a function, and names built while running are not followed.
+
+## 40. A reviewer must give a verdict and may not touch the files (2026-12-28)
+
+The review step ends with `VERDICT: PASS` or `VERDICT: FAIL`. A failed review sends its text to the first agent, up to the retry limit. No verdict, or changed files, stops the run, because a guess in either direction would look like a review. Two sessions of the same agent are allowed and are only a second look, so a person still decides at the end.
+
+## 41. Totals add only what really adds up (2026-12-28)
+
+This replaces "no totals" in decision 32. The danger named there was adding a price to an invoice, or one bill twice. Now only approved amounts of the same currency, period and certainty are added, exactly, and every record left out is named with its reason. Two records that look like the same bill are pointed out, not merged. A year is twelve months; no other unit is converted.
+
+## 42. Tools are looked up only when someone asks (2026-12-28)
+
+`revim updates` asks GitHub about the tools found here that are in Revim's own list. A project's own tool descriptions are left out, because they could name any repository. There is no schedule and no agent tool for it, so opening a project never sends anything. Revim does not claim that an update is needed, because it does not know which version is installed.

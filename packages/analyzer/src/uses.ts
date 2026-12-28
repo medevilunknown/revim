@@ -6,7 +6,7 @@ import { digest, type SourceFacts } from "./facts.js";
 /** One top-level definition, or a method as `Class.method`. The empty name stands for code that runs when the file loads. */
 export interface Definition { name: string; line: number; fingerprint: string; uses: string[] }
 /** Where a name that a file uses comes from. `*` is the module as a whole. */
-export interface Binding { specifier: string; line: number; name: string }
+export interface Binding { specifier: string; line: number; name: string; /** It may come from here, or be something Revim does not know. */ maybe?: true }
 export interface Flow {
   definitions: Definition[];
   bindings: Record<string, Binding>;
@@ -14,6 +14,10 @@ export interface Flow {
   exports: Record<string, string | Binding>;
   /** Files whose exports are all passed on. */
   stars: Array<{ specifier: string; line: number }>;
+  /** An unknown name may be a module in the same folder, as in Python. */
+  modules?: true;
+  /** Further imports of the same name, as in the branches of an `if`. */
+  others?: Record<string, Binding[]>;
 }
 
 const MAX_DEFINITIONS = 2000;
@@ -220,7 +224,7 @@ export class UseGraph {
         for (const name of item.uses) {
           const binding = Object.hasOwn(fact.flow.bindings, name) && !byName.has(name) ? fact.flow.bindings[name] : undefined;
           if (!binding) targets.add(file + SEPARATOR + name);
-          else { const target = resolve(file, binding); if (target) for (const id of this.exported(target, binding.name, new Set())) targets.add(id); }
+          else for (const id of this.behindBinding(file, binding, new Set())) targets.add(id);
         }
         targets.delete(from);
         if (targets.size) this.uses.set(from, [...targets]);
@@ -241,6 +245,19 @@ export class UseGraph {
     return file && !file.flow && id.endsWith(SEPARATOR) ? file.fingerprint ?? "" : "";
   }
 
+  /** The definitions behind an import. In Python the imported name may be a module instead. */
+  private behindBinding(file: string, binding: Binding, seen: Set<string>): string[] {
+    const target = this.resolve(file, binding), python = this.facts.get(file)?.flow?.modules;
+    if (binding.maybe && !(target && this.offers(target, binding.name, new Set()))) return [];
+    if (target) return this.exported(target, binding.name, seen);
+    if (!python) return [];
+    // `import os.path`: `path` is a name in `os`, not a file.
+    const cut = binding.specifier.lastIndexOf("."), above = cut > 0 && !/^\.*$/.test(binding.specifier.slice(0, cut)) ? { ...binding, specifier: binding.specifier.slice(0, cut), name: `${binding.specifier.slice(cut + 1)}${binding.name === "*" ? "" : `.${binding.name}`}` } : undefined;
+    if (above && this.resolve(file, above)) return this.behindBinding(file, above, seen);
+    if (binding.name === "*") return [];
+    const [head, ...rest] = binding.name.split("."), inner = this.resolve(file, { ...binding, specifier: /\.$/.test(binding.specifier) ? binding.specifier + head : `${binding.specifier}.${head}` });
+    return inner ? this.exported(inner, rest.join(".") || "*", seen) : [];
+  }
   /** The definitions behind an exported name. Unknown names stand for the whole file, because missing a use is worse than naming one too many. */
   private exported(file: string, name: string, seen: Set<string>): string[] {
     const key = file + SEPARATOR + name, flow = this.facts.get(file)?.flow;
@@ -248,30 +265,38 @@ export class UseGraph {
     seen.add(key);
     if (!flow) return [file + SEPARATOR];
     if (name === "") return lookup(flow).byName.has("") ? [file + SEPARATOR] : [];
-    const everything = () => [...flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name), ...Object.values(flow.exports).flatMap(item => typeof item === "string" ? [] : follow(item)), ...flow.stars.flatMap(star => follow({ ...star, name: "*" }))];
-    const follow = (item: Binding): string[] => { const target = this.resolve(file, item); return target ? this.exported(target, item.name, seen) : []; };
+    const everything = () => flow.modules ? flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name) : [...flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name), ...Object.values(flow.exports).flatMap(item => typeof item === "string" ? [] : follow(item)), ...flow.stars.flatMap(star => follow({ ...star, name: "*" }))];
+    const follow = (item: Binding): string[] => { if (flow.modules) return this.behindBinding(file, item, seen); const target = this.resolve(file, item); return target ? this.exported(target, item.name, seen) : []; };
     if (name === "*") return everything();
     // `m.one`, where `m` is itself passed on as a whole module. Otherwise the part belongs to `m`.
     const dot = name.indexOf(".");
-    if (dot > 0) { const head = this.wholeModule(file, name.slice(0, dot), new Set()); return this.exported(head ?? file, head ? name.slice(dot + 1) : name.slice(0, dot), seen); }
+    if (dot > 0) { const head = this.wholeModule(file, name.slice(0, dot), new Set()), more = this.others(file, name.slice(0, dot)).flatMap(item => { const target = item.name === "*" ? this.resolve(file, item) : undefined; return target ? this.exported(target, name.slice(dot + 1), seen) : []; }); if (more.length) return [...more, ...this.exported(head ?? file, head ? name.slice(dot + 1) : name.slice(0, dot), seen)]; return this.exported(head ?? file, head ? name.slice(dot + 1) : name.slice(0, dot), seen); }
     const stated = Object.hasOwn(flow.exports, name) ? flow.exports[name] : undefined;
-    if (stated !== undefined && typeof stated !== "string") return follow(stated);
+    const others = this.others(file, name).flatMap(follow);
+    if (stated !== undefined && typeof stated !== "string") return [...follow(stated), ...others];
     const local = stated ?? name;
-    if (lookup(flow).byName.has(local)) return [file + SEPARATOR + local];
+    if (lookup(flow).byName.has(local)) return [file + SEPARATOR + local, ...others];
     if (Object.hasOwn(flow.bindings, local) && stated !== undefined) return follow(flow.bindings[local]);
     const passed = flow.stars.flatMap(star => { const target = this.resolve(file, star); return target && this.offers(target, name, new Set()) ? this.exported(target, name, seen) : []; });
-    return passed.length ? passed : everything();
+    if (passed.length || !flow.modules) return passed.length ? passed : everything();
+    const inner = this.besides(file, name);
+    if (inner) return this.exported(inner, "*", seen);
+    // A name that no statement defines was made while the file loaded, or is asked for through `__getattr__`. Names such as `__file__` are always there.
+    return /^__\w+__$/.test(name) ? [] : ["", "__getattr__"].filter(item => lookup(flow).byName.has(item)).map(item => file + SEPARATOR + item);
   }
+  private others(file: string, name: string): Binding[] { const list = this.facts.get(file)?.flow?.others; return list && Object.hasOwn(list, name) ? list[name] : []; }
+  /** `a.b` of a package `a` may be the module `b` in its folder. */
+  private besides(file: string, name: string): string | undefined { return /(?:^|\/)__init__\.pyi?$/.test(file) ? this.resolve(file, { specifier: `.${name}`, line: 1 }) : undefined; }
   /** The file that a name stands for, when it stands for a module as a whole. */
   private wholeModule(file: string, name: string, seen: Set<string>): string | undefined {
     const flow = this.facts.get(file)?.flow;
     if (!flow || seen.has(file)) return undefined;
     seen.add(file);
     const stated = Object.hasOwn(flow.exports, name) ? flow.exports[name] : undefined, item = typeof stated === "string" ? Object.hasOwn(flow.bindings, stated) ? flow.bindings[stated] : undefined : stated;
-    if (item) { const target = this.resolve(file, item); return !target ? undefined : item.name === "*" ? target : this.wholeModule(target, item.name, seen); }
+    if (item) { const target = this.resolve(file, item) ?? (flow.modules && item.name !== "*" ? this.resolve(file, { ...item, specifier: /\.$/.test(item.specifier) ? item.specifier + item.name : `${item.specifier}.${item.name}` }) : undefined); if (flow.modules && target && target === this.resolve(file, { ...item, specifier: /\.$/.test(item.specifier) ? item.specifier + item.name : `${item.specifier}.${item.name}` })) return target; return !target ? undefined : item.name === "*" ? target : this.wholeModule(target, item.name, seen); }
     if (stated !== undefined || lookup(flow).byName.has(name)) return undefined;
     for (const star of flow.stars) { const target = this.resolve(file, star), found = target && this.wholeModule(target, name, seen); if (found) return found; }
-    return undefined;
+    return flow.modules ? this.besides(file, name) : undefined;
   }
   private offers(file: string, name: string, seen: Set<string>): boolean {
     const flow = this.facts.get(file)?.flow;
