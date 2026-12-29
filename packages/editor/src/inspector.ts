@@ -1,5 +1,5 @@
 // Inspector panels: overview, node, connection and history.
-import { CELL, QUESTIONS, costsFor, coverageSummary, coverageWarning, connectionsOf, follow, insideOf, memoryFor, memoryStatus, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
+import { CELL, QUESTIONS, explainProject, costsFor, coverageSummary, coverageWarning, connectionsOf, follow, insideOf, memoryFor, memoryStatus, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
 import { CERTAINTY, PLANES, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { describeDiff, type History } from "./history.js";
@@ -236,7 +236,8 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
       ask ? el("div", { class: "ask" }, el("h3", {}, "Ask your AI"), ask) : "",
       (scope && work.harnessOf(scope)) ?? "",
       section("scope", "At a glance", plural(nodes.length, "part"), paragraph((scope ? nodeSummary(scope) : document.project.description) ?? "Select a part to see what it does, or open it to look inside."),
-        scopeId ? el("button", { type: "button", class: "text-button", onclick: () => ctx.reveal(scopeId) }, "Inspect this part from outside") : null),
+        scopeId ? el("button", { type: "button", class: "text-button", onclick: () => ctx.reveal(scopeId) }, "Inspect this part from outside") : null,
+        !scopeId && document.project.map !== "engineering" && nodes.length ? el("button", { type: "button", class: "text-button", title: "What it is, where it starts, how it fits together and where to begin reading. Read from the map, without an AI.", onclick: () => ctx.play(explainProject(document)) }, icon("explain"), "Explain this project") : null),
       scopeId || (ctx.readOnly() && !document.vision && !document.requirements?.length) ? "" : section("vision", "Vision", document.requirements?.length ? plural(document.requirements.length, "requirement") : undefined,
         paragraph(document.vision?.statement ?? "Say what this product should become, and Revim shows what is missing.", document.vision ? "" : "quiet"),
         el("button", { type: "button", class: "text-button", onclick: () => ctx.openVision() }, icon("vision"), document.vision || document.requirements?.length ? "See what is missing" : "Describe your vision")),

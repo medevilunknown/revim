@@ -76,7 +76,7 @@ function featureGroup(sourcePath: string): { id: string; title: string; basis: s
 }
 
 /** First plain paragraph of a README; headings, badges, lists, code and HTML do not describe a purpose. */
-function readmeIntro(content: string): { text: string; line: number } | undefined {
+export function readmeIntro(content: string): { text: string; line: number } | undefined {
   let fenced = false;
   const lines = content.split(/\r?\n/);
   for (let index = 0; index < Math.min(lines.length, 60); index += 1) {
@@ -85,7 +85,7 @@ function readmeIntro(content: string): { text: string; line: number } | undefine
     let end = index;
     while (end + 1 < lines.length && lines[end + 1].trim() && !/^[#>`<|-]/.test(lines[end + 1])) end += 1;
     if (/^[=-]{3,}\s*$/.test(lines[index + 1] ?? "")) continue;
-    const text = purposeSentence(lines.slice(index, end + 1).join(" ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]/g, ""));
+    const text = purposeSentence(lines.slice(index, end + 1).join(" ").replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, "$1").replace(/[*_`]/g, ""));
     return text ? { text, line: index + 1 } : undefined;
   }
   return undefined;

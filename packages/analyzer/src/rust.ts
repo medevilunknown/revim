@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import { readRustFlow } from "./rustflow.js";
-import { lineCounter, mask, statedPurpose, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference } from "./facts.js";
+import { depthOf, lineCounter, mask, statedPurpose, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference } from "./facts.js";
 
 // A single quote also starts a lifetime, so it cannot mark a string here.
 const STYLE: Masking = { line: ["//"], block: ["/*", "*/"], quotes: ['"'] };
@@ -48,8 +48,9 @@ export const rust: LanguageAdapter = {
     return withFingerprints({ flow: readRustFlow(content), imports, symbols, reexports: [], routes, ...(documentation ? { documentation } : {}) }, content, STYLE);
   },
   prepare({ paths, configFiles }) {
-    const crates = new Map(configFiles.filter(file => path.posix.basename(file.path) === "Cargo.toml").flatMap(file => {
-      const name = /^\[package\][^[]*?^name[ \t]*=[ \t]*"([^"\n]+)"/m.exec(file.content)?.[1];
+    // The last of the same name counts, so the one nearest to the top comes last. The others are usually copies for tests.
+    const crates = new Map(configFiles.filter(file => path.posix.basename(file.path) === "Cargo.toml").sort((a, b) => depthOf(b.path) - depthOf(a.path)).flatMap(file => {
+      const name = /^\[package\][ \t]*(?:#.*)?$(?:\r?\n(?!\[).*)*?\r?\nname[ \t]*=[ \t]*"([^"\n]+)"/m.exec(file.content)?.[1];
       return name ? [[name.replace(/-/g, "_"), path.posix.join(path.posix.dirname(file.path), "src")] as const] : [];
     }));
     const isRoot = (file: string) => /^(?:mod|lib|main)\.rs$/.test(path.posix.basename(file));

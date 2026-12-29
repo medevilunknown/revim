@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { checkWork, compareScenarios, scenarioLines, costLine, summarizeCosts, totalLine, GraphIndex, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, isVisionSigned, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
+import { checkWork, compareScenarios, scenarioLines, costLine, summarizeCosts, totalLine, GraphIndex, explainNode, explainProject, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, isVisionSigned, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
@@ -48,6 +48,7 @@ const HELP = `Revim: see what your AI builds.
   revim memory [folder]                    List what was decided and learned, and which of it still counts
   revim changes [--since <commit>] [--until <commit>] [--json] [folder]
                                            Say what changed in the code since a commit (default: the last one)
+  revim explain [part] [--folder <folder>] Explain the whole project to a newcomer, or one part of it
   revim outline [part] [--folder <folder>] Print the whole map as short text: every file, what it is and what it uses
   revim context <part> [--do <text>] [--intent <name>] [folder]
                                            Print focused context for an agent. Names no secrets, holds no source code
@@ -260,7 +261,7 @@ async function main(args: string[]): Promise<void> {
     console.log(`Since ${from.commit.slice(0, 9)} (${from.subject})${to ? ` up to ${to.commit.slice(0, 9)} (${to.subject})` : ""}\n\n${describeChangeset(changeset, { nameOf: id => titles.get(id) ?? id })}`);
     return;
   }
-  if (command === "outline") {
+  if (command === "outline" || command === "explain") {
     const { options, positional } = readOptions(rest, ["folder"], []);
     if (positional.length > 1) throw new Error("Name at most one part.");
     const { document } = new MapStore(options.folder ?? process.cwd()).read();
@@ -269,6 +270,12 @@ async function main(args: string[]): Promise<void> {
       const { reference, candidates } = resolveReference(document, positional[0]);
       if (reference?.type !== "part") throw new Error(candidates.length ? `"${positional[0]}" could be ${candidates.join(", ")}. Name one of them.` : `"${positional[0]}" is not on the map.`);
       scopeId = reference.id;
+    }
+    if (command === "explain") {
+      const { title, steps } = scopeId ? explainNode(document, scopeId, "explain") : explainProject(document);
+      const marks = { confirmed: "", inferred: " (inferred)", proposed: " (planned)", unknown: " (unknown)" };
+      console.log([title, ...steps.map(step => `${step.text.replace("\n", `${marks[step.certainty]}\n`)}${step.text.includes("\n") ? "" : marks[step.certainty]}`)].join("\n\n"));
+      return;
     }
     console.log(outlineMap(document, { scopeId }));
     return;

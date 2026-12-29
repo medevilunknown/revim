@@ -217,3 +217,7 @@ export function withFingerprints<T extends SourceFacts>(facts: T, content: strin
   };
   return { ...facts, fingerprint: digest(codeOnly(content, style)), symbols: facts.symbols.map(symbol => { const fingerprint = block(symbol.line); return fingerprint ? { ...symbol, fingerprint } : symbol; }) };
 }
+
+/** Of packages with the same name, the one nearest to the top. The others are usually copies for tests. */
+export const outermost = <T extends { directory: string }>(items: T[]): T => [...items].sort((a, b) => depthOf(a.directory) - depthOf(b.directory) || a.directory.localeCompare(b.directory))[0];
+export const depthOf = (directory: string): number => directory === "." ? 0 : directory.split("/").length;
