@@ -28,6 +28,21 @@ test("a change inside a function names the function and what it can reach", () =
   assert.deepEqual(result.tests, ["file:src/orders/create.test.ts"]);
   assert.equal(result.files, 1);
 });
+test("changed code that no test reaches is named, also when another change is tested", () => {
+  const both = change({ "src/db/orders.ts": "export function save(total: number) { return total * 2; }\n", "src/auth/session.ts": "export function allowed(user: string) { return true; }\n" });
+  assert.deepEqual(both.tests, ["file:src/orders/create.test.ts"]);
+  assert.deepEqual(both.untested, ["file:src/auth/session.ts"]);
+  assert.match(describeChangeset(both), /No test found for: src\/auth\/session\.ts\./);
+  const more = change({ "src/new.ts": "export const run = () => 1;\n", "src/orders/create.test.ts": 'import { create } from "./create";\ncreate(2);\n', "db/schema.sql": "create table orders (id bigint);\n" });
+  assert.deepEqual(more.untested, ["file:src/new.ts"], "tests and tables are not code that lacks a test");
+  const tested = change({ "src/db/orders.ts": "export function save(total: number) { return total * 2; }\n" });
+  assert.deepEqual(tested.untested, []);
+  assert.doesNotMatch(describeChangeset(tested), /No test found/);
+  const onlyTest = change({ "src/auth/session.test.js": "check(1);\n" });
+  assert.deepEqual([onlyTest.tests, onlyTest.untested], [[], []], "a new test does not reach a change by being new");
+  const older = { ...both }; delete older.untested;
+  assert.doesNotMatch(describeChangeset(older), /No test found/, "a comparison from an older Revim says nothing about it");
+});
 test("a private function or a method is named, and an unchanged package is not mentioned", () => {
   const body = (one, two) => `import x from "left-pad";\nfunction hidden() { return ${one}; }\nexport class Shop { open() { return ${two}; } close() { return 1; } }\n`;
   const before = scan({ "a.ts": body(1, 1) });

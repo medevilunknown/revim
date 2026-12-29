@@ -293,3 +293,9 @@ An agent could rewrite `.revim/tasks.json` to hide or reassign what it did, and 
 **Digests, not signatures.** The command line writes these records, and it has no secret: a key that it can read, an agent with the same rights can read too. A signature would promise more than it holds. Many agents are limited to the project folder, and for those a second place is enough. Starting and finishing a task takes about 6 ms longer, 22 instead of 16 ms in a project of three files on an Apple M2. **Limit:** a program that may write in the home folder can change both. This makes tampering evident to a careful reader, not impossible.
 
 **No automatic repair.** Later work through Revim never makes a changed record look right. A person can accept the records as they are with `revim records --accept`, which asks in a terminal. **Revisit** when an observer runs under another user, or on another computer.
+
+## 56. A comparison names changed code that has no test (2026-12-29)
+
+A comparison listed the tests that reach a change. It said nothing when one changed file had a test and the next had none, and that is what a reviewer needs most. It also counted a test as reaching the change only because the test itself had changed. Both are repaired: "No test found" lists changed files with code that no test reaches through imports.
+
+**"Found", not "tested".** An import does not prove that a test checks anything, and a test that starts the program is not seen. The text says so. In this repository, 74 files are listed when every file counts as changed. esbuild, which follows the same imports on its own, contradicts none of them. **Alternative:** measuring coverage. It is more exact, but it runs the project's code, and Revim does not do that on its own. **Revisit** when a coverage report can be imported.

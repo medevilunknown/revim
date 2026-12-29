@@ -483,6 +483,9 @@ exports.run = async () => {
       assert.match(await tools.evaluate(`return document.querySelector('.inspector textarea').value`), /About main \(src\/main\.ts, line 1\)\. It was: 1\. It is now: 43\./);
     });
     checks.push('A changed value shows old and new, and can be handed to the agent');
+    await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
+    await panel('Changed code that no test reaches');
+    checks.push('Changed code without a test is pointed out');
     await write('src/main.ts', 'export const main = 43;\nfunction forgotten() { return main; }\n');
     await canvas(async tools => { await tools.press('[aria-label="More actions"]'); await pressText(tools, '.menu', 'Look for unused and repeated code'); });
     await eventually(async () => { try { return JSON.parse(await fs.readFile(path.join(folder.uri.fsPath, '.revim', 'findings.json'), 'utf8')).some(run => run.findings.some(item => /forgotten/.test(item.text))); } catch { return false; } }, 'the inspection is kept');

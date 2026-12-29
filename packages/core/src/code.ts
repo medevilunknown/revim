@@ -38,8 +38,10 @@ function usersText(change: CodeChange): string {
 export function describeCode(change: CodeChange, options: { users?: boolean } = {}): string {
   const whole = Boolean(change.name) && change.before === undefined && change.after === undefined && !change.secret && (change.kind === "added" || change.kind === "removed");
   const where = change.in && change.in !== change.name ? `${change.in}, ` : "", name = whole ? "" : change.name ? `${change.name}: ` : change.kind === "condition" ? "condition: " : "";
-  const what = whole ? `${change.kind === "added" ? "adds" : "removes"} ${change.name}` : change.secret ? "changed (looks secret, so it is not shown)" : change.kind === "added" ? `adds ${change.after ?? ""}`.trim() : change.kind === "removed" ? `removes ${change.before ?? ""}`.trim() : change.kind === "order" ? "the same steps in another order" : `${change.before ?? "nothing"} → ${change.after ?? "nothing"}`;
+  const what = whole ? `${change.kind === "added" ? "adds" : "removes"} ${change.name}` : change.secret ? "changed (looks secret, so it is not shown)" : change.kind === "added" ? `adds ${change.after ?? ""}`.trim() : change.kind === "removed" ? `removes ${change.before ?? ""}`.trim() : change.kind === "order" ? "the same steps in another order" : change.before === undefined && change.after === undefined && change.note ? "" : `${change.before ?? "nothing"} → ${change.after ?? "nothing"}`;
   const users = options.users === false ? "" : usersText(change);
+  // Too much is different to show both sides, so the note is all there is to say.
+  if (!what && change.note) return `${change.in || change.name || "The code"}: ${change.note[0].toLowerCase()}${change.note.slice(1)}, line ${change.line}.${users}`;
   return `${where}${name}${what}${change.note ? ` (${change.note})` : ""}, line ${change.line}.${users}`;
 }
 
