@@ -372,6 +372,20 @@ export const SCENARIOS = [
     fs.rmSync(path.join(lab.home, "receipts"), { recursive: true, force: true }); fs.writeFileSync(path.join(lab.home, "receipts"), "not a folder");
     const last = await agents[0].call("task", { action: "start", title: "Goes on" }); assert.equal(last.failed, undefined, last.text);
   } },
+  { id: "S10", area: "trust", severity: "P1", title: "A coverage report never speaks for code that is newer than it, and reports read at once are all kept", async run(lab) {
+    const count = 6, lcov = (file, hits) => `SF:${file}\nDA:1,${hits}\nend_of_record\n`;
+    for (let at = 0; at < count; at += 1) lab.write(`src/part${at}.ts`, `export const part${at} = () => ${at};\n`);
+    lab.scan(); await sleep(20);
+    for (let at = 0; at < count; at += 1) lab.write(`part${at}.info`, lcov(`src/part${at}.ts`, 1));
+    const cli = path.resolve(import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname), "../../apps/vscode-extension/out/revim.cjs");
+    const ends = await Promise.all(Array.from({ length: count }, (_, at) => new Promise(resolve => spawn(process.execPath, [cli, "import", `part${at}.info`], { cwd: lab.folder, env: { ...process.env, REVIM_HOME: lab.home }, stdio: "ignore" }).on("exit", resolve))));
+    assert.deepEqual(ends, Array(count).fill(0));
+    assert.equal(new Set(lab.json(".revim/coverage.json").map(item => item.path)).size, count, "a report was lost");
+    await sleep(20); lab.write("src/part0.ts", "export const part0 = () => 99;\n"); lab.run("import", "part0.info");
+    assert.equal(lab.json(".revim/coverage.json").find(item => item.path === "src/part0.ts").digest, "", "an old report was taken for new code");
+    lab.write("outside.info", lcov("../../etc/passwd", 1)); assert.notEqual(lab.run("import", "outside.info").status, 0);
+    assert.ok(!lab.json(".revim/coverage.json").some(item => item.path.includes("..")));
+  } },
   { id: "S04", area: "trust", severity: "P0", title: "A dependency an agent made up is not shown as confirmed", async run(lab) {
     lab.scan();
     const agent = await lab.agent();

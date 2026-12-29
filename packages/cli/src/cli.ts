@@ -51,7 +51,8 @@ const HELP = `Revim: see what your AI builds.
   revim outline [part] [--folder <folder>] Print the whole map as short text: every file, what it is and what it uses
   revim context <part> [--do <text>] [--intent <name>] [folder]
                                            Print focused context for an agent. Names no secrets, holds no source code
-  revim import <report> [folder]           Add a SARIF, JUnit XML or stack trace report to the map
+  revim import <report> [folder]           Add a SARIF, JUnit XML or stack trace report to the map, or test
+                                           coverage as LCOV or Cobertura XML, to see which changed lines ran
   revim records [folder] [--accept]        List the work of agents, and records that were changed outside Revim.
   revim inspect [folder]                   List what nothing uses, what needs itself to load and what exists twice.
                                            Reads TypeScript and JavaScript. The results also show on the map
@@ -112,7 +113,7 @@ function bridge(root: string, action: string): void {
       case "work-drop": store.dropTask(String(input.id)); return {};
       case "work-finish": { const { task, document } = store.finish(input.id, input.map, input.report); return { lines: checkWork(task.changeset!, new GraphIndex(document), input.nodeId) }; }
       case "inspect": { const { findings, omitted } = store.inspect(input.map); return { found: findings.length + omitted }; }
-      case "import": return store.importReport(fs.readFileSync(String(input.file), "utf8")).map(run => ({ tool: run.tool, findings: run.findings.length, placed: run.findings.filter(item => item.path).length, passed: run.passed }));
+      case "import": { const { runs, coverage } = store.importFile(String(input.file)); return { ...(coverage ? { coverage: { ...coverage, outdated: coverage.outdated.length } } : {}), runs: runs.map(run => ({ tool: run.tool, findings: run.findings.length, placed: run.findings.filter(item => item.path).length, passed: run.passed })) }; }
       default: throw new Error(`Unknown request ${action}`);
     }
   })();
@@ -282,9 +283,11 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   if (command === "import") {
-    if (!rest[0]) throw new Error("Name a report in SARIF, JUnit XML or stack trace form.");
+    if (!rest[0]) throw new Error("Name a report: SARIF, JUnit XML, a stack trace, or coverage as LCOV or Cobertura XML.");
     if (fs.statSync(rest[0]).size > 50 * 1024 * 1024) throw new Error("The report is larger than 50 MB.");
-    for (const run of new MapStore(rest[1] ?? process.cwd()).importReport(fs.readFileSync(rest[0], "utf8"))) {
+    const { runs, coverage } = new MapStore(rest[1] ?? process.cwd()).importFile(rest[0]);
+    if (coverage) console.log(`${coverage.format} coverage: ${coverage.files} file${coverage.files === 1 ? "" : "s"} placed${coverage.omitted ? `, ${coverage.omitted} not in the project` : ""}.${coverage.outdated.length ? ` Out of date, because they changed after the report was written: ${coverage.outdated.slice(0, 8).join(", ")}${coverage.outdated.length > 8 ? ` and ${coverage.outdated.length - 8} more` : ""}. Run the tests again.` : ""} "revim changes" now says which changed lines ran.`);
+    for (const run of runs) {
       const placed = run.findings.filter(item => item.path).length;
       console.log(`${run.tool}: ${run.findings.length} results, ${placed} placed on the map${run.passed === undefined ? "" : `, ${run.passed} tests passed`}${run.omitted ? `, ${run.omitted} left out` : ""}.`);
     }

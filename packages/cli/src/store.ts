@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { IGNORED_DIRECTORIES, LANGUAGE_FOLDER, MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SETTINGS_BYTES, MAX_SETTINGS_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, inspectCode, isCompatibleDocument, isConfigFile, isFormat, isSettingsFile, languageSet, unreadLanguage, mergeGeneratedDocument, settingsChanges, sourceChanges, type AnalysisCache, type AnalysisProblem, type LanguageSet, type SourceInput, type UseGraph } from "@revim/analyzer";
 import { ENGINEERING, adviseTools, applyEdits, applyPatch, canonicalJson, compareMaps, compileContext, composeHarness, coverageSummary, coverageWarning, createPatch, currentFindings, describeChangeset, engineeringMap, fileFingerprint, findRenames, harnessFlows, HARNESS_PRESETS, isEmptyPatch, readHarness, readReport, resolveReference, toolStatuses, type Changeset, type CodeByPath, type CompiledContext, type ContextOptions, type DocumentPatch, type FindingRun, type Harness, type Reference, type RevimDocument, type ToolAdvice, type ToolSightings, type ToolStatus } from "@revim/core";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { FINDING_LIMIT, type AgentReport } from "@revim/core";
+import { COVERAGE_LIMIT, FINDING_LIMIT, coverChanges, isCobertura, isFileCoverage, isLcov, placer, readCoverage, type AgentReport, type FileCoverage } from "@revim/core";
 import { detectTools, loadTools } from "./detect.js";
 import { runHarness, type RunOptions, type RunRecord } from "./runner.js";
 import { exclusively, isRunning, pause } from "./lock.js";
@@ -52,6 +52,8 @@ export function collectSources(root: string): Collected {
   return result;
 }
 
+/** The same text on every system, whatever its line ends. */
+const textDigest = (text: string) => createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex").slice(0, 32);
 const revisionOf = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 interface Loaded { file: string; text: string; revision: string; document: RevimDocument }
 
@@ -200,7 +202,16 @@ export class MapStore {
   /** What is different inside the files that both versions have. */
   private inside(before: { document: Pick<RevimDocument, "nodes" | "relationships">; sources: SourceInput[] }, after: { document: RevimDocument; sources: SourceInput[]; languages: LanguageSet; uses?: UseGraph }): CodeByPath {
     const nodes = new Map(after.document.nodes.map(node => [node.id, node]));
-    return sourceChanges(before.sources, after.sources, file => fileFingerprint(nodes.get(`file:${file}`)), { uses: after.uses, languages: after.languages, renames: findRenames(before.document, after.document) });
+    const renames = findRenames(before.document, after.document), code = sourceChanges(before.sources, after.sources, file => fileFingerprint(nodes.get(`file:${file}`)), { uses: after.uses, languages: after.languages, renames });
+    const coverage = this.coverage();
+    if (!coverage.size) return code;
+    const origin = new Map([...renames].map(([from, to]) => [to.replace(/^file:/, ""), from.replace(/^file:/, "")])), old = new Map(before.sources.map(source => [source.path, source.content]));
+    for (const { path: file, content } of after.sources) {
+      const measured = coverage.get(file), fingerprint = fileFingerprint(nodes.get(`file:${file}`)), earlier = old.get(file) ?? old.get(origin.get(file) ?? "");
+      if (!measured || fingerprint === undefined || earlier === content) continue;
+      code[file] = { ...code[file] ?? { fingerprint, changes: [] }, ran: coverChanges(measured, textDigest(content), earlier, content) };
+    }
+    return code;
   }
 
   /** What changed in the source between two commits, or between a commit and the files as they are now. */
@@ -279,9 +290,34 @@ export class MapStore {
   findings(): FindingRun[] { const runs = this.recall<FindingRun[]>("findings"); return Array.isArray(runs) ? runs : []; }
   /** Adds the results in a report. Earlier runs of the same tool are kept, but only the latest one counts. */
   importReport(text: string, map?: string): FindingRun[] {
+    if (isLcov(text) || isCobertura(text)) throw new Error("This is a coverage report. Revim needs its file, to see when it was written");
     const added = readReport(text, this.read(map).document, { root: this.root, revision: headCommit(this.root) });
     this.update<FindingRun>("findings", runs => [...runs, ...added].slice(-20));
     return added;
+  }
+
+  /** Every file that a report speaks of, from its newest report. */
+  coverage(): Map<string, FileCoverage> {
+    const kept = this.recall<unknown[]>("coverage");
+    return new Map((Array.isArray(kept) ? kept : []).filter(isFileCoverage).map(item => [item.path, item]));
+  }
+  /** Reads a report of any kind that Revim knows. */
+  importFile(file: string, map?: string): { runs: FindingRun[]; coverage?: { format: string; files: number; outdated: string[]; omitted: number } } {
+    const text = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+    if (!isLcov(text) && !isCobertura(text)) return { runs: this.importReport(text, map) };
+    const written = fs.statSync(file).mtimeMs, sources = new Map(collectSources(this.root).sources.map(source => [source.path, source.content]));
+    const { format, files, omitted } = readCoverage(text, placer([...sources.keys()], this.root))!;
+    if (!files.length) throw new Error("No file of this coverage report is in the project. Its paths have to lead to source files");
+    const importedAt = new Date().toISOString();
+    const added = files.map((item): FileCoverage => {
+      const content = sources.get(item.path)!, last = item.lines.at(-1)?.[1] ?? 0;
+      // Edited after the tests ran, or the report counts lines that are not there: its numbers belong to another text.
+      const fits = fs.statSync(path.join(this.root, item.path)).mtimeMs <= written && last <= content.split("\n").length;
+      return { ...item, digest: fits ? textDigest(content) : "", importedAt };
+    });
+    const fresh = new Set(added.map(item => item.path));
+    this.update<FileCoverage>("coverage", items => [...items.filter(item => isFileCoverage(item) && !fresh.has(item.path)), ...added].slice(-COVERAGE_LIMIT));
+    return { runs: [], coverage: { format, files: files.length, outdated: added.filter(item => !item.digest).map(item => item.path), omitted } };
   }
 
   /** What Revim itself can say about the code as it is now. The results are kept like those of any other tool. */
