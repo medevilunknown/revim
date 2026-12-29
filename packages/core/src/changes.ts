@@ -4,6 +4,7 @@ import { rangesText, type ChangedLines, type LineRange } from "./coverage.js";
 import { CELL, isCellEdge } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
+import { OWN_TESTS } from "./outline.js";
 import { PROGRAM_FUNCTION, abilityText } from "./programs.js";
 import { fileFingerprint, findRenames } from "./renames.js";
 import { criterionTests, hash, requirementStatus, type RequirementState } from "./vision.js";
@@ -253,8 +254,8 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     reached.add(edge.source); queue.push(edge.source);
   }
   const isTest = (id: string) => index.nodes.get(id)?.kind === "software:test";
-  // Asked of the whole map: the compared one leaves out what only one side knows. Tables and settings are not code that a test runs. A script may define nothing by name and still do something.
-  const holdsCode = new Set(after.nodes.filter(node => node.kind !== "software:config" && node.sources?.some(source => !/\.sql$/i.test(source.path) && (source.symbol || Object.keys(source.internals ?? {}).length || /\.(?:[cm]?[jt]sx?|py|rb|php)$/i.test(source.path)))).map(node => node.id));
+  // A file that holds its own tests is not without one. Asked of the whole map: the compared one leaves out what only one side knows. Tables and settings are not code that a test runs. A script may define nothing by name and still do something.
+  const holdsCode = new Set(after.nodes.filter(node => node.kind !== "software:config" && !node.tags?.includes(OWN_TESTS) && node.sources?.some(source => !/\.sql$/i.test(source.path) && (source.symbol || Object.keys(source.internals ?? {}).length || /\.(?:[cm]?[jt]sx?|py|rb|php)$/i.test(source.path)))).map(node => node.id));
   // A test that only changed itself does not reach anything because of that.
   const tests = [...reached].filter(isTest).sort();
   // The other way round: everything that some test reaches. What changed and is not among it has no test that Revim can find.

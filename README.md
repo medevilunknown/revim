@@ -92,6 +92,10 @@ $project = $PWD.Path; if (!(Test-Path $HOME/revim)) { git clone https://github.c
 
 ## What you can do
 
+### Get to know a project
+
+Choose **Explain this project**, or run `revim explain`. Revim says what the project is in its own words, where it starts, what its parts are and how they use each other, which files the others use most, what has no test, and which files to read first. It works without an AI, links to the lines behind it, and ends with what it cannot tell.
+
 ### See what could break
 
 Select any part and pick a question. Revim answers from the map itself, without an AI. The answer says what is at risk and which tests to run, and lists the lines of code behind it. Click one to open it.

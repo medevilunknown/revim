@@ -1,11 +1,12 @@
 import * as path from "node:path";
-import { UNCONNECTED, type RevimClaim, type RevimEvidence, type RevimRelationship } from "@revim/core";
+import { OWN_TESTS, UNCONNECTED, type RevimClaim, type RevimEvidence, type RevimRelationship } from "@revim/core";
 import { digest, normalizeSourcePath, type GeneratedDocument, type LanguageAdapter, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
 import { coverageOf, isCodeImport, standsAlone } from "./coverage.js";
 import { addCells } from "./cells.js";
 import { addFeatureHierarchy, displayName, fileRole } from "./hierarchy.js";
 import { languageSet as makeSet, isGeneratedCode, type LanguageSet } from "./languages.js";
 import { fileRoute, nextRoots, workspacePackages } from "./typescript.js";
+import { addPurpose, addStarts } from "./starts.js";
 import { UseGraph } from "./uses.js";
 
 const DEFAULT_SET = makeSet();
@@ -44,6 +45,8 @@ export function matchesRoute(request: { method: string; path: string }, route: R
   if (rest >= 0 ? wanted.length < rest : wanted.length !== offered.length) return false;
   return offered.slice(0, rest >= 0 ? rest : undefined).every((segment, index) => segment === wanted[index] || isVariable(segment));
 }
+/** Rust keeps the tests of a file in that file, and Vitest can. */
+const hasOwnTests = (file: string, content: string) => file.endsWith(".rs") ? /^[ \t]*#\[(?:\w+::)*test\b/m.test(content) : /\.[cm]?[jt]sx?$/.test(file) && content.includes("import.meta.vitest");
 const andMore = (items: string[], limit: number) => `${items.slice(0, limit).join(", ")}${items.length > limit ? ` and ${items.length - limit} more` : ""}`;
 const routeText = ({ method, path: url }: RouteReference) => `${method} ${url}`;
 
@@ -108,7 +111,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
       summary: fact.documentation?.text ?? (defines || `${role.charAt(0).toUpperCase()}${role.slice(1)} without named exports.`),
       position: { x: 60, y: 60 },
       sources: [{ path: file, line: 1, fingerprint: fact.fingerprint ?? digest(content.get(file)!), ...(fact.internals && Object.keys(fact.internals).length ? { internals: fact.internals } : {}) }, ...symbols.map(symbol => ({ path: file, line: symbol.line, symbol: symbol.name, ...(symbol.fingerprint ? { fingerprint: symbol.fingerprint } : {}) }))],
-      verified: "unknown", ...(claims.length ? { claims } : {}), tags: ["auto-generated", "source-file", ...new Set(routes.slice(0, MAX_FACETS).map(route => `route:${routeText(route)}`))]
+      verified: "unknown", ...(claims.length ? { claims } : {}), tags: ["auto-generated", "source-file", ...(hasOwnTests(file, content.get(file)!) ? [OWN_TESTS] : []), ...new Set(routes.slice(0, MAX_FACETS).map(route => `route:${routeText(route)}`))]
     });
 
     const resolve = resolvers.get(language.id)!;
@@ -179,6 +182,8 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
   }
   options.uses?.(uses);
 
+  addStarts(content, configFiles, nodeById, evidence);
+  addPurpose(configFiles, evidence);
   const nodes = [...nodeById.values()].sort((left, right) => left.id.localeCompare(right.id));
   const relationships: RevimRelationship[] = [...evidenceByEdge.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([id, refs]) => {
     const separator = id.indexOf("->");

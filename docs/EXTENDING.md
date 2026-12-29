@@ -9,7 +9,7 @@
 | `revim_overview` | One level of the map, and its revision |
 | `revim_outline` | Every file in short text, with what it uses and which code is missing |
 | `revim_find`, `revim_node` | Find parts; read everything about one |
-| `revim_explain` | Built-in answers, such as what a change could affect |
+| `revim_explain` | Without an id, the whole project for someone new to it. With one, built-in answers about that part, such as what a change could affect |
 | `revim_edit` | Up to 200 edits, applied together or not at all. `dryRun` only checks them |
 | `revim_vision` | The goal, each requirement, and what nobody has confirmed |
 | `revim_costs` | Recorded costs, each with its source, date and the parts it pays for, and what adds up |

@@ -3,6 +3,8 @@ import { CELL } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimCoverage, RevimDocument, RevimNode } from "./index.js";
 
+/** Marks a source file that holds tests of its own code. */
+export const OWN_TESTS = "own-tests";
 /** Opens the claim that explains why a file has no connections. */
 export const UNCONNECTED = "Not connected to anything on the map.";
 export const unconnectedReason = (node: RevimNode): string | undefined => node.tags?.includes("unconnected") ? node.claims?.find(claim => claim.text.startsWith(UNCONNECTED))?.text.slice(UNCONNECTED.length).trim() : undefined;

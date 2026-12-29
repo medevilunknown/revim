@@ -7,7 +7,7 @@ const STANDARD = new Set("abc argparse array ast asyncio base64 bisect builtins 
 const STYLE: Masking = { line: ["#"], quotes: ['"', "'"], triple: ['"""', "'''"] };
 
 export const python: LanguageAdapter = {
-  id: "python", name: "Python", style: STYLE, extensions: [".py", ".pyi"],
+  id: "python", name: "Python", style: STYLE, extensions: [".py", ".pyi"], configFiles: /^pyproject\.toml$/,
   inspect(_file, content) {
     const code = mask(content, STYLE);
     const lineAt = lineCounter(content);

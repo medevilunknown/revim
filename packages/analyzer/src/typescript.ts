@@ -3,7 +3,7 @@ import { builtinModules } from "node:module";
 import ts from "typescript";
 import { tablesInQuery } from "./sql.js";
 import { readFlow } from "./uses.js";
-import { digest, purposeSentence, type DataAccessReference, type RequestReference, type ImportReference, type LanguageAdapter, type RouteReference, type SourceFacts, type SourceInput, type SymbolReference } from "./facts.js";
+import { depthOf, digest, purposeSentence, type DataAccessReference, type RequestReference, type ImportReference, type LanguageAdapter, type RouteReference, type SourceFacts, type SourceInput, type SymbolReference } from "./facts.js";
 
 interface PathAliasConfig {
   directory: string;
@@ -220,7 +220,9 @@ function inspectSource(fileName: string, content: string): SourceFacts {
 
 const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
 
-function resolveSourcePath(base: string, knownPaths: Set<string>): string | undefined {
+export function resolveSourcePath(base: string, knownPaths: Set<string>): string | undefined {
+  // The top folder itself, as in require("..") from a folder of tests.
+  if (base === "." || base === "./") base = "index";
   const candidates = [base];
   const extension = path.posix.extname(base);
   if (extension === ".js" || extension === ".mjs" || extension === ".cjs") {
@@ -335,7 +337,7 @@ export function workspacePackages(files: SourceInput[]): WorkspacePackage[] {
       main: typeof main === "string" ? main : undefined,
       description: typeof description === "string" && description.trim() ? description.trim() : undefined
     }];
-  }).sort((a, b) => b.name.length - a.name.length);
+  }).sort((a, b) => b.name.length - a.name.length || depthOf(a.directory) - depthOf(b.directory));
 }
 
 /** Resolves imports of sibling workspace packages to their source rather than reporting them as external. */

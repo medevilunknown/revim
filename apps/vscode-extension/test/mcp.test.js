@@ -69,6 +69,10 @@ for (const modern of [false, true]) test(`an agent using the ${modern ? "2026-07
   assert.equal((await call("revim_refresh")).files, 2);
   assert.equal((await call("revim_refresh")).changed, false, "refreshing twice changes nothing");
   assert.equal((await call("revim_find", { query: "pay" })).matches[0].id, "file:src/pay.ts");
+  const whole = await call("revim_explain");
+  assert.match(whole.title, /^What is /); assert.match(whole.steps.map(step => step.text).join("\n"), /What this does not tell you/);
+  assert.match((await call("revim_explain", { id: "file:src/pay.ts" })).title, /Explain this/, "without a question a part is explained");
+  assert.match((await call("revim_explain", { question: "impact" })).text, /with id/, "a question without a part is not answered for the whole project");
   const { revision } = await call("revim_overview");
   const edited = await call("revim_edit", { reason: "Plan refunds", revision, edits: [
     { op: "add_node", id: "refunds", title: "Refunds", kind: "feature", planned: true, summary: "Returns money to a customer" },

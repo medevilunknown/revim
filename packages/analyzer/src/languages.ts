@@ -110,7 +110,7 @@ export const IGNORED_DIRECTORIES = ["node_modules", ".git", "dist", "build", "co
   ".nyc_output", "htmlcov", "test-results", "playwright-report", ".testsprite", "bower_components", "third_party", "third-party"];
 /** Glob forms of the same rules, for hosts that search with patterns. */
 export const SOURCE_GLOB = BUILT_IN.sourceGlob;
-export const CONFIG_GLOB = "**/{tsconfig*.json,jsconfig*.json,package.json,go.mod,pubspec.yaml,Cargo.toml,Scarb.toml,README.md}";
+export const CONFIG_GLOB = "**/{tsconfig*.json,jsconfig*.json,package.json,go.mod,pubspec.yaml,Cargo.toml,Scarb.toml,pyproject.toml,README.md}";
 export const IGNORED_GLOB = `**/{${IGNORED_DIRECTORIES.join(",")}}/**`;
 export const isIgnoredPath = (file: string): boolean => file.split("/").some(part => IGNORED_DIRECTORIES.includes(part));
 export const MAX_SOURCE_FILES = 5000;

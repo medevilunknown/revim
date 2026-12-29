@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import { readGoFlow } from "./goflow.js";
-import { lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference, type SymbolReference } from "./facts.js";
+import { depthOf, lineCounter, outermost, mask, purposeSentence, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference, type SymbolReference } from "./facts.js";
 
 const STYLE: Masking = { line: ["//"], block: ["/*", "*/"], quotes: ['"', "`", "'"] };
 
@@ -46,7 +46,9 @@ export const go: LanguageAdapter = {
     for (const file of [...paths].sort()) if (file.endsWith(".go") && !file.endsWith("_test.go")) packages.set(path.posix.dirname(file), [...(packages.get(path.posix.dirname(file)) ?? []), file]);
     return (importer, reference) => {
       const { specifier } = reference;
-      const owner = modules.find(item => specifier === item.name || specifier.startsWith(`${item.name}/`));
+      const named = modules.filter(item => specifier === item.name || specifier.startsWith(`${item.name}/`)), longest = named.filter(item => item.name === named[0].name);
+      // A test fixture can carry the name of the project. A file belongs to the nearest go.mod above it.
+      const owner = longest.length > 1 ? longest.filter(item => item.directory === "." || importer.startsWith(`${item.directory}/`)).sort((a, b) => depthOf(b.directory) - depthOf(a.directory))[0] ?? outermost(longest) : longest[0];
       if (owner) {
         const files = packages.get(path.posix.join(owner.directory, specifier.slice(owner.name.length + 1))) ?? [];
         if (reference.whole) return files.slice(0, 1).map(file => ({ file }));
