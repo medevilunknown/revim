@@ -37,14 +37,17 @@ async function canvas(use) {
         const evaluate = async body => { const { result } = await send('Runtime.evaluate', { expression: `(() => { ${body} })()`, contextId, returnByValue: true }); if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description); return result?.result?.value; };
         if (!await evaluate(`return Boolean(document.getElementById('revim'))`)) continue;
         const mouse = (type, x, y, pressed = true) => send('Input.dispatchMouseEvent', { type, x, y, button: pressed ? 'left' : 'none', buttons: pressed && type !== 'mouseReleased' ? 1 : 0, clickCount: 1 });
-        const centre = selector => evaluate(`const item = document.querySelector(${JSON.stringify(selector)}); if (!item) return null; const box = item.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 24) };`);
+        // A panel may be drawn again at any moment, so what is pressed is looked up each time: by its selector, or a button by its words.
+        const find = target => typeof target === 'string' ? `document.querySelector(${JSON.stringify(target)})` : `[...document.querySelectorAll(${JSON.stringify(`${target.scope} button`)})].find(button => button.textContent.trim() === ${JSON.stringify(target.text)})`;
+        const centre = target => evaluate(`const item = ${find(target)}; if (!item) return null; ${typeof target === 'string' ? '' : "item.scrollIntoView({ block: 'center' }); "}const box = item.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 24) };`);
         const press = async (selector, dx = 0, dy = 0) => {
+          const name = typeof selector === 'string' ? selector : `the "${selector.text}" button`;
           // A live update may be moving things, so the pointer goes where the target stays.
           let at = await centre(selector);
           for (let tries = 0; tries < 20; tries += 1) { const before = at; await delay(60); at = await centre(selector); if (before && at && before.x === at.x && before.y === at.y) break; }
-          assert.ok(at, `${selector} is on the canvas`);
-          const cover = await evaluate(`const item = document.querySelector(${JSON.stringify(selector)}), top = document.elementFromPoint(${at.x}, ${at.y}); return item.contains(top) ? '' : (top?.className || top?.tagName || 'nothing') + ' in a view ' + innerWidth + ' px wide';`);
-          assert.equal(cover, '', `${selector} can be clicked, but something is on top of it`);
+          assert.ok(at, `${name} is on the canvas`);
+          const cover = await evaluate(`const item = ${find(selector)}, top = document.elementFromPoint(${at.x}, ${at.y}); return item?.contains(top) ? '' : (top?.className || top?.tagName || 'nothing') + ' in a view ' + innerWidth + ' px wide';`);
+          assert.equal(cover, '', `${name} can be clicked, but something is on top of it`);
           await mouse('mouseMoved', at.x, at.y, false); await mouse('mousePressed', at.x, at.y);
           for (let step = 1; dx || dy ? step <= 5 : false; step += 1) await mouse('mouseMoved', at.x + dx * step / 5, at.y + dy * step / 5);
           await mouse('mouseReleased', at.x + dx, at.y + dy); await delay(150);
@@ -100,10 +103,7 @@ exports.run = async () => {
     await fs.writeFile(resultPath, JSON.stringify({ passed: true, version: vscode.version, checks: checks.list }, null, 2));
     console.log('REVIM HOST TEST PASS', checks.list.length);
 
-    async function pressText({ evaluate, press }, scope, text) {
-      assert.ok(await evaluate(`const item = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find(button => button.textContent.trim() === ${JSON.stringify(text)}); document.querySelectorAll('[data-host-test]').forEach(old => old.removeAttribute('data-host-test')); if (item) { item.setAttribute('data-host-test', ''); item.scrollIntoView({ block: 'center' }); } return Boolean(item);`), `a "${text}" button is shown`);
-      await press('[data-host-test]');
-    };
+    function pressText({ press }, scope, text) { return press({ scope, text }); }
 
     async function liveChecks() {
     const initial = graph();
