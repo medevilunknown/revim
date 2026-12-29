@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 // Independent windows, each with its own project and profile, run two at a time: more of them compete for input and time out. The one that checks the cursor needs the keyboard, so it runs alone at the end. REVIM_HOST_PART runs only one.
-const PARTS = ['live', 'vision', 'project', 'ask', ...(process.platform === 'win32' ? [] : ['work'])];
+const PARTS = ['live', 'together', 'vision', 'project', 'ask', ...(process.platform === 'win32' ? [] : ['work'])];
 const waiting = [];
 for (const part of process.env.REVIM_HOST_PART ? PARTS.filter(name => name === process.env.REVIM_HOST_PART) : PARTS) waiting.push(part);
 let running = 0;

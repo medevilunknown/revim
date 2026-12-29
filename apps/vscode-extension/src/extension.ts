@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
 import * as path from "path";
 import { parseRevim, serializeRevim, validateRevim } from "@revim/format";
-import { ENGINEERING, findContradictions, applyEdits, coverageWarning, proposedChanges, formatReference, validateExplanation, type RevimDocument, type RevimExplanation, type RevimSignature } from "@revim/core";
+import { changeMap, fileChanged, hasUserEdits } from "./save";
+import { ENGINEERING, applyPatch, createPatch, mergeDocuments, type DocumentPatch, findContradictions, applyEdits, coverageWarning, proposedChanges, formatReference, validateExplanation, type RevimDocument, type RevimExplanation, type RevimSignature } from "@revim/core";
 import { CONFIG_GLOB, LANGUAGE_FOLDER, LANGUAGE_NAMES, MAX_FORMAT_FILES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
 import type { AgentMode, Snapshot, WorkAnswer, WorkEvent } from "@revim/editor";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -203,7 +204,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         if (!result.document) throw new Error(`The map changed in the meantime (${result.errors[0]}). Ask again.`);
         proposed = undefined;
         undoable = true;
-        try { if (!await replaceDocument(document, serializeRevim(result.document))) throw new Error("VS Code could not change the map."); } catch (error) { proposed = current; throw error; } finally { undoable = false; }
+        try { if (!await changeMap(document, map => { const now = applyEdits(map, current.edits, { author: current.author, reason: current.question.slice(0, 300) }); if (!now.document) throw new Error(`The map changed in the meantime (${now.errors[0]}). Ask again.`); return now.document; })) throw new Error("VS Code could not change the map."); } catch (error) { proposed = current; throw error; } finally { undoable = false; }
         await conversation.applied(id);
         settle("applied");
       } catch (error) { settle("ready", errorMessage(error)); }
@@ -315,9 +316,17 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
           return;
         }
         const edited = message.document as RevimDocument, named = Array.isArray(message.approvals) ? (message.approvals as unknown[]).filter((item): item is string => typeof item === "string") : [];
-        const save = saving.then(async () => { await this.approvals.sign(edited, named, remembered); await replaceDocument(document, serializeRevim(edited)); });
-        saving = save.catch(() => undefined);
-        await save;
+        const patch = message.patch as DocumentPatch, signable = (map: RevimDocument) => ({ ...map, nodes: [], relationships: [], evidence: [], annotations: [], views: [] });
+        const save = saving.then(async () => {
+          // Signing adds to what the person changed, so the change is taken again around it.
+          const before = signable(applyPatch(edited, patch, "backward")), rest = { ...patch.items };
+          await this.approvals.sign(edited, named, remembered);
+          const signed = createPatch(before, signable(edited));
+          for (const key of ["requirements", "costs", "scenarios", "memory"] as const) delete rest[key];
+          if (!await changeMap(document, map => applyPatch(map, { ...patch, items: { ...rest, ...signed.items }, ...(signed.vision ? { vision: signed.vision } : {}) }))) throw new Error("VS Code could not change the map.");
+        });
+        saving = save.catch(error => { void vscode.window.showWarningMessage(`Revim could not save your change: ${errorMessage(error)}`); });
+        await saving;
         return;
       }
       if (message?.type === "openSource") {
@@ -442,25 +451,6 @@ function workAnswer(value: unknown): WorkAnswer | undefined {
   return { allow: allow === true, always: always === true, ...(Array.isArray(answers) ? { answers: answers.slice(0, 4).map(item => typeof item === "string" ? item : "") } : {}) };
 }
 
-/** Version of each document whose unsaved text came only from Revim, so a change during a save is still saved. */
-const ownVersions = new WeakMap<vscode.TextDocument, number>();
-const hasUserEdits = (document: vscode.TextDocument) => document.isDirty && ownVersions.get(document) !== document.version;
-
-/**
- * Applies a change through the editor buffer, which keeps VS Code's own undo, then saves it. A map with unsaved
- * changes would not pick up what a coding agent writes to disk. Unsaved typing by the user is never saved for them.
- */
-async function replaceDocument(document: vscode.TextDocument, text: string): Promise<boolean> {
-  if (text === document.getText()) return true;
-  const ours = !hasUserEdits(document);
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), text);
-  if (!(await vscode.workspace.applyEdit(edit))) return false;
-  if (ours) ownVersions.set(document, document.version);
-  if (ours && vscode.workspace.getConfiguration("revim", document.uri).get("saveAutomatically", true)) await document.save();
-  return true;
-}
-
 /** Current commit, read from the built-in Git extension when it is active. Never starts Git itself. */
 function gitRevision(uri: vscode.Uri): string | undefined {
   try {
@@ -492,13 +482,14 @@ function watchArchitecture(document: vscode.TextDocument, panel: vscode.WebviewP
     if (!eligible() || !folder) return;
     const version = document.version;
     try {
-      const analysis = await FolderAnalyzer.for(folder).run(parseRevim(document.getText()), () => ticket !== generation || disposed);
+      const text = document.getText(), before = parseRevim(text);
+      const analysis = await FolderAnalyzer.for(folder).run(before, () => ticket !== generation || disposed);
       if (!analysis || ticket !== generation || !eligible()) return;
       if (document.version !== version) { schedule(); return; }
       if (analysis.truncated) throw new Error(`Live refresh paused: more than ${MAX_SOURCE_FILES.toLocaleString()} source files.`);
       const validation = validateRevim(analysis.document);
       if (!validation.valid) throw new Error(validation.errors[0]);
-      if (!(await replaceDocument(document, serializeRevim(analysis.document)))) throw new Error("Document changed during refresh; retry on the next source save.");
+      if (!(await changeMap(document, (map, now) => now === text ? analysis.document : mergeDocuments(before, analysis.document, map)))) throw new Error("Document changed during refresh; retry on the next source save.");
       const { problems } = analysis;
       if (problems[0]?.path.startsWith(`${LANGUAGE_FOLDER}/`)) status("error", `${problems[0].path}: ${problems[0].message}`);
       else if (problems.length) status("error", `${problems[0].path}:${problems[0].line} has a syntax error${problems.length > 1 ? `, and ${problems.length - 1} more` : ""}. ${problems.every(item => item.usedEarlierVersion) ? "Showing the last complete version." : "Showing what could be read."}`);
@@ -540,6 +531,7 @@ function watchArchitecture(document: vscode.TextDocument, panel: vscode.WebviewP
   if (folder) {
     const own = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.joinPath(document.uri, ".."), path.posix.basename(document.uri.path)));
     own.onDidChange(async () => {
+      try { await fileChanged(document); } catch (error) { status("error", errorMessage(error)); }
       if (!hasUserEdits(document)) return;
       const disk = new TextDecoder().decode(await vscode.workspace.fs.readFile(document.uri));
       if (hasUserEdits(document) && disk !== document.getText()) status("error", "The map was changed on disk while you have unsaved changes. Save or revert yours to continue.");

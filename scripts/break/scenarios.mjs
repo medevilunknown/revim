@@ -110,6 +110,15 @@ export const SCENARIOS = [
     assert.equal(lost.length, 0, `${lost.length} of ${saved.length} acknowledged edits are gone`);
     assert.equal(saved.length, 48, "some edits could never be saved");
   } },
+  { id: "A12", area: "agents", severity: "P1", title: "An edit is not refused because another agent saved at the same moment", async run(lab) {
+    lab.scan();
+    const agents = await Promise.all(Array.from({ length: 4 }, (_, at) => lab.agent(`Agent ${at}`))), refused = [];
+    await Promise.all(agents.map(async (agent, at) => {
+      for (let step = 0; step < 12; step += 1) { const answer = await agent.call("edit", { reason: "Plan", edits: [{ op: "add_node", id: `n-${at}-${step}`, title: `n-${at}-${step}`, kind: "feature", planned: true }] }); if (!answer.applied) refused.push(answer); }
+    }));
+    assert.equal(refused.length, 0, `${refused.length} of 48 edits that do not conflict were refused: ${JSON.stringify(refused[0])?.slice(0, 200)}`);
+    assert.equal(lab.json("architecture.revim").nodes.filter(node => /^n-\d+-\d+$/.test(node.id)).length, 48);
+  } },
   { id: "A07", area: "agents", severity: "P0", title: "What an agent did is observed, not taken from its report", async run(lab) {
     lab.commit(); lab.scan();
     const agent = await lab.agent();

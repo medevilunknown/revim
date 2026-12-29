@@ -9,7 +9,7 @@ import { parseRevim, serializeRevim } from "@revim/format";
 import { COVERAGE_LIMIT, FINDING_LIMIT, coverChanges, isCobertura, isFileCoverage, isLcov, placer, readCoverage, type AgentReport, type FileCoverage } from "@revim/core";
 import { detectTools, loadTools } from "./detect.js";
 import { runHarness, type RunOptions, type RunRecord } from "./runner.js";
-import { exclusively, isRunning, pause } from "./lock.js";
+import { exclusively, isRunning, lockOf, pause } from "./lock.js";
 import { headCommit, ignoredFiles, readBlobs, resolveRevision, sameContent, sourcesAt, type Blob, type Revision } from "./git.js";
 
 export const DEFAULT_MAP = "architecture.revim";
@@ -81,6 +81,10 @@ export interface Task {
 
 /** Someone else wrote the map between reading and writing it. */
 class MapChanged extends Error {}
+/** Does it again on the newer map when someone else saved meanwhile. */
+function onNewest<T>(tries: number, work: () => T): T {
+  for (let at = 1; ; at += 1) try { return work(); } catch (error) { if (!(error instanceof MapChanged) || at === tries) throw error; pause(Math.random() * 10 * at); }
+}
 /** Finished work is forgotten first. Open work stays, however much was started after it. */
 function latest(tasks: Task[], limit = 50): Task[] {
   let extra = tasks.length - limit;
@@ -135,7 +139,7 @@ export class MapStore {
     try {
       fs.writeFileSync(temporary, text, { flag: "wx" });
       // Comparing and replacing are two steps, so only one process may be between them.
-      exclusively(path.join(folder, `${prefix}lock`), () => {
+      exclusively(lockOf(file), () => {
         const current = fs.existsSync(file) ? revisionOf(fs.readFileSync(file, "utf8")) : null;
         if (current !== expected) throw new MapChanged("The map changed while this edit was being prepared. Read it again and retry");
         fs.renameSync(temporary, file);
@@ -146,7 +150,11 @@ export class MapStore {
     return revisionOf(text);
   }
 
+  /** Edits name parts by id, so when someone else saved the map meanwhile, they are checked and applied again on the newer one. An agent that names a revision decides that itself. */
   edit(edits: unknown, options: { author: string; reason: string; map?: string; revision?: string; dryRun?: boolean }) {
+    return onNewest(options.revision ? 1 : 20, () => this.editOnce(edits, options));
+  }
+  private editOnce(edits: unknown, options: { author: string; reason: string; map?: string; revision?: string; dryRun?: boolean }) {
     const loaded = this.read(options.map);
     if (options.revision && options.revision !== loaded.revision) throw new Error(`The map changed since revision ${options.revision}. It is now ${loaded.revision}; read it again before editing`);
     const result = applyEdits(loaded.document, edits, options);
@@ -162,8 +170,7 @@ export class MapStore {
   undo() {
     const last = this.undoStack.at(-1);
     if (!last) throw new Error("There is no edit from this session to undo");
-    const loaded = this.read(last.file);
-    const revision = this.write(loaded.file, loaded.revision, applyPatch(loaded.document, last.patch, "backward"));
+    const revision = onNewest(20, () => { const loaded = this.read(last.file); return this.write(loaded.file, loaded.revision, applyPatch(loaded.document, last.patch, "backward")); });
     this.undoStack.pop();
     return { undone: last.changes, revision };
   }

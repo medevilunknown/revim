@@ -71,6 +71,17 @@ export function applyPatch(document: RevimDocument, patch: DocumentPatch, direct
   return repairReferences(next);
 }
 
+/** Brings two versions together that both started from `base`. Where both changed the same field, `mine` is the later one and counts. */
+export function mergeDocuments(base: RevimDocument, mine: RevimDocument, theirs: RevimDocument): RevimDocument {
+  const next = applyPatch(theirs, createPatch(base, mine)) as unknown as Record<string, unknown>;
+  const from = base as unknown as Record<string, unknown>, to = mine as unknown as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    if (key === "project" || key === "vision" || (COLLECTIONS as readonly string[]).includes(key) || same(from[key], to[key])) continue;
+    if (to[key] === undefined) delete next[key]; else next[key] = to[key];
+  }
+  return next as unknown as RevimDocument;
+}
+
 /** Removes references to items that are not in the document. */
 export function repairReferences(document: RevimDocument): RevimDocument {
   const nodes = new Set(document.nodes.map(node => node.id));

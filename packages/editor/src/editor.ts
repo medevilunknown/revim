@@ -677,10 +677,11 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     return undefined;
   }
   function adopt(next: RevimDocument, approvals: string[] = []): void {
+    const patch = createPatch(documentModel!, next);
     documentModel = next;
     // Hosts may reorder keys when they save, so echoes are recognised by content.
     pending.push(canonicalJson(next));
-    host.post({ type: "edit", document: next, ...(approvals.length ? { approvals } : {}) });
+    host.post({ type: "edit", document: next, patch, ...(approvals.length ? { approvals } : {}) });
     render();
     refreshInspector();
   }

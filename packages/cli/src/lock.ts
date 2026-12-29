@@ -1,5 +1,6 @@
 // Lets one process at a time read, change and write a file. Every agent has its own Revim process, so memory cannot do this.
 import * as fs from "node:fs";
+import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 
 /** How long to wait for another process. Holding the lock takes milliseconds, because nothing is analyzed meanwhile. */
@@ -32,9 +33,13 @@ function remove(file: string, signature: string, depth = 0): void {
   finally { fs.rmSync(right, { force: true }); }
 }
 
-export function exclusively<T>(file: string, work: () => T): T {
-  const signature = `${process.pid} ${randomUUID()}`, until = Date.now() + PATIENCE;
-  for (;;) {
+/** The lock of a map. Everything that writes the map uses this one. */
+export const lockOf = (map: string): string => path.join(path.dirname(map), `.${path.basename(map)}.lock`);
+
+/** Does the work if nobody else holds the lock now, and returns nothing otherwise. */
+export function tryExclusively<T>(file: string, work: () => T): { value: T } | undefined {
+  const signature = `${process.pid} ${randomUUID()}`;
+  for (let tries = 0; ; tries += 1) {
     try { fs.writeFileSync(file, signature, { flag: "wx", mode: 0o600 }); break; }
     catch (error) {
       const { code } = error as NodeJS.ErrnoException;
@@ -42,10 +47,17 @@ export function exclusively<T>(file: string, work: () => T): T {
       if (code !== "EEXIST" && !(process.platform === "win32" && (code === "EPERM" || code === "EBUSY"))) throw error;
     }
     const old = abandoned(file);
-    if (old !== undefined) { remove(file, old); continue; }
+    if (old === undefined || tries === 3) return undefined;
+    remove(file, old);
+  }
+  try { return { value: work() }; }
+  finally { try { if (fs.readFileSync(file, "utf8") === signature) fs.rmSync(file, { force: true }); } catch { /* Already gone. */ } }
+}
+export function exclusively<T>(file: string, work: () => T): T {
+  for (const until = Date.now() + PATIENCE; ;) {
+    const done = tryExclusively(file, work);
+    if (done) return done.value;
     if (Date.now() > until) throw new Error("Another program is still saving this file. Nothing was changed; try again");
     pause(3 + Math.random() * 15);
   }
-  try { return work(); }
-  finally { try { if (fs.readFileSync(file, "utf8") === signature) fs.rmSync(file, { force: true }); } catch { /* Already gone. */ } }
 }

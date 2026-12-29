@@ -1,5 +1,5 @@
 // The complete contract between the editor and whatever embeds it.
-import type { AgentReport, Changeset, CodeByPath, FindingRun, RevimDocument, RevimExplanation, RevimNode, RevimRelationship, SourceReference, ToolAdvice, ToolStatus } from "@revim/core";
+import type { AgentReport, Changeset, CodeByPath, DocumentPatch, FindingRun, RevimDocument, RevimExplanation, RevimNode, RevimRelationship, SourceReference, ToolAdvice, ToolStatus } from "@revim/core";
 
 export interface PreviewLine { number: number; text: string }
 
@@ -90,7 +90,7 @@ export type HostMessage =
 export type EditorMessage =
   | { type: "ready" }
   /** `approvals` names what the person approved or confirmed with this edit. Only that may be signed. */
-  | { type: "edit"; document: RevimDocument; approvals?: string[] }
+  | { type: "edit"; document: RevimDocument; /** What was changed in it. An agent may have saved a newer map meanwhile, which `document` does not know. */ patch: DocumentPatch; approvals?: string[] }
   | { type: "openSource"; source: SourceReference }
   | { type: "previewSource"; nodeId: string; source: SourceReference }
   | { type: "importExplanation" }
