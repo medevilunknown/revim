@@ -31,6 +31,8 @@ export const CHANGE_KINDS = {
   plan: { label: "Plan", detail: "Parts of the map that people or agents wrote", weight: 1 }
 } as const;
 export type ChangeKind = keyof typeof CHANGE_KINDS;
+/** Changes to what code does. A test could notice them. */
+const TESTABLE = new Set<ChangeKind>(["access", "condition", "api", "value", "interface", "added", "logic"]);
 export interface ChangeFact { kind: ChangeKind; text: string; certainty: RevimCertainty }
 export interface PartChange {
   nodeId: string;
@@ -59,6 +61,8 @@ export interface Changeset {
   affected: string[];
   /** Tests that reach something changed. Revim has not run them. */
   tests: string[];
+  /** Changed files with code that no test was found for. Missing in comparisons made by an older Revim. */
+  untested?: string[];
   requirements: RequirementEffect[];
   limits: string[];
 }
@@ -244,7 +248,18 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     reached.add(edge.source); queue.push(edge.source);
   }
   const isTest = (id: string) => index.nodes.get(id)?.kind === "software:test";
-  const tests = [...new Set([...reached, ...changed])].filter(isTest).sort();
+  // Asked of the whole map: the compared one leaves out what only one side knows. Tables and settings are not code that a test runs.
+  const holdsCode = new Set(after.nodes.filter(node => node.kind !== "software:config" && node.sources?.some(source => !/\.sql$/i.test(source.path) && (source.symbol || Object.keys(source.internals ?? {}).length))).map(node => node.id));
+  // A test that only changed itself does not reach anything because of that.
+  const tests = [...reached].filter(isTest).sort();
+  // The other way round: everything that some test reaches. What changed and is not among it has no test that Revim can find.
+  const covered = new Set<string>(after.nodes.filter(node => isTest(node.id)).map(node => node.id));
+  const toCover = [...covered];
+  for (let at = 0; at < toCover.length; at += 1) for (const edge of index.outgoing(toCover[at])) {
+    if (edge.kind === "contains" || edge.certainty === "proposed" || edge.id.startsWith("group-dependency:") || covered.has(edge.target)) continue;
+    covered.add(edge.target); toCover.push(edge.target);
+  }
+  const untested = parts.filter(part => part.state !== "removed" && part.nodeId.startsWith("file:") && holdsCode.has(part.nodeId) && !isTest(part.nodeId) && !covered.has(part.nodeId) && part.facts.some(fact => TESTABLE.has(fact.kind))).map(part => part.nodeId).sort();
   const affected = [...reached].filter(id => !changed.has(id) && !isTest(id) && !id.startsWith("group:")).sort();
 
   const full = { ...after, relationships: after.relationships } as RevimDocument;
@@ -272,7 +287,7 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     ...(tests.length ? ["Tests were found by following imports. Revim has not run them."] : [])
   ];
   const files = new Set(parts.flatMap(part => part.path ? [part.path] : [])).size;
-  return { id: `changes-${hash(JSON.stringify(parts))}`, headline: headline(areas, files, parts.length), counts, files, areas, affected, tests, requirements, limits };
+  return { id: `changes-${hash(JSON.stringify(parts))}`, headline: headline(areas, files, parts.length), counts, files, areas, affected, tests, untested, requirements, limits };
 }
 
 function headline(areas: ChangeArea[], files: number, parts: number): string {
@@ -305,6 +320,7 @@ export function describeChangeset(changeset: Changeset, options: { limit?: numbe
   if (changeset.requirements.length) lines.push("", "Requirements:", ...changeset.requirements.map(item => `  ${item.title}: ${requirementEffectText(item)}.`));
   if (changeset.affected.length) lines.push("", `Could be affected: ${some(changeset.affected.map(name), limit)}. This follows recorded connections; it is not proof of breakage.`);
   if (changeset.tests.length) lines.push("", `Tests that reach the change: ${some(changeset.tests.map(name), limit)}.`);
+  if (changeset.untested?.length) lines.push("", `No test found for: ${some(changeset.untested.map(name), limit)}. A test that starts the program instead of importing its code is not seen.`);
   if (changeset.limits.length) lines.push("", ...changeset.limits);
   return lines.join("\n");
 }

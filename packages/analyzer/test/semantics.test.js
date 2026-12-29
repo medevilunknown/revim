@@ -262,3 +262,9 @@ test("a check in a test that became weaker is one change, with old and new toget
   // The same check with another number is the closer match.
   assert.deepEqual(change("assert.equal(a(), 5);", "assert.ok(a()); assert.equal(a(), 6);").at(0), ["5", "6"]);
 });
+test("code that is too different to show both sides is said in words", () => {
+  const body = step => `export function work(a) {\n${Array.from({ length: 20 }, (_, at) => `  if (a > ${at}) { ${step}(a, ${at}); }`).join("\n")}\n}\n`;
+  const said = codeChanges("a.ts", body("one"), `export function work(a) {\n  try { ${body("two").split("\n").slice(1, -2).join(" ")} } catch { stop(a); }\n}\n`).map(item => describeCode(item));
+  assert.ok(said.length); assert.doesNotMatch(said.join(), /nothing → nothing/);
+  assert.equal(describeCode({ kind: "formula", in: "work", note: "Its shape is different", line: 3, read: "parser" }), "work: its shape is different, line 3.");
+});
