@@ -34,12 +34,13 @@ export class Project {
 
   /** Records can come with a project from elsewhere, so anything of an unexpected shape is left out. */
   async records(): Promise<HostMessage> {
-    const { tasks, findings, runs } = await this.call<Record<string, unknown>>("records");
+    const { tasks, missingTasks, findings, runs } = await this.call<Record<string, unknown>>("records");
     const text = (item: Record<string, unknown>, ...keys: string[]) => keys.every(key => typeof item[key] === "string");
     const changeset = (value: unknown) => value === undefined || typeof value === "object" && value !== null && (["areas", "affected", "tests", "requirements", "limits"] as const).every(key => Array.isArray((value as Record<string, unknown>)[key])) && typeof (value as Record<string, unknown>).headline === "string" && typeof (value as Record<string, unknown>).counts === "object";
     const reported = (value: unknown) => value === undefined || typeof value === "object" && value !== null && ["agent", "startedAt", "state"].every(key => typeof (value as Record<string, unknown>)[key] === "string") && typeof (value as Record<string, unknown>).seconds === "number" && ["models", "commands"].every(key => Array.isArray((value as Record<string, unknown>)[key])) && ["tools", "permissions"].every(key => { const item = (value as Record<string, unknown>)[key]; return typeof item === "object" && item !== null; });
     return {
       type: "records",
+      ...(typeof missingTasks === "number" ? { missingTasks } : {}),
       tasks: (isList(tasks) ? tasks : []).filter(item => text(item, "id", "title", "author", "startedAt") && changeset(item.changeset) && reported(item.report)) as unknown as TaskRecord[],
       findings: (isList(findings) ? findings : []).filter(item => text(item, "id", "tool", "kind", "importedAt") && isList(item.findings) && item.findings.every(finding => text(finding, "id", "name", "level", "text"))) as never,
       runs: (isList(runs) ? runs : []).filter(item => text(item, "id", "flowId", "startedAt", "objective", "state") && isList(item.steps) && item.steps.every(step => text(step, "nodeId", "title", "state"))) as unknown as RunSummary[]

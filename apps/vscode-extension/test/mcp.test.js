@@ -1,4 +1,5 @@
 // Talks to the bundled server exactly as a coding agent does: a child process, JSON-RPC lines on stdin and stdout.
+require("./support/home.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

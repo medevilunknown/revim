@@ -59,7 +59,7 @@ export class Conversation {
 
 /** Work that coding agents reported as finished, in words. */
 export function finishedWork(tasks: TaskRecord[], limit = 3000): string {
-  return newest(tasks.filter(task => task.finishedAt).slice(-8).map(task => `- ${cut(task.title, 200)} (${cut(task.author, 60)}, ${task.finishedAt!.slice(0, 10)}).${task.changeset ? ` ${cut(task.changeset.headline, 300)}` : ""}`), limit);
+  return newest(tasks.filter(task => task.finishedAt).slice(-8).map(task => `- ${cut(task.title, 200)} (${cut(task.author, 60)}, ${task.finishedAt!.slice(0, 10)}).${task.changeset ? ` ${cut(task.changeset.headline, 300)}` : ""}${task.record === "changed" || task.record === "added" ? " This record was changed outside Revim, so do not rely on it." : ""}`), limit);
 }
 
 /** Forgets every conversation of this project. */

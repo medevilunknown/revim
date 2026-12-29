@@ -18,7 +18,7 @@ export interface Snapshot {
 }
 
 /** Work that an agent said it started and finished, and what changed in between. */
-export interface TaskRecord { id: string; title: string; request?: string; author: string; startedAt: string; finishedAt?: string; /** Another session than the one that started it. */ finishedBy?: string; changeset?: Changeset; overlaps?: string[]; /** What the agent said about its own work, when it ran in the question box. */ report?: AgentReport }
+export interface TaskRecord { id: string; title: string; request?: string; author: string; startedAt: string; finishedAt?: string; /** Another session than the one that started it. */ finishedBy?: string; /** Set when this is not the record that Revim wrote, or that is not known. */ record?: "changed" | "added" | "unchecked"; changeset?: Changeset; overlaps?: string[]; /** What the agent said about its own work, when it ran in the question box. */ report?: AgentReport }
 export interface RunSummary { id: string; flowId: string; objective: string; startedAt: string; state: "passed" | "failed" | "blocked"; steps: Array<{ nodeId: string; title: string; state: "passed" | "failed" | "blocked" | "not-run"; attempt: number; seconds: number; reason?: string; output?: string }>; patch?: string; summary?: string; /** Present when the checks were isolated. */ sandbox?: object }
 
 /** A coding agent whose Revim server is running in this project now. */
@@ -73,7 +73,7 @@ export type HostMessage =
   /** The map as it was at a commit, drawn with today's names and groups. */
   | { type: "baseline"; label: string; nodes: RevimNode[]; relationships: RevimRelationship[]; /** What is different inside each file. */ code?: CodeByPath; error?: undefined } | { type: "baseline"; error: string }
   /** Local records of this project. */
-  | { type: "records"; tasks: TaskRecord[]; findings: FindingRun[]; runs: RunSummary[] }
+  | { type: "records"; tasks: TaskRecord[]; /** Records that Revim wrote and that are gone. */ missingTasks?: number; findings: FindingRun[]; runs: RunSummary[] }
   | { type: "tools"; statuses: ToolStatus[]; advice: ToolAdvice[]; presets: Array<{ id: string; title: string; summary: string }>; error?: undefined } | { type: "tools"; error: string }
   /** `waiting` is an agent that was set up but has not started; `model` answers questions asked in Revim. */
   | { type: "connections"; agents: AgentPresence[]; waiting?: string; ai?: AiChoice;

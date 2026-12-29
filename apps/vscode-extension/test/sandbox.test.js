@@ -1,4 +1,5 @@
 // Each limit of the sandbox is attacked by a check that tries to get past it.
+require("./support/home.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

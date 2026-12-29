@@ -1,4 +1,5 @@
 import { trustPublishedKeys } from "./signing.js";
+import { acceptRecords, checkReceipts, digestOf, prepareReceipts, recordsWarning, startFits, type RecordState } from "./receipts.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -240,13 +241,14 @@ export class MapStore {
   }
 
   /** Changes a list of records while no other process does. A list that cannot be read is moved aside, never replaced; its new name is returned. */
-  private update<T>(name: string, change: (items: T[]) => T[]): string | undefined {
+  private update<T>(name: string, change: (items: T[]) => T[], written?: () => void): string | undefined {
     const folder = this.folder(), file = path.join(folder, `${name}.json`);
     return exclusively(path.join(folder, `${name}.lock`), () => {
       const items = this.recall<T[]>(name);
       let aside: string | undefined;
       if (!Array.isArray(items) && fs.existsSync(file)) { aside = `${name}.damaged-${Date.now().toString(36)}.json`; fs.renameSync(file, path.join(folder, aside)); }
       this.keep(name, change(Array.isArray(items) ? items : []));
+      written?.();
       return aside;
     });
   }
@@ -318,19 +320,33 @@ export class MapStore {
 
   // ---- Tasks. An agent says when it starts and finishes, which ties a request to what changed meanwhile. ----
   tasks(): Task[] { const tasks = this.recall<Task[]>("tasks"); return Array.isArray(tasks) ? tasks : []; }
-  startTask(title: string, author: string, request?: string): Task & { damaged?: string } {
+  /** The records as they are, each with a note when it is not what Revim wrote. */
+  checkedTasks(): { tasks: Array<Task & { record?: RecordState }>; missing: number; warning?: string } {
+    const tasks = this.tasks(), found = checkReceipts(this.root, tasks), warning = recordsWarning(found);
+    return { tasks: tasks.map(({ record: _own, ...task }: Task & { record?: unknown }) => { const record = found.states.get(task.id); return { ...task, ...(record ? { record } : {}) }; }), missing: found.missing, ...(warning ? { warning } : {}) };
+  }
+  /** Only for a person who looked at the records. */
+  acceptTasks(): void { this.update<Task>("tasks", tasks => { acceptRecords(this.root, tasks); return tasks; }); }
+  /** Every change of the records goes through here, so that each has its receipt. */
+  private updateTasks(change: (tasks: Task[]) => Task[], started?: Record<string, string>): string | undefined {
+    let written: (() => void) | undefined;
+    return this.update<Task>("tasks", tasks => { const next = change(tasks); written = prepareReceipts(this.root, tasks, next, started); return next; }, () => written?.());
+  }
+  private startingPoint(id: string): string { try { return fs.readFileSync(path.join(this.root, ".revim", `before-${id}.json`), "utf8"); } catch { return ""; } }
+  startTask(title: string, author: string, request?: string): Task & { damaged?: string; warning?: string } {
     const { document, collected } = this.scan(this.exists() ? this.read().document : undefined);
     const now = new Date().toISOString(), commit = headCommit(this.root);
     const task: Task = { id: `task-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`, title: title.slice(0, 200), ...(request ? { request: request.slice(0, 2000) } : {}), author: author.slice(0, 80), session: this.session, startedAt: now, ...(commit ? { revision: commit } : {}) };
     this.keep(`before-${task.id}`, { nodes: document.nodes, relationships: document.relationships, ...(commit ? { unsaved: this.unsaved(commit, collected) } : {}) });
-    const damaged = this.update<Task>("tasks", tasks => latest([...tasks, task]));
-    return { ...task, ...(damaged ? { damaged } : {}) };
+    const { warning } = this.checkedTasks();
+    const damaged = this.updateTasks(tasks => latest([...tasks, task]), { [task.id]: digestOf(this.startingPoint(task.id)) });
+    return { ...task, ...(damaged ? { damaged } : {}), ...(warning ? { warning } : {}) };
   }
   /** Forgets a task that never began. */
   dropTask(id: string): void {
     const task = this.tasks().find(item => item.id === id && !item.finishedAt);
     if (!task) return;
-    this.update<Task>("tasks", items => items.filter(item => item.id !== id || item.finishedAt));
+    this.updateTasks(items => items.filter(item => item.id !== id || item.finishedAt));
     fs.rmSync(path.join(this.root, ".revim", `before-${task.id}.json`), { force: true });
   }
   /** Files that differ from the commit when a task starts, so that work from before it is not counted as part of it. `null` is a file that was gone. */
@@ -377,10 +393,11 @@ export class MapStore {
     const code: CodeByPath | undefined = started && { ...this.inside({ document: before, sources: started.sources }, { document, sources: collected.sources, languages: collected.languages, uses }), ...started.settings };
     task.changeset = compareMaps(before, document, { code });
     if (!started && task.changeset.areas.length) task.changeset.limits.push("What is different inside each file is only shown for a project in Git, up to 5 MB of files that were not committed when the work started.");
+    if (!startFits(this.root, task.id, this.startingPoint(task.id))) task.changeset.limits.push("How the project was at the start was changed outside Revim, so this comparison may be wrong or leave something out.");
     if (report) task.report = report;
     task.finishedAt = new Date().toISOString();
     if (author && task.session !== this.session) task.finishedBy = author.slice(0, 80);
-    this.update<Task>("tasks", tasks => {
+    this.updateTasks(tasks => {
       if (!tasks.some(item => item.id === task.id && !item.finishedAt)) throw new Error(`The task ${task.id} was finished by someone else meanwhile`);
       task.overlaps = tasks.filter(item => item.id !== task.id && item.startedAt < task.finishedAt! && (item.finishedAt ?? "~") > task.startedAt).map(item => item.id);
       return tasks.map(item => item.id === task.id ? task : item);

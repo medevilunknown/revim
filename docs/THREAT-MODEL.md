@@ -31,7 +31,7 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 |---|---|---|---|
 | Prompt injection | A comment tells the model to mark everything as done | The built-in AI has no tools. Agents cannot approve or confirm through Revim | An agent may still be misled in its own session |
 | Forged confirmation | An agent edits `architecture.revim` as a file, rewords an approved requirement, or copies a signature to another one | VS Code signs what the person pressed, and only that, with a key in its secret storage. Everything else shows "Not verified here". Trusted keys are never read from the project. RevimBreak S02, S06, S08 | See [Signed approvals](#signed-approvals) |
-| Changed records of work | An agent rewrites `.revim/tasks.json` to hide or reassign what it did | A damaged record is kept aside and never replaced | A well-formed change is not noticed. RevimBreak S03 |
+| Changed records of work | An agent rewrites `.revim/tasks.json` to hide or reassign what it did | Revim keeps a receipt of each record outside the project. A record that was changed, added or removed, or a changed starting point, is pointed out in the panel, by `revim records` and to the next agent. RevimBreak S03, S09 | A program that may also write in your home folder can change both. Imported findings and harness runs have no receipts |
 | Work credited to the wrong agent | Two agents work at once and one finishes the other's task | Each connection has its own identity. Without an id, only its own task can be finished, and closing another's is recorded | An agent states its own name. Changes made while two tasks are open cannot be told apart |
 | A test made weaker | An agent replaces an exact assertion so that the test passes | Revim says that the file checks less: fewer tests or assertions, looser ones, or skipped ones | It counts what is written. A changed expected value is shown as a value, and a weaker input is not noticed |
 | Script in a document | A title containing HTML | Text nodes only, strict content security policy, test with hostile text | A flaw in VS Code or the browser |
@@ -65,7 +65,7 @@ A signature covers the project's name, the entry's identity and its words. For a
 - **A copy in a project of the same name.** Projects have no other identity.
 - **Code made to match.** The digest of the linked code is short and not made to resist someone who wants two versions to match.
 - **The command line and agents' view.** They cannot read the secret storage, so they use public keys that VS Code writes to `~/.revim/trusted-keys`. A program that writes there misleads them, not VS Code.
-- **Records of finished work.** They are not signed. RevimBreak S03.
+- **Records of finished work.** They are not signed, but have receipts in `~/.revim/receipts`. An agent that is limited to the project cannot change those. One with your rights can, and records from before receipts were kept show as not checked.
 
 ## The sandbox for checks
 

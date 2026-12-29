@@ -1,4 +1,5 @@
 // Runs the AI module against local servers that speak each provider's protocol. No real service is contacted.
+require("./support/home.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
