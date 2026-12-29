@@ -17,6 +17,7 @@ export const CHANGE_KINDS = {
   api: { label: "API", detail: "A route was added or removed", weight: 7 },
   data: { label: "Data", detail: "Tables or columns", weight: 7 },
   removed: { label: "Removed", detail: "No longer in the source", weight: 6 },
+  weaker: { label: "Weaker tests", detail: "A test file that checks less than it did", weight: 7 },
   value: { label: "Values", detail: "A number, text or setting in the code", weight: 6 },
   dependency: { label: "Package", detail: "Something from outside the project", weight: 5 },
   interface: { label: "Exports", detail: "What other code can use", weight: 5 },
@@ -43,7 +44,7 @@ export interface PartChange {
   code?: CodeChange[];
 }
 /** Differences inside files, by path. `fingerprint` is the version of the file they lead to, so that they are not shown for a later one. */
-export type CodeByPath = Record<string, { fingerprint: string; changes: CodeChange[] }>;
+export type CodeByPath = Record<string, { fingerprint: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[] }>;
 /** A group on the map with changes in it. Groups nest the way the map does. */
 export interface ChangeArea { nodeId: string | null; title: string; kinds: ChangeKind[]; files: number; parts: PartChange[]; areas: ChangeArea[] }
 export interface RequirementEffect { id: string; title: string; state: RequirementState; effect: "check-again" | "link-lost" | "code-changed" | "relies-on-changed" }
@@ -203,6 +204,7 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     const code = inside && inside.fingerprint === fileFingerprint(node) ? inside.changes : [];
     if (inside?.changes.length && !code.length && facts.length) outdated += 1;
     if (facts.length && node?.kind !== "software:test") facts.push(...codeFact(code));
+    else if (facts.length && inside?.weaker?.length && inside.fingerprint === fileFingerprint(node)) facts.unshift({ kind: "weaker", text: `Checks less than before: ${inside.weaker.join(", ")}`, certainty: "inferred" });
     if (facts.length) parts.push({ nodeId: item.id, title: nameOf(item), ...(item.sources?.[0] ? { path: item.sources[0].path } : {}), ...(previous && node && previous.id !== node.id ? { previousId: previous.id } : {}), state: !previous ? "added" : !node ? "removed" : "changed", facts, ...(code.length ? { code } : {}) });
   };
   for (const node of now.nodes) visit(oldIndex.nodes.get(origin.get(node.id) ?? node.id), node);
@@ -274,7 +276,7 @@ function headline(areas: ChangeArea[], files: number, parts: number): string {
 }
 
 const EFFECTS: Record<RequirementEffect["effect"], string> = {
-  "check-again": "was confirmed; the code, something it uses or its test changed since, so check it again", "link-lost": "lost the part it was linked to",
+  "check-again": "was marked as confirmed; the code, something it uses or its test changed since, so check it again", "link-lost": "lost the part it was linked to",
   "code-changed": "its code changed", "relies-on-changed": "relies on something that changed"
 };
 export const requirementEffectText = (effect: RequirementEffect): string => EFFECTS[effect.effect];

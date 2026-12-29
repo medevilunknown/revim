@@ -1,15 +1,15 @@
 // Costs in the Vision panel and on a part. An amount is never drawn without its source and date.
-import { AMOUNT_FIELDS, COST_KINDS, costFacts, type CostKind, type GraphEdit, type GraphIndex, type RevimCost, type RevimDocument } from "@revim/core";
+import { AMOUNT_FIELDS, COST_KINDS, costFacts, isCostSigned, type CostKind, type GraphEdit, type GraphIndex, type RevimCost, type RevimDocument } from "@revim/core";
 import { el, icon } from "./dom.js";
 import { nodeTitle } from "./grammar.js";
 import type { InspectorContext } from "./inspector.js";
 import type { PanelParts } from "./vision.js";
 
 /** Amount, kind, source, date and age of one cost. */
-export function costSummary(cost: RevimCost): HTMLElement {
+export function costSummary(document: RevimDocument, cost: RevimCost): HTMLElement {
   const facts = costFacts(cost);
   return el("div", { class: "cost-summary" },
-    el("div", { class: "cost-head" }, el("b", { class: cost.kind === "unknown" ? "cost-unknown" : "" }, facts.amount), el("span", { class: `badge cost-${cost.kind}`, title: facts.detail }, facts.label), cost.approval === "suggested" ? el("span", { class: "badge requirement-suggested", title: "It does not count until you approve it." }, "Suggested") : null),
+    el("div", { class: "cost-head" }, el("b", { class: cost.kind === "unknown" ? "cost-unknown" : "" }, facts.amount), el("span", { class: `badge cost-${cost.kind}`, title: facts.detail }, facts.label), cost.approval === "suggested" ? el("span", { class: "badge requirement-suggested", title: "It does not count until you approve it." }, "Suggested") : isCostSigned(document, cost) ? null : el("span", { class: "badge requirement-unsigned", title: "The file says this is approved, but no key that this computer trusts has signed it." }, "Not verified here")),
     cost.source ? el("small", {}, "Source: ", facts.link ? el("a", { href: facts.link, target: "_blank", rel: "noopener noreferrer" }, cost.source) : cost.source, cost.checkedAt ? `, ${cost.checkedAt}` : "") : null,
     facts.outdated ? el("small", { class: "cost-outdated" }, icon("history"), `Checked ${facts.ageInDays} days ago, so it may be out of date.`) : null);
 }
@@ -58,7 +58,7 @@ export function createCostPanel(parts: Pick<PanelParts, "section" | "nodeRow">, 
     for (const [key, item] of Object.entries(inputs)) item.value = (key === "text" ? cost?.workedOut : cost?.[key as "title"]) ?? "";
     if (!cost?.checkedAt) inputs.checkedAt.value = today();
     kind.value = cost?.kind ?? "recorded";
-    save.textContent = !cost ? "Add cost" : cost.approval === "suggested" ? "Save and approve" : "Save changes";
+    save.textContent = !cost ? "Add cost" : cost.approval === "suggested" || !isCostSigned(document(), cost) ? "Save and approve" : "Save changes";
     drawKind(); ctx.refresh(); inputs.title.focus();
   }
   form.addEventListener("submit", event => {
@@ -75,10 +75,10 @@ export function createCostPanel(parts: Pick<PanelParts, "section" | "nodeRow">, 
   function row(cost: RevimCost): Node {
     const { id } = cost, editable = !ctx.readOnly(), selected = ctx.selectedNode();
     const extra = [cost.provider && `Provider: ${cost.provider}`, cost.region && `Region: ${cost.region}`, cost.allowance && `Free allowance: ${cost.allowance}`, cost.minimum && `Minimum charge: ${cost.minimum}`, cost.workedOut && `Worked out: ${cost.workedOut}`].filter((item): item is string => Boolean(item));
-    return el("div", { class: "cost", "data-cost": id }, el("h4", {}, cost.title), costSummary(cost), ...extra.map(item => el("small", {}, item)),
+    return el("div", { class: "cost", "data-cost": id }, el("h4", {}, cost.title), costSummary(document(), cost), ...extra.map(item => el("small", {}, item)),
       cost.approval === "suggested" ? el("small", {}, `Suggested by ${cost.statedBy}.${cost.source ? " Check the source before you approve it." : ""}`) : null,
       cost.nodeIds?.length ? el("div", { class: "rows" }, ...cost.nodeIds.map(nodeId => index().nodes.has(nodeId) ? parts.nodeRow(index().nodes.get(nodeId), nodeId, "pays for") : el("div", { class: "row static" }, icon("unknown"), el("span", {}, nodeId, el("small", {}, "No longer on the map"))))) : null,
-      editable ? el("div", { class: "chips" }, cost.approval === "suggested" ? button("Approve", () => apply({ op: "update_cost", id, approved: true })) : null, button("Edit", () => start(cost)),
+      editable ? el("div", { class: "chips" }, cost.approval === "suggested" || !isCostSigned(document(), cost) ? button("Approve", () => apply({ op: "update_cost", id, approved: true })) : null, button("Edit", () => start(cost)),
         selected && !cost.nodeIds?.includes(selected.id) ? button(`Link ${nodeTitle(selected)}`, () => apply({ op: "update_cost", id, nodeIds: [...(cost.nodeIds ?? []).filter(item => index().nodes.has(item)), selected.id] })) : null,
         cost.nodeIds?.length ? button("Unlink", () => apply({ op: "update_cost", id, nodeIds: [] })) : null, button(cost.approval === "suggested" ? "Discard" : "Remove", () => apply({ op: "remove_cost", id }))) : null);
   }

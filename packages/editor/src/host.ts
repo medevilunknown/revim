@@ -18,7 +18,7 @@ export interface Snapshot {
 }
 
 /** Work that an agent said it started and finished, and what changed in between. */
-export interface TaskRecord { id: string; title: string; request?: string; author: string; startedAt: string; finishedAt?: string; changeset?: Changeset; overlaps?: string[] }
+export interface TaskRecord { id: string; title: string; request?: string; author: string; startedAt: string; finishedAt?: string; /** Another session than the one that started it. */ finishedBy?: string; changeset?: Changeset; overlaps?: string[] }
 export interface RunSummary { id: string; flowId: string; objective: string; startedAt: string; state: "passed" | "failed" | "blocked"; steps: Array<{ nodeId: string; title: string; state: "passed" | "failed" | "blocked" | "not-run"; attempt: number; seconds: number; reason?: string; output?: string }>; patch?: string; summary?: string; /** Present when the checks were isolated. */ sandbox?: object }
 
 /** A coding agent whose Revim server is running in this project now. */
@@ -55,6 +55,8 @@ export type WorkEvent = { kind: "request" | "thinking" | "writing" | "said" | "w
 
 export type HostMessage =
   | { type: "document"; document: RevimDocument | null; error: string | null; revision?: string;
+      /** The approvals whose signature the host checked, as `sealOf` writes them. Any other approval is shown as not verified. */
+      seals?: string[];
       /** The reader approved this change here, so the canvas can undo it. */
       undoable?: boolean }
   | { type: "history"; snapshots: Snapshot[] }
@@ -87,7 +89,8 @@ export type HostMessage =
 
 export type EditorMessage =
   | { type: "ready" }
-  | { type: "edit"; document: RevimDocument }
+  /** `approvals` names what the person approved or confirmed with this edit. Only that may be signed. */
+  | { type: "edit"; document: RevimDocument; approvals?: string[] }
   | { type: "openSource"; source: SourceReference }
   | { type: "previewSource"; nodeId: string; source: SourceReference }
   | { type: "importExplanation" }

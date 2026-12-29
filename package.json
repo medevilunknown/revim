@@ -16,6 +16,7 @@
     "assets": "npm run build -w @revim/core -w @revim/editor && node scripts/build-assets.mjs --png",
     "benchmark": "npm run build && node scripts/benchmark.mjs",
     "benchmark:accuracy": "npm run build && node scripts/bench/run.mjs",
+    "break": "npm run build && node scripts/break/run.mjs",
     "test:host": "node apps/vscode-extension/test-host/launch.cjs",
     "registry": "npm run build -w @revim/core && node scripts/registry.mjs",
     "docs": "npm run build && node scripts/build-master-artifact.mjs",

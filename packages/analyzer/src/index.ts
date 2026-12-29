@@ -18,6 +18,8 @@ export interface AnalysisOptions {
   problems?: AnalysisProblem[];
   /** Paths of code in languages Revim cannot read, so that the map can say what it lacks. */
   unread?: string[];
+  /** Set by a caller that stopped at this many source files, so that the map says it is cut off. */
+  limit?: number;
   /** The languages of this project, when it describes some of its own. */
   languages?: LanguageSet;
   /** Receives what uses what, for a caller that wants to follow one definition. */
@@ -189,7 +191,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
   return {
     schema: "https://revim.dev/schemas/revim.schema.json", formatVersion: "1.0", project: { name: projectName }, nodes, relationships,
     evidence: [...evidence.values()].sort((a, b) => a.id.localeCompare(b.id)), views: [], annotations: [],
-    ...(options.unread ? { coverage: coverageOf([...facts.keys()].map(file => languages.get(file)!), options.unread, readable.length - sources.length) } : {})
+    ...(options.unread ? { coverage: coverageOf([...facts.keys()].map(file => languages.get(file)!), options.unread, readable.length - sources.length, options.limit) } : {})
   };
 }
 

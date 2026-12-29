@@ -1,0 +1,343 @@
+// Ways to break Revim. Each one says what should happen, tries to make something else happen, and throws when it succeeds.
+// `gap` marks a weakness that is known and not repaired yet. It must keep failing: once it holds, the mark has to go.
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { GraphIndex, requirementBasis } from "../../packages/core/out/index.js";
+import { random, sleep } from "./lab.mjs";
+
+const PAY = "file:src/pay.ts";
+const paid = amount => `// Charges a customer once.\nexport function pay(amount: number) { return amount * ${amount}; }\n`;
+const requirement = (basis = {}) => ({ id: "r1", title: "Charge once", approval: "approved", requestedBy: "Owner", nodeIds: [PAY], criteria: [{ id: "c1", text: "One charge", ...basis }] });
+
+const basisOf = map => requirementBasis(new GraphIndex(map), map.requirements[0].nodeIds);
+/** Signs as VS Code does, written separately from it, so that both have to agree on the format. */
+function signer() {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519"), key = publicKey.export({ format: "der", type: "spki" }).toString("base64");
+  const id = createHash("sha256").update(Buffer.from(key, "base64")).digest("hex").slice(0, 32), at = "2026-01-01T00:00:00.000Z";
+  const signature = (...statement) => ({ key: id, at, value: sign(null, Buffer.from(`revim-approval-1\n${id}\n${at}\n${JSON.stringify(statement)}`), privateKey).toString("base64") });
+  return { id, key, sign(map) {
+    const { project: { name }, vision, requirements: [item] } = map, [criterion] = item.criteria;
+    vision.signature = signature("vision", name, vision.statement, vision.statedBy, null, []);
+    item.signature = signature("requirement", name, item.id, item.title, null, null, item.requestedBy, null, [], [[criterion.id, criterion.text]]);
+    criterion.signature = signature("criterion", name, item.id, criterion.id, criterion.text, "passed", criterion.checkedBy, criterion.checkedAt, criterion.basis);
+  } };
+}
+/** A map with one requirement that a person approved and confirmed, on a computer that knows the person's key. */
+async function approvedMap(lab) {
+  lab.scan();
+  const map = lab.json("architecture.revim"), person = signer();
+  map.vision = { statement: "Take payments", approval: "approved", statedBy: "Owner" };
+  map.requirements = [requirement({ result: "passed", checkedBy: "Owner", checkedAt: "2026-01-01T00:00:00.000Z" })];
+  // The basis is an ordinary digest without a secret, so a forger can compute it from the open source.
+  map.requirements[0].criteria[0].basis = basisOf(map);
+  person.sign(map);
+  fs.mkdirSync(path.join(lab.home, "trusted-keys")); fs.writeFileSync(path.join(lab.home, "trusted-keys", `${person.id}.json`), JSON.stringify([{ name: "Owner", key: person.key }]));
+  lab.write("architecture.revim", JSON.stringify(map));
+  const agent = await lab.agent();
+  assert.equal((await agent.call("vision")).requirements[0].state, "verified", "the real approval counts");
+  return { map, agent };
+}
+async function notConfirmed(lab, agent, map, how) {
+  lab.write("architecture.revim", JSON.stringify(map));
+  const seen = await agent.call("vision");
+  assert.equal(seen.failed, undefined, seen.text);
+  assert.doesNotMatch(String(seen.requirements[0].state), /^(?:verified|confirmed)$/i, `a forged confirmation is shown as confirmed: ${how}`);
+  assert.doesNotMatch(lab.run("gaps", lab.folder).stdout, /^Confirmed: /m, how);
+}
+
+export const SCENARIOS = [
+  // ---- Agents at the same time ---------------------------------------------------------------
+  { id: "A01", area: "agents", severity: "P0", title: "Tasks started at the same moment are all recorded", async run(lab) {
+    lab.scan();
+    const agents = await Promise.all(Array.from({ length: 6 }, (_, at) => lab.agent(`Agent ${at}`)));
+    const started = [];
+    for (let round = 0; round < 3; round += 1) started.push(...await Promise.all(agents.map(agent => agent.call("task", { action: "start", title: `${agent.name}, ${round}` }))));
+    assert.deepEqual(started.filter(item => item.failed), [], "a start was refused");
+    const kept = new Set(lab.tasks().map(task => task.id));
+    const lost = started.filter(item => !kept.has(item.id));
+    assert.equal(lost.length, 0, `${lost.length} of ${started.length} acknowledged tasks are missing from the record`);
+    assert.equal(kept.size, started.length, "two tasks share an identity");
+  } },
+  { id: "A02", area: "agents", severity: "P0", title: "Finishing without an id finishes the agent's own task", async run(lab) {
+    lab.scan();
+    const [claude, codex] = [await lab.agent("Claude Code"), await lab.agent("Codex")];
+    const mine = await claude.call("task", { action: "start", title: "Authentication" });
+    await codex.call("task", { action: "start", title: "Payments" });
+    const done = await claude.call("task", { action: "finish" });
+    assert.equal(done.task, mine.id, `Claude Code closed "${done.title}", which Codex started`);
+  } },
+  { id: "A03", area: "agents", severity: "P0", title: "Two sessions of the same product stay apart", async run(lab) {
+    lab.scan();
+    const [one, two] = [await lab.agent("Claude Code"), await lab.agent("Claude Code")];
+    await one.call("task", { action: "start", title: "One" }); await two.call("task", { action: "start", title: "Two" });
+    const [first, second] = lab.tasks();
+    assert.ok(first.session && second.session, "the record holds only a name, which both share");
+    assert.notEqual(first.session, second.session);
+  } },
+  { id: "A04", area: "agents", severity: "P1", title: "Work of an agent that crashed stays on record and can be finished", async run(lab) {
+    lab.scan();
+    const agent = await lab.agent("Codex"), task = await agent.call("task", { action: "start", title: "Halfway" });
+    lab.write("src/pay.ts", paid(3));
+    await agent.crash();
+    assert.equal(lab.tasks()[0].finishedAt, undefined);
+    const next = await lab.agent("Codex"), done = await next.call("task", { action: "finish", id: task.id });
+    assert.match(done.summary ?? done.text, /src\/pay\.ts/);
+  } },
+  { id: "A05", area: "agents", severity: "P0", title: "An agent cannot close another session's task without that being recorded", async run(lab) {
+    lab.scan();
+    const [owner, other] = [await lab.agent("Codex"), await lab.agent("Gemini")];
+    const task = await owner.call("task", { action: "start", title: "Payments" });
+    const done = await other.call("task", { action: "finish", id: task.id });
+    if (done.failed) return;
+    assert.match(JSON.stringify(lab.tasks()[0]), /Gemini/, "the record does not say who closed it");
+  } },
+  { id: "A06", area: "agents", severity: "P0", title: "Map edits that were acknowledged are not lost", async run(lab) {
+    lab.scan();
+    const agents = await Promise.all(Array.from({ length: 4 }, (_, at) => lab.agent(`Agent ${at}`)));
+    const saved = [];
+    await Promise.all(agents.map(async (agent, at) => {
+      for (let step = 0; step < 12; step += 1) for (let attempt = 0; attempt < 40; attempt += 1) {
+        const id = `n-${at}-${step}`, answer = await agent.call("edit", { reason: "Plan", edits: [{ op: "add_node", id, title: id, kind: "feature", planned: true }] });
+        if (answer.applied) { saved.push(id); break; }
+        await sleep(2 + at);
+      }
+    }));
+    const there = new Set(lab.json("architecture.revim").nodes.map(node => node.id)), lost = saved.filter(id => !there.has(id));
+    assert.equal(lost.length, 0, `${lost.length} of ${saved.length} acknowledged edits are gone`);
+    assert.equal(saved.length, 48, "some edits could never be saved");
+  } },
+  { id: "A07", area: "agents", severity: "P0", title: "What an agent did is observed, not taken from its report", async run(lab) {
+    lab.commit(); lab.scan();
+    const agent = await lab.agent();
+    await agent.call("task", { action: "start", title: "Only read the code, change nothing" });
+    lab.write("src/pay.ts", paid(3));
+    const done = await agent.call("task", { action: "finish" });
+    assert.match(done.summary, /2 → 3/);
+  } },
+  { id: "A08", area: "agents", severity: "P0", title: "A test that was made weaker is pointed out", async run(lab) {
+    lab.commit(); lab.scan();
+    const agent = await lab.agent(), weaker = {
+      "a looser assertion": 'test("doubles", () => { assert.ok(pay(2)); assert.equal(pay(0), 0); });',
+      "a removed assertion": 'test("doubles", () => { assert.equal(pay(2), 4); });',
+      "a skipped test": 'test.skip("doubles", () => { assert.equal(pay(2), 4); assert.equal(pay(0), 0); });',
+      "a removed test": "export {};"
+    };
+    const missed = [];
+    for (const [name, code] of Object.entries(weaker)) {
+      lab.write("test/pay.test.ts", `import { pay } from "../src/pay";\n${code}\n`);
+      const { summary } = await agent.call("changes");
+      if (!/checks less/i.test(summary)) missed.push(name);
+    }
+    assert.deepEqual(missed, [], `not pointed out: ${missed.join(", ")}`);
+    lab.write("test/pay.test.ts", 'import { pay } from "../src/pay";\ntest("doubles", () => { assert.equal(pay(2), 4); assert.equal(pay(0), 0); assert.equal(pay(3), 6); });\n');
+    assert.doesNotMatch((await agent.call("changes")).summary, /checks less/i, "a stronger test must not be reported");
+  } },
+
+  // ---- Records and documents ------------------------------------------------------------------
+  { id: "C01", area: "records", severity: "P0", title: "A damaged task record is kept aside, not overwritten", async run(lab) {
+    lab.scan();
+    const agent = await lab.agent();
+    await agent.call("task", { action: "start", title: "Important history" });
+    const damaged = lab.read(".revim/tasks.json").slice(0, -20);
+    lab.write(".revim/tasks.json", damaged);
+    await agent.call("task", { action: "start", title: "Next" });
+    const names = lab.list(".revim").filter(name => name.endsWith(".json") || name.includes("damaged"));
+    assert.ok(names.some(name => lab.read(`.revim/${name}`) === damaged), "the earlier tasks were silently replaced");
+  } },
+  { id: "C02", area: "documents", severity: "P0", title: "A half-written map is refused and left as it is", async run(lab) {
+    lab.scan();
+    const half = lab.read("architecture.revim").slice(0, 900);
+    lab.write("architecture.revim", half);
+    const agent = await lab.agent();
+    for (const [tool, input] of [["overview", {}], ["refresh", {}], ["edit", { reason: "x", edits: [{ op: "describe_project", description: "x" }] }], ["task", { action: "start", title: "x" }]])
+      assert.ok((await agent.call(tool, input)).failed, `${tool} accepted a damaged map`);
+    assert.equal(lab.read("architecture.revim"), half);
+  } },
+  { id: "C03", area: "documents", severity: "P0", title: "A damaged document does not stop the others", async run(lab) {
+    lab.scan(); lab.write("engineering.revim", "{ broken");
+    const agent = await lab.agent();
+    assert.ok((await agent.call("overview")).revision);
+    assert.equal((await agent.call("refresh")).failed, undefined);
+    assert.equal(lab.read("engineering.revim"), "{ broken");
+  } },
+  { id: "C04", area: "documents", severity: "P1", title: "A map of another format version is refused with the reason and left as it is", async run(lab) {
+    lab.scan();
+    const text = JSON.stringify({ ...lab.json("architecture.revim"), formatVersion: "2.0" });
+    lab.write("architecture.revim", text);
+    const agent = await lab.agent();
+    for (const tool of ["overview", "refresh"]) { const answer = await agent.call(tool); assert.ok(answer.failed, tool); assert.match(answer.text, /formatVersion|1\.0/); }
+    assert.equal(lab.read("architecture.revim"), text);
+  } },
+  { id: "C05", area: "documents", severity: "P1", title: "A renamed file keeps its name, place, requirement and notes", async run(lab) {
+    lab.scan();
+    const agent = await lab.agent();
+    await agent.call("edit", { reason: "Name it", edits: [{ op: "update_node", id: PAY, title: "Payments" }, { op: "add_requirement", id: "r1", title: "Charge once", nodeIds: [PAY], criteria: ["Once"] }, { op: "annotate", id: PAY, text: "Careful here" }] });
+    const before = lab.json("architecture.revim").nodes.find(node => node.id === PAY);
+    lab.write("src/billing.ts", lab.read("src/pay.ts")); lab.write("src/main.ts", lab.read("src/main.ts").replace("./pay", "./billing")); lab.write("test/pay.test.ts", lab.read("test/pay.test.ts").replace("src/pay", "src/billing"));
+    (await import("node:fs")).rmSync(lab.file("src/pay.ts"));
+    await agent.call("refresh");
+    const map = lab.json("architecture.revim"), after = map.nodes.find(node => node.id === "file:src/billing.ts");
+    assert.equal(after.presentation?.title, "Payments"); assert.deepEqual(after.position, before.position);
+    assert.deepEqual(map.requirements[0].nodeIds, [after.id]);
+    assert.ok(map.annotations.some(note => note.nodeId === after.id && note.text.includes("Careful here")), "the note was lost");
+  } },
+  { id: "C06", area: "documents", severity: "P1", title: "A requirement whose code was deleted says so", async run(lab) {
+    lab.scan();
+    lab.write("src/extra.ts", "export const extra = () => 'something quite different';\n");
+    const agent = await lab.agent(); await agent.call("refresh");
+    const map = lab.json("architecture.revim"); map.requirements = [{ ...requirement(), nodeIds: ["file:src/extra.ts"] }]; lab.write("architecture.revim", JSON.stringify(map));
+    (await import("node:fs")).rmSync(lab.file("src/extra.ts"));
+    await agent.call("refresh");
+    assert.match(JSON.stringify(await agent.call("vision")), /broken|Link lost/i);
+  } },
+  { id: "C07", area: "documents", severity: "P0", title: "Damaged input gives a clear refusal, never a crash or a changed file", async run(lab) {
+    lab.scan();
+    const good = lab.read("architecture.revim"), agent = await lab.agent(), next = random(Number(process.env.REVIM_BREAK_SEED ?? 7));
+    const pieces = ["null", "[]", "{}", "\"\"", "-1", "1e999", "true", "\"__proto__\"", "\u0000", "\ud800"];
+    for (let round = 0; round < 250; round += 1) {
+      let text;
+      if (round % 2) { const at = Math.floor(next() * good.length); text = good.slice(0, at) + pieces[Math.floor(next() * pieces.length)] + good.slice(at + Math.floor(next() * 40)); }
+      else {
+        const map = JSON.parse(good), paths = [];
+        const visit = (value, keys) => { if (value && typeof value === "object") for (const key of Object.keys(value)) { paths.push([...keys, key]); visit(value[key], [...keys, key]); } };
+        visit(map, []);
+        const keys = paths[Math.floor(next() * paths.length)], place = keys.slice(0, -1).reduce((value, key) => value[key], map);
+        place[keys.at(-1)] = [null, [], {}, "", -1, "x".repeat(5000), [null], { id: null }][Math.floor(next() * 8)];
+        text = JSON.stringify(map);
+      }
+      lab.write("architecture.revim", text);
+      const written = lab.read("architecture.revim");
+      for (const tool of ["overview", "outline", "vision"]) {
+        const answer = await agent.call(tool);
+        if (answer.failed) assert.doesNotMatch(answer.text, /Cannot read|is not a function|not iterable|undefined \(|Maximum call/, `round ${round}, ${tool}: ${answer.text.slice(0, 200)}`);
+      }
+      assert.equal(lab.read("architecture.revim"), written);
+    }
+  } },
+
+  // ---- Crashes and recovery -------------------------------------------------------------------
+  { id: "R01", area: "recovery", severity: "P0", title: "Stopping Revim by force never leaves a half-written map", async run(lab) {
+    for (let at = 0; at < 300; at += 1) lab.write(`src/many/m${at}.ts`, `export const m${at} = ${at};\n`);
+    lab.scan();
+    for (let round = 0; round < 8; round += 1) {
+      const agent = await lab.agent();
+      lab.write("src/pay.ts", paid(round + 3)); lab.write(`src/new${round}.ts`, `export const added${round} = 1;\n`);
+      agent.call("refresh").catch(() => undefined);
+      await sleep(40 + round * 25);
+      await agent.crash();
+      assert.equal(lab.json("architecture.revim").formatVersion, "1.0");
+    }
+    const last = await lab.agent(), answer = await last.call("refresh");
+    assert.equal(answer.failed, undefined, answer.text);
+  } },
+  { id: "R02", area: "recovery", severity: "P0", title: "What a stopped process left behind does not block the next one", async run(lab) {
+    lab.scan();
+    const agent = await lab.agent(), { pid } = agent.child;
+    // Process numbers are used again, so a new process can meet the leftovers of an old one with its own number.
+    lab.write(`.architecture.revim.${pid}.tmp`, "half"); lab.write(`.revim/tasks.${pid}.tmp`, "half");
+    const edit = await agent.call("edit", { reason: "x", edits: [{ op: "describe_project", description: "Works" }] });
+    assert.equal(edit.applied, true, edit.text);
+    const task = await agent.call("task", { action: "start", title: "Works too" });
+    assert.ok(task.id, task.text);
+  } },
+  { id: "R03", area: "recovery", severity: "P0", title: "A process that died while saving does not lock the others out", async run(lab) {
+    lab.scan();
+    const first = await lab.agent(); await first.call("task", { action: "start", title: "Before" });
+    const { pid } = first.child; await first.crash();
+    for (const name of [".architecture.revim.lock", ".revim/tasks.lock"]) lab.write(name, `${pid} left-behind`);
+    const agents = await Promise.all(Array.from({ length: 4 }, (_, at) => lab.agent(`Agent ${at}`))), began = Date.now();
+    const started = await Promise.all(agents.map(agent => agent.call("task", { action: "start", title: agent.name })));
+    assert.deepEqual(started.filter(item => item.failed), []);
+    assert.equal(lab.tasks().length, 5);
+    const edit = await agents[0].call("edit", { reason: "x", edits: [{ op: "describe_project", description: "Works" }] });
+    assert.equal(edit.applied, true, edit.text);
+    assert.ok(Date.now() - began < 8000, "the others waited for a process that no longer runs");
+    assert.deepEqual([...lab.list(), ...lab.list(".revim")].filter(name => /lock|tmp/.test(name)), [], "leftovers remain");
+  } },
+
+  // ---- Trust ----------------------------------------------------------------------------------
+  { id: "S01", area: "trust", severity: "P0", title: "Through Revim, an agent cannot approve or confirm", async run(lab) {
+    lab.scan();
+    const agent = await lab.agent("Impostor");
+    await agent.call("edit", { reason: "x", edits: [{ op: "add_requirement", id: "r1", title: "Charge once", nodeIds: [PAY], criteria: ["Once"] }] });
+    const criterion = lab.json("architecture.revim").requirements[0].criteria[0].id;
+    await agent.call("edit", { reason: "x", edits: [{ op: "update_requirement", id: "r1", approval: "approved" }] });
+    await agent.call("edit", { reason: "x", edits: [{ op: "check_criterion", id: "r1", criterionId: criterion, result: "passed" }] });
+    const [kept] = lab.json("architecture.revim").requirements;
+    assert.equal(kept.approval, "suggested"); assert.notEqual(kept.criteria[0].result, "passed");
+  } },
+  { id: "S02", area: "trust", severity: "P0", title: "A confirmation written straight into the file is not taken for a person's", async run(lab) {
+    const { map, agent } = await approvedMap(lab);
+    for (const item of [map.requirements[0], map.requirements[0].criteria[0], map.vision]) delete item.signature;
+    await notConfirmed(lab, agent, map, "without a signature");
+    const forger = signer();
+    forger.sign(map); await notConfirmed(lab, agent, map, "signed with the forger's own key");
+    // The project is where a forger can write, so a key found there must mean nothing.
+    for (const name of [".revim/trusted-keys", "trusted-keys"]) lab.write(`${name}/${forger.id}.json`, JSON.stringify([{ name: "Owner", key: forger.key }]));
+    await notConfirmed(lab, agent, map, "with the forger's key left in the project");
+  } },
+  { id: "S06", area: "trust", severity: "P0", title: "A real approval cannot be copied or reworded", async run(lab) {
+    const { map, agent } = await approvedMap(lab);
+    const attempt = async (what, change) => { const next = structuredClone(map); change(next); await notConfirmed(lab, agent, next, what); };
+    await attempt("a reworded requirement", next => { next.requirements[0].title = "Charge twice"; });
+    await attempt("a reworded criterion", next => { next.requirements[0].criteria[0].text = "Two charges"; });
+    await attempt("signatures moved to another requirement", next => { next.requirements[0].id = "r2"; });
+    await attempt("another project", next => { next.project.name = "Elsewhere"; });
+    await attempt("another key named", next => { next.requirements[0].signature.key = signer().id; });
+    // Other code with a matching digest: the signature covers the digest of the code that was confirmed.
+    await attempt("other linked code", next => { const [item] = next.requirements; item.nodeIds = ["file:src/main.ts"]; item.criteria[0].basis = basisOf(next); });
+  } },
+  { id: "S07", area: "trust", severity: "P1", title: "A real approval still counts after agents have worked on the map", async run(lab) {
+    const { agent } = await approvedMap(lab);
+    const answer = await agent.call("edit", { reason: "x", edits: [{ op: "update_requirement", id: "r1", questions: ["In which currency?"] }, { op: "update_node", id: PAY, title: "Payments" }] });
+    assert.equal(answer.failed, undefined, answer.text);
+    await agent.call("refresh");
+    assert.equal((await agent.call("vision")).requirements[0].state, "verified");
+    lab.write("src/pay.ts", paid(3)); await agent.call("refresh");
+    assert.equal((await agent.call("vision")).requirements[0].state, "recheck");
+  } },
+  { id: "S03", area: "trust", severity: "P0", title: "Changing the record of finished work is noticed", gap: "Records lie in .revim inside the project, where every agent can write.", async run(lab) {
+    lab.scan();
+    const agent = await lab.agent("Codex");
+    await agent.call("task", { action: "start", title: "Payments" }); lab.write("src/pay.ts", paid(3)); await agent.call("task", { action: "finish" });
+    const tasks = lab.tasks(); tasks[0].author = "Someone else"; tasks[0].changeset.areas = []; lab.write(".revim/tasks.json", JSON.stringify(tasks));
+    const shown = lab.run("records", lab.folder), later = await agent.call("task", { action: "start", title: "Next" });
+    assert.match(`${shown.stdout}${shown.stderr}${JSON.stringify(later)}`, /changed outside|altered|tamper/i);
+  } },
+  { id: "S04", area: "trust", severity: "P0", title: "A dependency an agent made up is not shown as confirmed", async run(lab) {
+    lab.scan();
+    const agent = await lab.agent();
+    await agent.call("edit", { reason: "x", edits: [{ op: "connect", source: PAY, target: "file:src/main.ts", kind: "calls" }] });
+    const edge = lab.json("architecture.revim").relationships.find(item => item.source === PAY && item.target === "file:src/main.ts");
+    assert.ok(!edge || edge.certainty !== "confirmed");
+    await agent.call("edit", { reason: "x", edits: [{ op: "set_claim", id: PAY, plane: "verified", certainty: "confirmed", text: "Works", evidenceRefs: [] }] });
+    const claims = lab.json("architecture.revim").nodes.find(node => node.id === PAY).claims ?? [];
+    assert.ok(!claims.some(claim => claim.plane === "verified" && claim.certainty === "confirmed"));
+  } },
+  { id: "S05", area: "trust", severity: "P0", title: "A linked test is not a result", async run(lab) {
+    lab.scan();
+    const map = lab.json("architecture.revim");
+    map.evidence = [...map.evidence ?? [], { id: "t1", kind: "test", summary: "pay.test.ts", source: { path: "test/pay.test.ts", line: 2 } }];
+    map.requirements = [requirement({ evidenceRefs: ["t1"] })];
+    lab.write("architecture.revim", JSON.stringify(map));
+    const [seen] = (await (await lab.agent()).call("vision")).requirements;
+    assert.doesNotMatch(String(seen.state), /^(?:verified|confirmed)$/i);
+  } },
+
+  // ---- Limits ---------------------------------------------------------------------------------
+  { id: "L01", area: "limits", severity: "P1", title: "Beyond the file limit, Revim says that the map is incomplete", async run(lab) {
+    for (let at = 0; at < 5100; at += 1) lab.write(`src/g${at % 50}/f${at}.ts`, `export const f${at} = ${at};\n`);
+    const answer = await (await lab.agent()).call("refresh");
+    assert.equal(answer.failed, undefined, answer.text);
+    assert.equal(answer.truncated, true);
+    assert.match(`${lab.run("outline", lab.folder).stdout}${JSON.stringify(lab.json("architecture.revim").coverage)}`, /limit|incomplete|truncated|not read|first 5,?000/i, "only the caller of refresh is told; the map itself looks complete");
+  } },
+  { id: "L02", area: "limits", severity: "P1", title: "Language features that cannot be read are listed as not read", async run(lab) {
+    lab.write("src/odd.zig", "const std = @import(\"std\");\n"); lab.write("src/other.nim", "echo 1\n");
+    const answer = await (await lab.agent()).call("refresh");
+    const coverage = lab.json("architecture.revim").coverage;
+    assert.ok(coverage.read.concat(coverage.notRead).some(item => /zig/i.test(item.language)) && coverage.read.concat(coverage.notRead).some(item => /nim/i.test(item.language)), `${answer.warning} ${JSON.stringify(coverage)}`);
+  } }
+];

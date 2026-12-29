@@ -141,7 +141,7 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
       section("how", "How it works", symbols.length ? plural(symbols.length, "export") : undefined,
         symbols.length ? el("div", { class: "rows" }, ...capped(symbols, 6, source => sourceRow(source, source.symbol)))
           : paragraph(children.length ? "Open it to see its parts and how they connect." : "No exported symbols were detected.", "quiet")),
-      costs.length ? section("costs", "Costs", String(costs.length), el("div", { class: "costs" }, ...capped(costs, 6, cost => el("div", { class: "cost" }, el("h4", {}, cost.title), costSummary(cost)))), el("button", { type: "button", class: "text-button", onclick: () => ctx.openVision() }, "Open costs in the Vision panel")) : "",
+      costs.length ? section("costs", "Costs", String(costs.length), el("div", { class: "costs" }, ...capped(costs, 6, cost => el("div", { class: "cost" }, el("h4", {}, cost.title), costSummary(ctx.document(), cost)))), el("button", { type: "button", class: "text-button", onclick: () => ctx.openVision() }, "Open costs in the Vision panel")) : "",
       section("connections", "Connections", String(outgoing.length + incoming.length), el("div", { class: "rows" },
         ...(outgoing.length || incoming.length ? [
           ...capped(outgoing, 8, edge => nodeRow(index.nodes.get(edge.target), edge.target, relation(edge.kind).out)),

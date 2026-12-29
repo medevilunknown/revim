@@ -52,11 +52,32 @@
     "coverage": {
       "type": "object",
       "description": "What the last scan could and could not read.",
-      "required": ["read", "notRead"],
+      "required": [
+        "read",
+        "notRead"
+      ],
       "properties": {
-        "read": { "type": "array", "items": { "$ref": "#/$defs/languageCount" } },
-        "notRead": { "type": "array", "items": { "$ref": "#/$defs/languageCount" } },
-        "generated": { "type": "integer", "minimum": 0 }
+        "read": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/languageCount"
+          }
+        },
+        "notRead": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/languageCount"
+          }
+        },
+        "generated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Set when only this many source files were read."
+        }
       }
     },
     "views": {
@@ -111,8 +132,23 @@
   "$defs": {
     "languageCount": {
       "type": "object",
-      "required": ["language", "files"],
-      "properties": { "language": { "type": "string" }, "files": { "type": "integer", "minimum": 0 }, "links": { "type": "boolean", "description": "False when links between files of this language are not followed." } }
+      "required": [
+        "language",
+        "files"
+      ],
+      "properties": {
+        "language": {
+          "type": "string"
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "links": {
+          "type": "boolean",
+          "description": "False when links between files of this language are not followed."
+        }
+      }
     },
     "node": {
       "type": "object",
@@ -557,6 +593,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "signature": {
+          "$ref": "#/$defs/signature"
         }
       }
     },
@@ -646,6 +685,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "signature": {
+          "$ref": "#/$defs/signature"
         }
       },
       "if": {
@@ -780,6 +822,9 @@
               }
             }
           }
+        },
+        "signature": {
+          "$ref": "#/$defs/signature"
         }
       }
     },
@@ -820,6 +865,9 @@
         "basis": {
           "type": "string",
           "description": "Fingerprint of the linked parts when the criterion was checked."
+        },
+        "signature": {
+          "$ref": "#/$defs/signature"
         }
       },
       "dependentRequired": {
@@ -827,6 +875,32 @@
           "checkedBy",
           "checkedAt"
         ]
+      }
+    },
+    "signature": {
+      "type": "object",
+      "description": "Signature of an approval or confirmation, made by a key kept outside the project. Readers that do not trust the key must show the approval as not verified.",
+      "required": [
+        "key",
+        "at",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
       }
     }
   }

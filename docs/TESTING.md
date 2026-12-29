@@ -9,12 +9,34 @@ Specification deliverable 15. Results are in [DEVELOPMENT.md](DEVELOPMENT.md).
 | Unit | `npm test` | Format, hostile input, analysis of each language, SQL, merge, renames, edits, who may approve, history, layout, icons |
 | Process | part of `npm test` | The terminal commands and the agent server as separate processes |
 | Editor host | `npm run test:host` | Two real VS Code windows with mouse and keyboard input |
+| Breaking it | `npm run break` | RevimBreak: agents at the same time, damaged files, processes stopped by force, forged records, limits. See below |
 | Documents | `npm run docs:check` | The master artifact matches its sources, and every relative link leads somewhere |
 | Speed | `npm run benchmark` | Generated projects of 100, 500 and 2,000 files |
 
+## RevimBreak
+
+`npm run break` tries to break the built command line and agent server. Every scenario gets its own temporary project and real agent processes. It says what should happen and fails when something else does.
+
+```sh
+npm run break                          # all scenarios
+npm run break -- agents R01            # one area, or one scenario
+npm run break -- A01 A06 --repeat 12   # races that are only sometimes lost
+npm run break -- --json result.json    # with revision and computer
+```
+
+| Result | Meaning |
+|---|---|
+| holds | Revim did what it should |
+| breaks | A failure. The command and CI fail |
+| known gap | A weakness that is written down and not repaired. When it no longer fails, the mark has to be removed |
+
+A failure that someone finds becomes a scenario in [scenarios.mjs](../scripts/break/scenarios.mjs) before it is repaired. The first run, on 29 December 2026 against `c488017`, broke 10 of 24 scenarios and found two known gaps. [All results](../benchmarks/results/2026-12-29-break.json). Signed approvals later closed one of the two gaps, S02, and added S06 and S07 ([results](../benchmarks/results/2026-12-29-break-signed.json)). `REVIM_BREAK_SEED` changes the damage done to documents.
+
+Not covered: Windows, a full disk, a lost network, two computers, a document open in VS Code while agents write, and runs of many hours.
+
 ## Gaps
 
-No screen reader test, visual comparison test, long session test, or run on Windows or Linux. Frame rate is not measured.
+No screen reader test, visual comparison test, long session test, or run on Windows or Linux. Frame rate is measured by hand only.
 
 ## Speed budgets
 

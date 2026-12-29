@@ -1,6 +1,7 @@
 // Compares two versions of one file piece by piece: which value, condition or step is different. Nothing is executed.
 import { redact, type CodeByPath, type CodeChange, type CodeChangeKind } from "@revim/core";
 import ts from "typescript";
+import { weakerChecks } from "./checks.js";
 import { codeOnly, digest, type LanguageAdapter, type Masking, type SourceFacts, type SourceInput } from "./facts.js";
 import { languageSet, type LanguageSet } from "./languages.js";
 import type { UseGraph } from "./uses.js";
@@ -349,6 +350,11 @@ const weightiest = (changes: Piece[]): Piece[] => [...changes].sort((a, b) => WE
 const DEFAULT_STYLE: Record<string, Masking> = { sql: { line: ["--"], block: ["/*", "*/"], quotes: ["'", '"'] } };
 const symbolsOf = (language: LanguageAdapter, file: string, content: string) => language.inspect(file, content).symbols;
 
+function weakerIn(file: string, before: string, after: string, languages: LanguageSet = DEFAULT_SET): string[] {
+  if (!/assert|expect|require|\btest|\bit\b/i.test(before)) return [];
+  const language = languages.of(file, after), style = language?.style ?? DEFAULT_STYLE[language?.id ?? ""];
+  return language?.id === "typescript" ? weakerChecks(before, after) : style && language?.pack?.type !== "format" ? weakerChecks(before, after, style) : [];
+}
 /** Differences in every file that is in both versions. `renames` leads from the earlier path to the later one. */
 export function sourceChanges(before: SourceInput[], after: SourceInput[], fingerprintOf: (file: string) => string | undefined, options: { uses?: UseGraph; renames?: Map<string, string>; languages?: LanguageSet } = {}): CodeByPath {
   const origin = new Map([...options.renames ?? []].map(([from, to]) => [to.replace(/^file:/, ""), from.replace(/^file:/, "")]));
@@ -356,8 +362,8 @@ export function sourceChanges(before: SourceInput[], after: SourceInput[], finge
   for (const { path, content } of after) {
     const earlier = old.get(path) ?? old.get(origin.get(path) ?? ""), fingerprint = fingerprintOf(path);
     if (earlier === undefined || earlier === content || fingerprint === undefined) continue;
-    const changes = codeChanges(path, earlier, content, options.uses, options.languages);
-    if (changes.length) result[path] = { fingerprint, changes };
+    const changes = codeChanges(path, earlier, content, options.uses, options.languages), weaker = weakerIn(path, earlier, content, options.languages);
+    if (changes.length || weaker.length) result[path] = { fingerprint, changes, ...(weaker.length ? { weaker } : {}) };
   }
   return result;
 }

@@ -5,6 +5,7 @@ import { GraphIndex } from "./graph.js";
 import type { RevimDocument, RevimNode, RevimRelationship } from "./index.js";
 import { formatReference, type Reference } from "./references.js";
 import { COST_MAX_AGE, costLine, costsFor } from "./costs.js";
+import { isVisionSigned } from "./approvals.js";
 import { REQUIREMENT_STATES, requirementStatus, requirementsFor } from "./vision.js";
 
 /** What people most often ask of a selection. Each is only wording: Revim changes nothing by itself. */
@@ -119,14 +120,14 @@ export function compileContext(document: RevimDocument, selection: Reference[], 
   const requirements = [...new Map([...stated, ...ids.flatMap(id => requirementsFor(document, index, id))].map(item => [item.id, item])).values()];
   const wanted = requirements.flatMap(item => {
     const status = requirementStatus(index, item);
-    return [`- ${item.title} [${item.id}] ${REQUIREMENT_STATES[status.state].label.toLowerCase()}, ${item.approval}${item.budget ? `, budget: ${item.budget}` : ""}${item.purpose ? `. ${oneLine(item.purpose)}` : ""}`,
-      ...status.criteria.map(criterion => `  - ${criterion.text} (${{ passed: "confirmed by a person", failed: "failed", recheck: "confirmed before the code changed", "test-linked": "test linked, result unknown", unchecked: "not checked" }[criterion.state]})`)];
+    return [`- ${item.title} [${item.id}] ${REQUIREMENT_STATES[status.state].label.toLowerCase()}, ${item.approval === "suggested" || status.approvalSigned ? item.approval : "marked as approved, not verified here"}${item.budget ? `, budget: ${item.budget}` : ""}${item.purpose ? `. ${oneLine(item.purpose)}` : ""}`,
+      ...status.criteria.map(criterion => `  - ${criterion.text} (${{ passed: "confirmed by a person", failed: "failed", recheck: "confirmed before the code changed", unsigned: "marked as confirmed, not verified here", "test-linked": "test linked, result unknown", unchecked: "not checked" }[criterion.state]})`)];
   });
-  if (document.vision && (wanted.length || ids.length)) wanted.unshift(`- Goal of the product (${document.vision.approval}): ${oneLine(document.vision.statement)}`, ...(document.vision.budget ? [`- Budget: ${oneLine(document.vision.budget)}`] : []), ...(document.vision.resources?.length ? [`- The person already has: ${oneLine(document.vision.resources.join(", "))}`] : []));
+  if (document.vision && (wanted.length || ids.length)) wanted.unshift(`- Goal of the product (${document.vision.approval === "suggested" || isVisionSigned(document, document.vision) ? document.vision.approval : "marked as approved, not verified here"}): ${oneLine(document.vision.statement)}`, ...(document.vision.budget ? [`- Budget: ${oneLine(document.vision.budget)}`] : []), ...(document.vision.resources?.length ? [`- The person already has: ${oneLine(document.vision.resources.join(", "))}`] : []));
 
   // Without a selection the request is about the whole project.
   const costs = ids.length || edges.length ? new Set(ids.flatMap(id => costsFor(document, index, id))) : new Set(document.costs ?? []);
-  const priced = [...costs].map(cost => `- ${costLine(cost)} [${cost.id}]`);
+  const priced = [...costs].map(cost => `- ${costLine(document, cost)} [${cost.id}]`);
   if (priced.length) priced.push(`- An amount holds for its date. After ${COST_MAX_AGE} days, look at the source again. These amounts must not be added together unless kind, currency and unit are the same.`);
 
   const reaching = new Set<string>();

@@ -257,7 +257,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
         if (toUnknown) for (const key of AMOUNT_FIELDS) delete cost[key];
         if (!fillCost(cost, edit)) return;
         if (restated) cost.statedBy = author;
-        if (edit.approved !== undefined) cost.approval = edit.approved ? "approved" : "suggested";
+        if (edit.approved !== undefined) { cost.approval = edit.approved ? "approved" : "suggested"; if (!edit.approved) delete cost.signature; }
         changes.push(`${edit.approved ? "Approved" : "Changed"} the cost ${cost.title}.`);
         return;
       }
@@ -309,7 +309,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
         if (edit.criteria) { requirement.criteria = criteriaFrom(edit.criteria, requirement.criteria); done.push("acceptance criteria"); }
         for (const [key, value] of [["purpose", edit.text], ["budget", edit.budget]] as const) if (value !== undefined) { if (value.trim()) requirement[key] = value.trim(); else delete requirement[key]; done.push(key); }
         for (const key of ["dependsOn", "questions"] as const) { const value = edit[key]; if (value) { if (value.length) requirement[key] = [...new Set(value)]; else delete requirement[key]; done.push(key === "dependsOn" ? "dependencies" : "questions"); } }
-        if (edit.approved !== undefined) { requirement.approval = edit.approved ? "approved" : "suggested"; done.push(edit.approved ? "approval" : "approval withdrawn"); }
+        if (edit.approved !== undefined) { requirement.approval = edit.approved ? "approved" : "suggested"; if (!edit.approved) delete requirement.signature; done.push(edit.approved ? "approval" : "approval withdrawn"); }
         if (!done.length) return fail("nothing to update");
         log(requirement, `Changed ${done.join(", ")}`);
         changes.push(`Changed ${done.join(", ")} of ${requirement.title}.`);
@@ -357,7 +357,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
           done.push(`linked ${source.path}`);
         }
         if (edit.result) {
-          for (const key of ["result", "checkedBy", "checkedAt", "basis"] as const) delete criterion[key];
+          for (const key of ["result", "checkedBy", "checkedAt", "basis", "signature"] as const) delete criterion[key];
           if (edit.result !== "unchecked") Object.assign(criterion, { result: edit.result, checkedBy: author, checkedAt: now.toISOString() });
           if (edit.result === "passed") criterion.basis = requirementBasis(new GraphIndex(next), requirement.nodeIds ?? [], criterionTests(next, criterion));
           done.push(`recorded ${edit.result}`);

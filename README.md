@@ -216,6 +216,8 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 - Groups are guessed from folders and package descriptions until you name them.
 - Costs are only what someone recorded. Revim cannot check that a source is right, and adds nothing together. Security and quality problems come only from reports you import.
 - A renamed file keeps its place, name and group, but history still shows it as one part removed and one added.
+- Approvals and confirmations are signed by VS Code when you make them. Those made before this version, or by someone whose key you do not trust, show as "Not verified here" until you approve them again or run **Revim: Choose Whose Approvals Count**. A program with full access to your computer, or an older approval put back into the file, can still get around this.
+- When two agents work at the same time, Revim keeps their tasks apart but cannot tell whose edit a change was.
 - "Implemented" means found in source. It does not mean tested or working.
 
 </details>

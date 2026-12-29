@@ -1,6 +1,7 @@
 // What the product should become, and how far recorded evidence shows it has got.
 import { CELL } from "./follow.js";
 import { GraphIndex } from "./graph.js";
+import { isCriterionSigned, isRequirementSigned, isVisionSigned, type RevimSignature } from "./approvals.js";
 import type { ExplanationStep, RevimExplanation } from "./explanation.js";
 import type { RevimDocument, RevimNode } from "./index.js";
 
@@ -15,6 +16,7 @@ export interface RevimVision {
   budget?: string;
   /** Tools, subscriptions, hardware and skills the person says they have. Never collected automatically. */
   resources?: string[];
+  signature?: RevimSignature;
 }
 export interface RevimCriterion {
   id: string;
@@ -26,6 +28,8 @@ export interface RevimCriterion {
   checkedAt?: string;
   /** Shape of the linked code when it was checked, so that a later change asks for another look. */
   basis?: string;
+  /** Covers the result, the wording and the basis. */
+  signature?: RevimSignature;
 }
 export interface RevimRequirement {
   id: string;
@@ -41,22 +45,27 @@ export interface RevimRequirement {
   budget?: string;
   questions?: string[];
   history?: Array<{ at: string; by: string; change: string }>;
+  /** Covers the wording and the criteria, not the results. */
+  signature?: RevimSignature;
 }
 
-export type RequirementState = "suggested" | "missing" | "planned" | "broken" | "failing" | "recheck" | "unverified" | "verified";
+export type RequirementState = "suggested" | "missing" | "planned" | "broken" | "failing" | "recheck" | "unsigned" | "unverified" | "verified";
 export const REQUIREMENT_STATES: Record<RequirementState, { label: string; detail: string }> = {
   failing: { label: "Failing", detail: "At least one acceptance criterion was checked and did not pass." },
   broken: { label: "Link lost", detail: "A linked part is no longer on the map. It may have been removed or renamed." },
   missing: { label: "No code linked", detail: "Nothing on the map is linked to this. It may be missing, or it may exist and not be linked yet." },
   planned: { label: "Planned", detail: "Linked only to parts that are not in the source code yet." },
-  recheck: { label: "Check again", detail: "The linked code, something it uses or its test changed after a criterion was confirmed." },
+  recheck: { label: "Check again", detail: "The linked code, something it uses or its test changed after a criterion was marked as confirmed." },
+  unsigned: { label: "Not verified here", detail: "The file says that this is approved or confirmed, but no key that this computer trusts has signed it. Someone may have written it into the file. Read it, then approve or confirm it yourself." },
   unverified: { label: "Not verified", detail: "Code is linked, but nobody has confirmed every acceptance criterion." },
   verified: { label: "Confirmed", detail: "A person confirmed every acceptance criterion. This covers only what the criteria say." },
   suggested: { label: "Suggested", detail: "Proposed by an AI. It does not count until a person approves it." }
 };
-export type CriterionState = "passed" | "failed" | "recheck" | "test-linked" | "unchecked";
+export type CriterionState = "passed" | "failed" | "recheck" | "unsigned" | "test-linked" | "unchecked";
 export interface RequirementStatus {
   state: RequirementState;
+  /** False when the approval has no signature that is trusted here, whatever the state is. */
+  approvalSigned: boolean;
   criteria: Array<{ id: string; text: string; state: CriterionState }>;
   /** Criteria that nobody has confirmed as they stand now. */
   unmet: string[];
@@ -126,21 +135,23 @@ export function requirementStatus(index: GraphIndex, requirement: RevimRequireme
   const criteria = requirement.criteria.map(criterion => {
     const { id, text, result, evidenceRefs } = criterion;
     const tested = (evidenceRefs ?? []).some(ref => { const item = evidence.get(ref); return item?.kind === "test" && (!item.source || index.nodes.has(`file:${item.source.path}`)); });
-    const state: CriterionState = result === "failed" ? "failed" : result === "passed" ? criterion.basis === current(criterion) ? "passed" : "recheck" : tested ? "test-linked" : "unchecked";
+    const state: CriterionState = result === "failed" ? "failed" : result === "passed" ? criterion.basis !== current(criterion) ? "recheck" : isCriterionSigned(index.document, requirement, criterion) ? "passed" : "unsigned" : tested ? "test-linked" : "unchecked";
     return { id, text, state };
   });
   const known = linked.filter((node): node is RevimNode => Boolean(node));
   const has = (state: CriterionState) => criteria.some(item => item.state === state);
+  const approvalSigned = requirement.approval === "approved" && isRequirementSigned(index.document, requirement);
   const state: RequirementState = requirement.approval === "suggested" ? "suggested"
     : has("failed") ? "failing"
     : lostNodeIds.length ? "broken"
     : !known.length ? "missing"
     : !known.some(node => isInCode(index, node)) ? "planned"
     : has("recheck") ? "recheck"
+    : !approvalSigned || has("unsigned") ? "unsigned"
     : criteria.length && criteria.every(item => item.state === "passed") ? "verified" : "unverified";
   const others = new Map((index.document.requirements ?? []).map(item => [item.id, item]));
   return {
-    state, criteria, lostNodeIds, unmet: criteria.filter(item => item.state !== "passed").map(item => item.text),
+    state, approvalSigned, criteria, lostNodeIds, unmet: criteria.filter(item => item.state !== "passed").map(item => item.text),
     waitingOn: (requirement.dependsOn ?? []).filter(id => { const other = others.get(id); return other && !isConfirmed(index, other); })
   };
 }
@@ -186,13 +197,14 @@ export function explainVision(document: RevimDocument): RevimExplanation {
   };
   const inState = (...states: RequirementState[]) => requirements.filter(item => states.includes(item.status.state)).map(item => item.requirement);
   const linked = (items: RevimRequirement[]) => items.flatMap(item => item.nodeIds ?? []);
-  if (vision) step(`${vision.approval === "approved" ? "The goal" : "Suggested goal, not approved"}: ${vision.statement}`, "proposed");
+  if (vision) step(`${vision.approval === "suggested" ? "Suggested goal, not approved" : isVisionSigned(document, vision) ? "The goal" : "The goal, with an approval that is not verified here"}: ${vision.statement}`, "proposed");
   const say = (items: RevimRequirement[], text: string, certainty: ExplanationStep["certainty"]) => { if (items.length) step(`${text} ${titles(items)}.`, certainty, linked(items)); };
   say(inState("failing"), "Checked and not working:", "inferred");
   say(inState("missing"), "No code is linked to these, so they may be missing:", "unknown");
   say(inState("broken"), "The part that was linked has left the map:", "unknown");
   say(inState("planned"), "Planned, not in the code yet:", "proposed");
   say(inState("unverified", "recheck"), "Code is linked, but not every acceptance criterion has been confirmed:", "unknown");
+  say(inState("unsigned"), "Marked as approved or confirmed, but not verified on this computer:", "unknown");
   say(inState("verified"), "A person confirmed every criterion of:", "inferred");
   say(inState("suggested"), "Suggested by an AI and waiting for your decision:", "proposed");
   if (unexplained.length) step(`${unexplained.length} top-level part${unexplained.length === 1 ? " has" : "s have"} no requirement. That is not a fault; it may show a requirement nobody wrote down.`, "inferred", unexplained);

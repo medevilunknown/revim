@@ -1,11 +1,13 @@
+import { trustPublishedKeys } from "./signing.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { IGNORED_DIRECTORIES, LANGUAGE_FOLDER, MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, isCompatibleDocument, isConfigFile, isFormat, languageSet, unreadLanguage, mergeGeneratedDocument, sourceChanges, type AnalysisCache, type AnalysisProblem, type LanguageSet, type SourceInput, type UseGraph } from "@revim/analyzer";
 import { ENGINEERING, adviseTools, applyEdits, applyPatch, canonicalJson, compareMaps, compileContext, composeHarness, coverageSummary, coverageWarning, createPatch, currentFindings, describeChangeset, engineeringMap, fileFingerprint, findRenames, harnessFlows, HARNESS_PRESETS, isEmptyPatch, readHarness, readReport, resolveReference, toolStatuses, type Changeset, type CodeByPath, type CompiledContext, type ContextOptions, type DocumentPatch, type FindingRun, type Harness, type Reference, type RevimDocument, type ToolAdvice, type ToolSightings, type ToolStatus } from "@revim/core";
 import { parseRevim, serializeRevim } from "@revim/format";
 import { detectTools, loadTools } from "./detect.js";
 import { runHarness, type RunOptions, type RunRecord } from "./runner.js";
+import { exclusively, isRunning } from "./lock.js";
 import { headCommit, resolveRevision, sourcesAt, type Revision } from "./git.js";
 
 export const DEFAULT_MAP = "architecture.revim";
@@ -56,12 +58,23 @@ export interface Task {
   /** What the person asked for, when the agent passed it on. */
   request?: string;
   author: string;
+  /** One connection of an agent. Two windows of the same product share a name and differ here. */
+  session?: string;
   startedAt: string;
   finishedAt?: string;
+  /** Set when another session closed the task than the one that started it. */
+  finishedBy?: string;
   revision?: string;
   changeset?: Changeset;
   /** Other tasks that were open at the same time, whose changes cannot be told apart from this one's. */
   overlaps?: string[];
+}
+
+class Conflict extends Error {}
+/** Finished work is forgotten first. Open work stays, however much was started after it. */
+function latest(tasks: Task[], limit = 50): Task[] {
+  let extra = tasks.length - limit;
+  return extra <= 0 ? tasks : tasks.filter(task => !(task.finishedAt && extra-- > 0));
 }
 
 /** The only way agents reach the disk: `.revim` files inside one folder, validated on the way in and out. */
@@ -69,6 +82,7 @@ export class MapStore {
   readonly root: string;
   private readonly undoStack: Array<{ file: string; patch: DocumentPatch; changes: string[] }> = [];
   private readonly cache: AnalysisCache = new Map();
+  private readonly session = randomUUID();
 
   constructor(root: string) {
     this.root = fs.realpathSync(path.resolve(root));
@@ -88,6 +102,7 @@ export class MapStore {
   exists(name?: string): boolean { return fs.existsSync(this.locate(name)); }
 
   read(name?: string): Loaded {
+    trustPublishedKeys();
     const file = this.locate(name);
     if (!fs.existsSync(file)) throw new Error(`${path.relative(this.root, file)} does not exist yet. Call revim_refresh to create it from the source code`);
     if (fs.statSync(file).size > MAX_MAP_BYTES) throw new Error("The map is larger than 100 MB");
@@ -97,13 +112,18 @@ export class MapStore {
 
   /** Replaces the file in one step, and only if nobody changed it since it was read. */
   private write(file: string, expected: string | null, document: RevimDocument): string {
-    const text = serializeRevim(document);
-    const temporary = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
+    const text = serializeRevim(document), folder = path.dirname(file), prefix = `.${path.basename(file)}.`;
+    const temporary = path.join(folder, `${prefix}${process.pid}.${randomUUID()}.tmp`);
     try {
       fs.writeFileSync(temporary, text, { flag: "wx" });
-      const current = fs.existsSync(file) ? revisionOf(fs.readFileSync(file, "utf8")) : null;
-      if (current !== expected) throw new Error("The map changed while this edit was being prepared. Read it again and retry");
-      fs.renameSync(temporary, file);
+      // Comparing and replacing are two steps, so only one process may be between them.
+      exclusively(path.join(folder, `${prefix}lock`), () => {
+        const current = fs.existsSync(file) ? revisionOf(fs.readFileSync(file, "utf8")) : null;
+        if (current !== expected) throw new Conflict("The map changed while this edit was being prepared. Read it again and retry");
+        fs.renameSync(temporary, file);
+        // Left behind by processes that were stopped by force.
+        for (const name of fs.readdirSync(folder)) if (name.startsWith(prefix) && name.endsWith(".tmp")) { const pid = Number(/^\d+/.exec(name.slice(prefix.length))?.[0]); if (pid && pid !== process.pid && !isRunning(pid)) fs.rmSync(path.join(folder, name), { force: true }); }
+      });
     } finally { fs.rmSync(temporary, { force: true }); }
     return revisionOf(text);
   }
@@ -136,7 +156,7 @@ export class MapStore {
     if (!collected.sources.length) throw new Error(`No supported source files were found.${collected.unread.length ? ` Revim cannot read ${[...new Set(collected.unread.map(file => unreadLanguage(file)))].join(", ")} yet.` : ""}`);
     const problems: AnalysisProblem[] = [];
     let uses: UseGraph | undefined;
-    const generated = analyzeSources(path.basename(this.root), collected.sources, collected.configFiles, { cache: this.cache, problems, unread: collected.unread, languages: collected.languages, uses: graph => { uses = graph; } });
+    const generated = analyzeSources(path.basename(this.root), collected.sources, collected.configFiles, { cache: this.cache, problems, unread: collected.unread, languages: collected.languages, ...(collected.truncated ? { limit: MAX_SOURCE_FILES } : {}), uses: graph => { uses = graph; } });
     return { uses, document: mergeGeneratedDocument(generated, previous as Parameters<typeof mergeGeneratedDocument>[1]), collected, problems, imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length };
   }
 
@@ -177,7 +197,7 @@ export class MapStore {
     return folder;
   }
   private keep(name: string, value: unknown): void {
-    const folder = this.folder(), temporary = path.join(folder, `${name}.${process.pid}.tmp`);
+    const folder = this.folder(), temporary = path.join(folder, `${name}.${process.pid}.${randomUUID()}.tmp`);
     fs.writeFileSync(temporary, JSON.stringify(value, null, 1), { flag: "wx", mode: 0o600 });
     fs.renameSync(temporary, path.join(folder, `${name}.json`));
   }
@@ -188,6 +208,18 @@ export class MapStore {
       if (!stat.isFile() || stat.size > 50 * 1024 * 1024 || fs.realpathSync(path.dirname(file)) !== path.dirname(file)) return undefined;
       return JSON.parse(fs.readFileSync(file, "utf8")) as T;
     } catch { return undefined; }
+  }
+
+  /** Changes a list of records while no other process does. A list that cannot be read is moved aside, never replaced; its new name is returned. */
+  private update<T>(name: string, change: (items: T[]) => T[]): string | undefined {
+    const folder = this.folder(), file = path.join(folder, `${name}.json`);
+    return exclusively(path.join(folder, `${name}.lock`), () => {
+      const items = this.recall<T[]>(name);
+      let aside: string | undefined;
+      if (!Array.isArray(items) && fs.existsSync(file)) { aside = `${name}.damaged-${Date.now().toString(36)}.json`; fs.renameSync(file, path.join(folder, aside)); }
+      this.keep(name, change(Array.isArray(items) ? items : []));
+      return aside;
+    });
   }
 
   /** What the person last pointed at in the editor, if they chose to share it. */
@@ -217,7 +249,7 @@ export class MapStore {
   /** Adds the results in a report. Earlier runs of the same tool are kept, but only the latest one counts. */
   importReport(text: string, map?: string): FindingRun[] {
     const added = readReport(text, this.read(map).document, { root: this.root, revision: headCommit(this.root) });
-    this.keep("findings", [...this.findings(), ...added].slice(-20));
+    this.update<FindingRun>("findings", runs => [...runs, ...added].slice(-20));
     return added;
   }
 
@@ -233,13 +265,13 @@ export class MapStore {
 
   // ---- Tasks. An agent says when it starts and finishes, which ties a request to what changed meanwhile. ----
   tasks(): Task[] { const tasks = this.recall<Task[]>("tasks"); return Array.isArray(tasks) ? tasks : []; }
-  startTask(title: string, author: string, request?: string): Task {
+  startTask(title: string, author: string, request?: string): Task & { damaged?: string } {
     const { document, collected } = this.scan(this.exists() ? this.read().document : undefined);
     const now = new Date().toISOString(), commit = headCommit(this.root);
-    const task: Task = { id: `task-${Date.now().toString(36)}`, title: title.slice(0, 200), ...(request ? { request: request.slice(0, 2000) } : {}), author: author.slice(0, 80), startedAt: now, ...(commit ? { revision: commit } : {}) };
+    const task: Task = { id: `task-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`, title: title.slice(0, 200), ...(request ? { request: request.slice(0, 2000) } : {}), author: author.slice(0, 80), session: this.session, startedAt: now, ...(commit ? { revision: commit } : {}) };
     this.keep(`before-${task.id}`, { nodes: document.nodes, relationships: document.relationships, ...(commit ? { unsaved: this.unsaved(commit, collected.sources) } : {}) });
-    this.keep("tasks", [...this.tasks(), task].slice(-50));
-    return task;
+    const damaged = this.update<Task>("tasks", tasks => latest([...tasks, task]));
+    return { ...task, ...(damaged ? { damaged } : {}) };
   }
   /** Files that differ from the commit when a task starts, so that work from before it is not counted as part of it. `null` is a file that was gone. */
   private unsaved(commit: string, sources: SourceInput[]): Record<string, string | null> | undefined {
@@ -258,10 +290,12 @@ export class MapStore {
       return [...files].map(([file, content]) => ({ path: file, content }));
     } catch { return undefined; }
   }
-  finishTask(id: string | undefined, map?: string): Task {
-    const tasks = this.tasks();
-    const task = id ? tasks.find(item => item.id === id) : tasks.filter(item => !item.finishedAt).at(-1);
-    if (!task || task.finishedAt) throw new Error(id ? `There is no open task ${id}` : "No task was started");
+  /** Without an id, only work of this session can be meant. Another agent's task is never closed by guessing. */
+  finishTask(id: string | undefined, author: string, map?: string): Task {
+    const open = this.tasks().filter(item => !item.finishedAt);
+    const found = id ? open.find(item => item.id === id) : open.filter(item => item.session === this.session).at(-1);
+    if (!found) throw new Error(id ? `There is no open task ${id}` : open.length ? `No task was started in this session. Open tasks of others: ${open.slice(-10).map(item => `${item.id} ("${item.title}", ${item.author})`).join(", ")}. Pass an id to finish one of them` : "No task was started");
+    const task = { ...found };
     const before = this.recall<Pick<RevimDocument, "nodes" | "relationships"> & { unsaved?: Record<string, string | null> }>(`before-${task.id}`);
     if (!before) throw new Error("The record of how the project was before this task is gone");
     this.refresh({ map });
@@ -271,8 +305,12 @@ export class MapStore {
     task.changeset = compareMaps(before, document, { code });
     if (!sources && task.changeset.areas.length) task.changeset.limits.push("What is different inside each file is only shown for a project in Git, up to 5 MB of files that were not committed when the work started.");
     task.finishedAt = new Date().toISOString();
-    task.overlaps = tasks.filter(item => item !== task && item.startedAt < task.finishedAt! && (item.finishedAt ?? "~") > task.startedAt).map(item => item.id);
-    this.keep("tasks", tasks);
+    if (task.session !== this.session) task.finishedBy = author.slice(0, 80);
+    this.update<Task>("tasks", tasks => {
+      if (!tasks.some(item => item.id === task.id && !item.finishedAt)) throw new Error(`The task ${task.id} was finished by someone else meanwhile`);
+      task.overlaps = tasks.filter(item => item.id !== task.id && item.startedAt < task.finishedAt! && (item.finishedAt ?? "~") > task.startedAt).map(item => item.id);
+      return tasks.map(item => item.id === task.id ? task : item);
+    });
     fs.rmSync(path.join(this.root, ".revim", `before-${task.id}.json`), { force: true });
     return task;
   }
@@ -327,12 +365,16 @@ export class MapStore {
       const titles = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.title]));
       return describeChangeset(changeset, { nameOf: id => titles.get(id) ?? id, limit: 12 });
     } });
-    this.keep("runs", [...this.runs(), record].slice(-30));
+    this.update<RunRecord>("runs", runs => [...runs, record].slice(-30));
     return record;
   }
 
   /** Reads the source again. Names, groups, notes, positions and planned parts are kept. */
   refresh(options: { force?: boolean; map?: string } = {}) {
+    // Someone may save the map while the source is read. Reading again keeps their change.
+    for (let attempt = 1; ; attempt += 1) try { return this.refreshOnce(options); } catch (error) { if (!(error instanceof Conflict) || attempt === 4) throw error; }
+  }
+  private refreshOnce(options: { force?: boolean; map?: string }) {
     const file = this.locate(options.map);
     const exists = fs.existsSync(file);
     if (exists && options.force === false) throw new Error(`${path.basename(file)} already exists. Use --force to regenerate and preserve compatible manual content.`);

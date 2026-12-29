@@ -1,5 +1,6 @@
 // What the project costs. Every amount carries its source and date; Revim never looks up a price or adds amounts together.
 import { redact } from "./context.js";
+import { isCostSigned, signatureProblem, type RevimSignature } from "./approvals.js";
 import type { GraphIndex } from "./graph.js";
 import type { RevimDocument } from "./index.js";
 import { concerns, type RevimApproval } from "./vision.js";
@@ -37,6 +38,7 @@ export interface RevimCost {
   statedBy: string;
   /** Parts of the map this pays for. */
   nodeIds?: string[];
+  signature?: RevimSignature;
 }
 /** Fields that only make sense next to an amount. */
 export const AMOUNT_FIELDS = ["amount", "currency", "per", "region", "allowance", "minimum", "workedOut", "source", "checkedAt"] as const;
@@ -57,6 +59,8 @@ export function costProblems(value: unknown): string[] {
   if (typeof cost.statedBy !== "string") problems.push("statedBy must be a string");
   for (const key of ["provider", ...AMOUNT_FIELDS]) if (cost[key] !== undefined && !filled(cost[key])) problems.push(`${key} must be a non-empty string`);
   if (cost.nodeIds !== undefined && (!Array.isArray(cost.nodeIds) || cost.nodeIds.some(id => typeof id !== "string"))) problems.push("nodeIds must contain strings");
+  const unsigned = signatureProblem(cost.signature);
+  if (unsigned) problems.push(unsigned);
   if (cost.kind === "unknown") {
     if (cost.amount !== undefined) problems.push("an unknown cost has no amount. Choose another kind, or leave the amount out");
   } else {
@@ -97,11 +101,11 @@ const outdatedText = (facts: CostFacts) => `May be out of date: checked ${facts.
 
 const clip = (text: string) => { const flat = text.replace(/\s+/g, " ").trim(); return flat.length > 300 ? `${flat.slice(0, 299)}…` : flat; };
 /** One line for a terminal or an agent. Without a `now` it says nothing about age, so the same record always gives the same text. The source and date come right after the amount, so shortening cannot separate them. */
-export function costLine(cost: RevimCost, now?: Date): string {
+export function costLine(document: Pick<RevimDocument, "project">, cost: RevimCost, now?: Date): string {
   const facts = costFacts(cost, now);
   return [
     `${cost.title}${cost.provider ? ` (${cost.provider})` : ""}: ${facts.amount}`, facts.label, facts.origin ? `Source: ${facts.origin}` : "",
-    now && facts.outdated ? outdatedText(facts) : "", cost.approval === "suggested" ? `Suggested by ${cost.statedBy}, not approved` : "",
+    now && facts.outdated ? outdatedText(facts) : "", cost.approval === "suggested" ? `Suggested by ${cost.statedBy}, not approved` : isCostSigned(document, cost) ? "" : "Marked as approved, not verified here",
     cost.region ? `Region: ${cost.region}` : "", cost.allowance ? `Free allowance: ${cost.allowance}` : "", cost.minimum ? `Minimum charge: ${cost.minimum}` : "", cost.workedOut ? `Worked out: ${clip(cost.workedOut)}` : ""
   ].filter(Boolean).join(". ");
 }
@@ -111,5 +115,5 @@ export const costsFor = (document: RevimDocument, index: GraphIndex, nodeId: str
 
 /** Everything recorded about costs, for an agent. */
 export function describeCosts(document: RevimDocument, now = new Date()) {
-  return (document.costs ?? []).map(cost => { const facts = costFacts(cost, now); return { ...cost, meaning: facts.detail, ...(facts.outdated ? { warning: `${outdatedText(facts)}. Look again before relying on it` } : {}) }; });
+  return (document.costs ?? []).map(cost => { const facts = costFacts(cost, now), { signature: _, ...told } = cost; return { ...told, ...(cost.approval === "approved" ? { approvalVerified: isCostSigned(document, cost) } : {}), meaning: facts.detail, ...(facts.outdated ? { warning: `${outdatedText(facts)}. Look again before relying on it` } : {}) }; });
 }

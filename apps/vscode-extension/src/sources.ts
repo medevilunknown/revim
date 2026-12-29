@@ -78,7 +78,7 @@ export class FolderAnalyzer {
     const present = new Set([...sourceInputs, ...configInputs].map(item => item.path));
     for (const file of this.texts.keys()) if (!present.has(file)) this.texts.delete(file);
     const problems: AnalysisProblem[] = [];
-    const generated = analyzeSources(this.folder.name, sourceInputs, configInputs, { cache: this.cache, problems, languages, unread: unread.map(uri => path.posix.relative(this.folder.uri.path, uri.path)) });
+    const generated = analyzeSources(this.folder.name, sourceInputs, configInputs, { cache: this.cache, problems, languages, ...(truncated ? { limit: MAX_SOURCE_FILES } : {}), unread: unread.map(uri => path.posix.relative(this.folder.uri.path, uri.path)) });
     return {
       document: mergeGeneratedDocument(generated, previous as Partial<GeneratedDocument> | undefined), files: sourceInputs.length,
       imports: generated.relationships.filter(edge => edge.id.startsWith("import:")).length, truncated, skipped, unlisted, problems

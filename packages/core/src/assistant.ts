@@ -6,6 +6,7 @@ import { validateExplanation, type ExplanationStep, type RevimExplanation, type 
 import { connectionsOf, follow } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import { costsFor, describeCosts } from "./costs.js";
+import { isVisionSigned } from "./approvals.js";
 import { REQUIREMENT_STATES, requirementsFor, visionReport } from "./vision.js";
 import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
 
@@ -23,14 +24,15 @@ const wire = ({ id, source, target, kind, certainty, label }: RevimRelationship)
 /** The vision and every requirement with its computed state, worst first. */
 export function describeVision(document: RevimDocument) {
   const { vision, requirements, counts, unexplained } = visionReport(document);
+  const { signature: _, ...stated } = vision ?? {}, goal = vision && { ...stated, ...(vision.approval === "approved" ? { approvalVerified: isVisionSigned(document, vision) } : {}) };
   return {
-    vision: vision ?? null, counts,
+    vision: goal ?? null, counts,
     requirements: requirements.slice(0, 200).map(({ requirement: { id, title, purpose, priority, approval, nodeIds, dependsOn, budget, questions }, status }) => ({
-      id, title, purpose: clip(purpose, 300), priority, approval, state: status.state, meaning: REQUIREMENT_STATES[status.state].detail, criteria: status.criteria, nodeIds, dependsOn, budget, questions,
+      id, title, purpose: clip(purpose, 300), priority, approval, ...(approval === "approved" ? { approvalVerified: status.approvalSigned } : {}), state: status.state, meaning: REQUIREMENT_STATES[status.state].detail, criteria: status.criteria, nodeIds, dependsOn, budget, questions,
       ...(status.lostNodeIds.length ? { lostNodeIds: status.lostNodeIds } : {}), ...(status.waitingOn.length ? { waitingOn: status.waitingOn } : {})
     })),
     partsWithoutRequirement: unexplained.slice(0, 100),
-    note: "States come from recorded links and results. No code linked does not prove that something is missing, and a linked test has not been run by Revim."
+    note: "States come from recorded links and results. No code linked does not prove that something is missing, and a linked test has not been run by Revim. approvalVerified is false when the file says approved but no key trusted on this computer signed it; only the person can settle that, in Revim."
   };
 }
 

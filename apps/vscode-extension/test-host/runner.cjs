@@ -208,6 +208,29 @@ exports.run = async () => {
     await eventually(() => requirement().criteria[0].result === 'passed', 'a person confirms the result');
     await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.requirement.state-verified'))`)), 'the panel shows it as confirmed');
     checks.push('Linking the selected part and confirming a result works only once code is linked');
+    assert.ok(requirement().signature && requirement().criteria[0].signature && graph().vision.signature, 'what the person approved is signed');
+    const gaps = () => execFileSync(process.execPath, [path.join(__dirname, '..', 'out', 'revim.cjs'), 'gaps', folder.uri.fsPath], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' });
+    assert.match(gaps(), /^Goal: A tool[^]*Confirmed: Print the number/);
+    // An agent writes an approval into the file, and rewords one that is real.
+    const genuine = graph(), forged = graph();
+    forged.requirements.push({ id: 'forged', title: 'Send the number away', approval: 'approved', requestedBy: 'someone using the editor', criteria: [], signature: genuine.requirements[0].signature });
+    forged.vision.statement = 'A tool that prints two numbers';
+    await write('architecture.revim', JSON.stringify(forged));
+    const shownAs = (id, state) => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('[data-requirement="${id}"].state-${state}'))`));
+    await eventually(() => shownAs('forged', 'missing'), 'the forged requirement appears');
+    assert.ok(await canvas(({ evaluate }) => evaluate(`return document.querySelector('[data-requirement="forged"] .unsigned') !== null && document.querySelector('.vision-goal .unsigned') !== null`)), 'both forgeries are shown as not verified');
+    // Work on something else must not sign them.
+    await canvas(async tools => { await type(tools, '[data-section="vision-add"] input', 'Another'); await pressText(tools, '[data-section="vision-add"]', 'Add requirement'); });
+    await eventually(() => graph().requirements.find(item => item.title === 'Another')?.signature, 'the person\'s own requirement is signed');
+    assert.equal(graph().requirements.find(item => item.id === 'forged').signature.value, genuine.requirements[0].signature.value, 'the forgery got no signature of its own');
+    assert.match(gaps(), /^Goal \(marked as approved, not verified here\)[^]*Send the number away[^\n]*not verified here/);
+    // Approving it is the person's decision, and one press is enough.
+    await canvas(tools => pressText(tools, '.vision-goal', 'Approve'));
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return !document.querySelector('.vision-goal .unsigned')`)), 'the person approves the new wording');
+    assert.match(gaps(), /^Goal: A tool that prints two numbers/);
+    await write('architecture.revim', JSON.stringify({ ...graph(), requirements: genuine.requirements }));
+    await eventually(() => shownAs(genuine.requirements[0].id, 'verified'), 'the real approval still counts');
+    checks.push('Approvals are signed; forged and reworded ones are shown as not verified and are never signed by other work');
     await write('src/helper.ts', 'export const helper = 42;\n');
     await write('src/main.ts', 'import { helper } from "./helper";\nexport const main = helper;\n');
     await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.requirement.state-recheck'))`)), 'a change in what the code relies on asks for a new check');
@@ -234,8 +257,10 @@ exports.run = async () => {
     const old = { ...graph(), costs: [{ ...graph().costs[0], checkedAt: '2026-01-05' }] };
     await write('architecture.revim', JSON.stringify(old));
     await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.cost-outdated'))`)), 'an old amount is marked');
-    await canvas(async tools => { await pressText(tools, '.cost', 'Edit'); await fill(tools, '.cost-form input[placeholder="25.00"]', '1'); await pressText(tools, '.cost-form', 'Save changes'); });
+    assert.ok(await canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.cost .requirement-unsigned'))`)), 'a cost changed in the file is no longer shown as approved');
+    await canvas(async tools => { await pressText(tools, '.cost', 'Edit'); await fill(tools, '.cost-form input[placeholder="25.00"]', '1'); await pressText(tools, '.cost-form', 'Save and approve'); });
     await eventually(() => graph().costs[0].amount !== '12.50' && graph().costs[0].checkedAt === checkedAt, 'a changed amount gets a new date');
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.cost') && !document.querySelector('.cost .requirement-unsigned'))`)), 'saving it in the panel approves it');
     checks.push('A cost typed in the panel is refused without a source, and shown with its source and date');
     }
     async function askChecks() {

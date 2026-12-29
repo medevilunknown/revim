@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { costLine, HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, visionReport, type Intent, type ToolState } from "@revim/core";
+import { costLine, HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, isVisionSigned, visionReport, type Intent, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
@@ -259,19 +259,19 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   if (command === "gaps") {
-    const { vision, requirements } = visionReport(new MapStore(rest[0] ?? process.cwd()).read().document);
-    console.log(vision ? `Goal${vision.approval === "suggested" ? " (suggested, not approved)" : ""}: ${vision.statement}` : "No vision is recorded yet.");
+    const { document } = new MapStore(rest[0] ?? process.cwd()).read(), { vision, requirements } = visionReport(document);
+    console.log(vision ? `Goal${vision.approval === "suggested" ? " (suggested, not approved)" : isVisionSigned(document, vision) ? "" : " (marked as approved, not verified here)"}: ${vision.statement}` : "No vision is recorded yet.");
     if (!requirements.length) console.log("No requirements are recorded yet. Add them in the map's Vision panel.");
     for (const { requirement, status } of requirements) {
-      console.log(`\n${REQUIREMENT_STATES[status.state].label}: ${requirement.title} (${requirement.priority ?? "should"})`);
-      for (const criterion of status.criteria) console.log(`  ${{ passed: "confirmed", failed: "failed", recheck: "check again", "test-linked": "test linked, result unknown", unchecked: "not checked" }[criterion.state]}: ${criterion.text}`);
+      console.log(`\n${REQUIREMENT_STATES[status.state].label}: ${requirement.title} (${requirement.priority ?? "should"})${requirement.approval === "approved" && !status.approvalSigned && status.state !== "unsigned" ? ". Its approval is not verified here" : ""}`);
+      for (const criterion of status.criteria) console.log(`  ${{ passed: "confirmed", failed: "failed", recheck: "check again", unsigned: "marked as confirmed, not verified here", "test-linked": "test linked, result unknown", unchecked: "not checked" }[criterion.state]}: ${criterion.text}`);
     }
     return;
   }
   if (command === "costs") {
-    const costs = new MapStore(rest[0] ?? process.cwd()).read().document.costs ?? [];
+    const { document } = new MapStore(rest[0] ?? process.cwd()).read(), costs = document.costs ?? [];
     if (!costs.length) console.log("No costs are recorded yet. That does not mean the project is free to run. Add them in the map's Vision panel.");
-    for (const cost of costs) console.log(costLine(cost, new Date()));
+    for (const cost of costs) console.log(costLine(document, cost, new Date()));
     return;
   }
   if (command === "edit") {

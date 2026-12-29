@@ -1,4 +1,4 @@
-import { costProblems, type RevimDocument } from "@revim/core";
+import { costProblems, signatureProblem, type RevimDocument } from "@revim/core";
 
 export interface ValidationResult {
   valid: boolean;
@@ -22,11 +22,30 @@ export function validateRevim(value: unknown): ValidationResult {
   if (!Array.isArray(value.nodes)) errors.push("nodes must be an array");
   if (!Array.isArray(value.relationships)) errors.push("relationships must be an array");
 
+  // Readers use these fields without looking twice, so a wrong type has to stop here.
+  const optional = (item: Record<string, unknown>, path: string, fields: Record<string, "string" | "number" | "boolean">) => {
+    for (const [key, type] of Object.entries(fields)) if (item[key] !== undefined && (typeof item[key] !== type || type === "number" && !Number.isFinite(item[key]))) errors.push(`${path}.${key} must be a ${type}`);
+  };
+  const texts = (items: unknown) => Array.isArray(items) && items.every(item => typeof item === "string");
+  const source = (item: unknown, path: string) => {
+    if (!isRecord(item)) { errors.push(`${path} must be an object`); return; }
+    if (typeof item.path !== "string") errors.push(`${path}.path must be a string`);
+    optional(item, path, { line: "number", symbol: "string", fingerprint: "string", relies: "string" });
+    if (item.internals !== undefined && (!isRecord(item.internals) || !texts(Object.values(item.internals)))) errors.push(`${path}.internals must map names to text`);
+  };
+  if (isRecord(value.project)) optional(value.project, "project", { description: "string", map: "string" });
+  if (value.annotations !== undefined && !Array.isArray(value.annotations)) errors.push("annotations must be an array");
+  if (Array.isArray(value.annotations)) value.annotations.forEach((note, index) => {
+    if (!isRecord(note)) { errors.push(`annotations[${index}] must be an object`); return; }
+    if (typeof note.id !== "string" || typeof note.text !== "string") errors.push(`annotations[${index}] must have an id and a text`);
+    optional(note, `annotations[${index}]`, { nodeId: "string" });
+  });
+
   // The editor and the command line show these counts, so their shape has to hold.
   if (value.coverage !== undefined) {
     const counts = (list: unknown) => Array.isArray(list) && list.every(item => isRecord(item) && typeof item.language === "string" && Number.isInteger(item.files) && Number(item.files) >= 0 && (item.links === undefined || typeof item.links === "boolean"));
     const { coverage } = value;
-    if (!isRecord(coverage) || !counts(coverage.read) || !counts(coverage.notRead) || coverage.generated !== undefined && !Number.isInteger(coverage.generated)) errors.push("coverage must list languages with a number of files");
+    if (!isRecord(coverage) || !counts(coverage.read) || !counts(coverage.notRead) || [coverage.generated, coverage.limit].some(count => count !== undefined && !Number.isInteger(count))) errors.push("coverage must list languages with a number of files");
   }
   const nodeIds = new Set<string>();
   const evidenceIds = new Set<string>();
@@ -42,6 +61,8 @@ export function validateRevim(value: unknown): ValidationResult {
     else evidenceIds.add(item.id);
     if (!typed(item.kind, ["source", "test", "runtime", "revision", "annotation", "agent-report", "artifact"])) errors.push(`evidence[${index}].kind is invalid`);
     if (typeof item.summary !== "string") errors.push(`evidence[${index}].summary must be a string`);
+    if (item.source !== undefined) source(item.source, `evidence[${index}].source`);
+    optional(item, `evidence[${index}]`, { revision: "string", capturedAt: "string" });
   });
   const evidenceRefs = (refs: unknown, path: string) => {
     if (!Array.isArray(refs) || refs.some(id => typeof id !== "string" || !evidenceIds.has(id))) errors.push(`${path} must reference known evidence identities`);
@@ -73,6 +94,10 @@ export function validateRevim(value: unknown): ValidationResult {
           if (claim.certainty === "confirmed" && Array.isArray(claim.evidenceRefs) && !claim.evidenceRefs.length) errors.push(`${path}: confirmed claims require evidence`);
         });
       }
+      optional(node, `nodes[${index}]`, { summary: "string", verified: "string", domain: "string" });
+      if (node.tags !== undefined && !texts(node.tags)) errors.push(`nodes[${index}].tags must contain strings`);
+      if (node.sources !== undefined && !Array.isArray(node.sources)) errors.push(`nodes[${index}].sources must be an array`);
+      if (Array.isArray(node.sources)) node.sources.forEach((item, at) => source(item, `nodes[${index}].sources[${at}]`));
       if (typeof node.title !== "string") errors.push(`nodes[${index}].title must be a string`);
       if (!isRecord(node.position) ||
           typeof node.position.x !== "number" || !Number.isFinite(node.position.x) ||
@@ -116,6 +141,7 @@ export function validateRevim(value: unknown): ValidationResult {
       if (typeof relationship.id !== "string" || !relationship.id || relationshipIds.has(relationship.id)) errors.push(`relationships[${index}].id must be non-empty and unique`);
       else relationshipIds.add(relationship.id);
       if (!typed(relationship.kind, relationKinds)) errors.push(`relationships[${index}].kind is invalid`);
+      optional(relationship, `relationships[${index}]`, { label: "string" });
       if (relationship.certainty !== undefined && !certainty.includes(String(relationship.certainty))) errors.push(`relationships[${index}].certainty is invalid`);
       if (relationship.evidenceRefs !== undefined) evidenceRefs(relationship.evidenceRefs, `relationships[${index}].evidenceRefs`);
       if (typeof relationship.source !== "string" || !nodeIds.has(relationship.source)) {
@@ -126,7 +152,6 @@ export function validateRevim(value: unknown): ValidationResult {
       }
     });
   }
-  const texts = (items: unknown) => Array.isArray(items) && items.every(item => typeof item === "string");
   if (value.vision !== undefined) {
     const { vision } = value;
     if (!isRecord(vision)) errors.push("vision must be an object");
@@ -136,6 +161,7 @@ export function validateRevim(value: unknown): ValidationResult {
       if (typeof vision.statedBy !== "string") errors.push("vision.statedBy must be a string");
       if (vision.budget !== undefined && typeof vision.budget !== "string") errors.push("vision.budget must be a string");
       if (vision.resources !== undefined && !texts(vision.resources)) errors.push("vision.resources must contain strings");
+      if (signatureProblem(vision.signature)) errors.push(`vision.${signatureProblem(vision.signature)}`);
     }
   }
   if (value.requirements !== undefined && !Array.isArray(value.requirements)) errors.push("requirements must be an array");
@@ -156,6 +182,7 @@ export function validateRevim(value: unknown): ValidationResult {
       for (const key of ["nodeIds", "questions"]) if (item[key] !== undefined && !texts(item[key])) errors.push(`${path}.${key} must contain strings`);
       if (item.dependsOn !== undefined && (!Array.isArray(item.dependsOn) || item.dependsOn.some(id => !ids.has(id) || id === item.id))) errors.push(`${path}.dependsOn must reference other known requirements`);
       if (item.history !== undefined && (!Array.isArray(item.history) || !item.history.every(entry => isRecord(entry) && [entry.at, entry.by, entry.change].every(field => typeof field === "string")))) errors.push(`${path}.history is invalid`);
+      if (signatureProblem(item.signature)) errors.push(`${path}.${signatureProblem(item.signature)}`);
       if (!Array.isArray(item.criteria)) { errors.push(`${path}.criteria must be an array`); return; }
       const criteria = new Set<unknown>();
       item.criteria.forEach((criterion, position) => {
@@ -167,6 +194,7 @@ export function validateRevim(value: unknown): ValidationResult {
         if (criterion.evidenceRefs !== undefined) evidenceRefs(criterion.evidenceRefs, `${at}.evidenceRefs`);
         if (criterion.result !== undefined && (!["passed", "failed"].includes(String(criterion.result)) || typeof criterion.checkedBy !== "string" || typeof criterion.checkedAt !== "string")) errors.push(`${at}.result must be passed or failed and say who checked it and when`);
         if (criterion.basis !== undefined && typeof criterion.basis !== "string") errors.push(`${at}.basis must be a string`);
+        if (signatureProblem(criterion.signature)) errors.push(`${at}.${signatureProblem(criterion.signature)}`);
       });
     });
   }
@@ -195,6 +223,9 @@ export function validateRevim(value: unknown): ValidationResult {
   return { valid: errors.length === 0, errors };
 }
 
+/** One wrong field can repeat in thousands of parts. */
+const listed = (errors: string[], limit = 20) => [...errors.slice(0, limit), ...(errors.length > limit ? [`and ${errors.length - limit} more`] : [])].join("\n- ");
+
 export function parseRevim(text: string): RevimDocument {
   let value: unknown;
   try {
@@ -203,7 +234,7 @@ export function parseRevim(text: string): RevimDocument {
     throw new Error(`Invalid JSON: ${(error as Error).message}`);
   }
   const result = validateRevim(value);
-  if (!result.valid) throw new Error(`Invalid Revim document:\n- ${result.errors.join("\n- ")}`);
+  if (!result.valid) throw new Error(`Invalid Revim document:\n- ${listed(result.errors)}`);
   return value as RevimDocument;
 }
 
@@ -232,7 +263,7 @@ function print(value: unknown, indent: string): string {
 
 export function serializeRevim(document: RevimDocument): string {
   const result = validateRevim(document);
-  if (!result.valid) throw new Error(`Invalid Revim document:\n- ${result.errors.join("\n- ")}`);
+  if (!result.valid) throw new Error(`Invalid Revim document:\n- ${listed(result.errors)}`);
   return `${print(stable(document), "")}\n`;
 }
 

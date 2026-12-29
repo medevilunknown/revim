@@ -7,13 +7,13 @@ const DATA_FILE = /\.(?:css|s[ac]ss|less|json5?|svg|png|jpe?g|gif|webp|avif|ico|
 /** Styles, pictures and data are not code, so an import of them is not a missing link. */
 export const isCodeImport = (specifier: string): boolean => !DATA_FILE.test(specifier);
 
-export function coverageOf(languages: Iterable<LanguageAdapter>, others: string[], generated: number): RevimCoverage {
+export function coverageOf(languages: Iterable<LanguageAdapter>, others: string[], generated: number, limit?: number): RevimCoverage {
   const count = (names: string[]) => [...names.reduce((all, name) => all.set(name, (all.get(name) ?? 0) + 1), new Map<string, number>())].map(([language, files]) => ({ language, files })).sort((a, b) => b.files - a.files || a.language.localeCompare(b.language));
   const all = [...languages], separate = new Set(all.filter(language => supportOf(language).levels.links === "no" && language.id !== "sql").map(language => language.name));
   return {
     read: count(all.map(language => language.name)).map(item => separate.has(item.language) ? { ...item, links: false } : item),
     notRead: count(others.flatMap(file => unreadLanguage(file) ?? [])),
-    ...(generated ? { generated } : {})
+    ...(generated ? { generated } : {}), ...(limit ? { limit } : {})
   };
 }
 

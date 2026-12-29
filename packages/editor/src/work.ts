@@ -35,7 +35,7 @@ export interface WorkActions {
 }
 
 const plural = (count: number, noun: string) => `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
-const KIND_ICONS: Record<ChangeKind, string> = { contract: "check", effect: "run", access: "auth", condition: "arrange", value: "logic", api: "api", data: "data", removed: "close", dependency: "dependency", interface: "component", added: "add", config: "config", connection: "arrange", logic: "logic", renamed: "edit", moved: "group", tests: "test", plan: "bookmark" };
+const KIND_ICONS: Record<ChangeKind, string> = { contract: "check", effect: "run", access: "auth", condition: "arrange", weaker: "problem", value: "logic", api: "api", data: "data", removed: "close", dependency: "dependency", interface: "component", added: "add", config: "config", connection: "arrange", logic: "logic", renamed: "edit", moved: "group", tests: "test", plan: "bookmark" };
 const partsIn = (area: ChangeArea): PartChange[] => [...area.parts, ...area.areas.flatMap(partsIn)];
 
 export function createWorkPanels({ heading, section, nodeRow, capped, show }: PanelParts, ctx: WorkActions) {
@@ -121,6 +121,7 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
       ...(chips.length ? [el("div", { class: "chips padded" }, ...chips)] : []),
       ...(tasks.length ? [section("requests", "Requests", String(tasks.length), text("Reported by agents through Revim. What else changed at the same time is included.", "quiet"), el("ol", { class: "timeline inset" }, ...capped([...tasks].reverse(), 5, task => el("li", {}, when(task.finishedAt ?? task.startedAt), el("strong", {}, task.title),
         task.request && task.request !== task.title ? el("span", {}, `"${task.request.slice(0, 300)}"`) : null, el("span", {}, task.finishedAt ? `Implemented by ${task.author}. ${task.changeset?.headline ?? ""}` : `Started by ${task.author}, not finished`),
+        typeof task.finishedBy === "string" ? el("span", {}, `Closed by ${task.finishedBy} in another session.`) : null,
         task.overlaps?.length ? el("span", {}, "Another task was open at the same time, so some of this may belong to it.") : null,
         task.changeset ? el("div", { class: "chips" }, chip("What changed", () => ctx.openReview({ label: task.title, changeset: task.changeset!, both: false }))) : null))))] : []),
       ...(runs.length ? [section("runs", "Harness runs", String(runs.length), el("ol", { class: "timeline inset" }, ...capped([...runs].reverse(), 5, runItem)))] : [])

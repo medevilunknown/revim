@@ -151,7 +151,7 @@ test("an agent can suggest and link requirements but cannot approve or confirm t
   assert.equal(goal.requirements[0].state, "suggested");
   assert.match((await edit([{ op: "update_requirement", id: "r", approved: true }])).text, /only a person/);
   assert.match((await edit([{ op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }])).text, /only a person/);
-  // The way a person approves it in the editor.
+  // An approval written into the file, without the signature that VS Code adds when a person approves.
   const file = path.join(folder, "architecture.revim");
   const document = read(folder);
   document.requirements[0].approval = "approved";
@@ -159,14 +159,15 @@ test("an agent can suggest and link requirements but cannot approve or confirm t
   assert.equal((await edit([{ op: "check_criterion", id: "r", criterionId: "criterion-1", sources: [{ path: "src/pay.test.ts", line: 1 }] }])).applied, true);
   await call("revim_refresh");
   goal = await call("revim_vision");
-  assert.equal(goal.requirements[0].state, "unverified");
+  assert.equal(goal.requirements[0].state, "unsigned");
+  assert.equal(goal.requirements[0].approvalVerified, false);
   assert.equal(goal.requirements[0].criteria[0].state, "test-linked");
   // A renamed file keeps its requirement; a deleted one is reported as lost.
   fs.renameSync(path.join(folder, "src", "pay.ts"), path.join(folder, "src", "payments.ts"));
   for (const name of ["main.ts", "pay.test.ts"]) fs.writeFileSync(path.join(folder, "src", name), fs.readFileSync(path.join(folder, "src", name), "utf8").replace("./pay", "./payments"));
   await call("revim_refresh");
   const after = (await call("revim_vision")).requirements[0];
-  assert.ok(after.state === "unverified" && after.nodeIds[0] === "file:src/payments.ts" || after.state === "broken" && after.lostNodeIds[0] === "file:src/pay.ts", JSON.stringify(after));
+  assert.ok(after.state === "unsigned" && after.nodeIds[0] === "file:src/payments.ts" || after.state === "broken" && after.lostNodeIds[0] === "file:src/pay.ts", JSON.stringify(after));
   const gaps = spawnSync(process.execPath, [server, "gaps", folder], { encoding: "utf8" });
   assert.match(gaps.stdout, /Goal \(suggested, not approved\): Take payments/);
   assert.match(gaps.stdout, /A second click does not charge again/);

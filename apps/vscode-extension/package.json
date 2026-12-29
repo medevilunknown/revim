@@ -86,6 +86,11 @@
         "command": "revim.forgetAi",
         "title": "Disconnect the AI and Delete Its Key",
         "category": "Revim"
+      },
+      {
+        "command": "revim.approvalKeys",
+        "title": "Choose Whose Approvals Count",
+        "category": "Revim"
       }
     ],
     "languages": [

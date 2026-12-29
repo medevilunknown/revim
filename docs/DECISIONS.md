@@ -74,7 +74,7 @@ A browser call is linked to a route when the method and path match, and a query 
 
 ## 16. Only a person approves and confirms (2026-12-26)
 
-Code enforces this in the edit operations, not only in the prompt. An agent may record a failure, because a false alarm costs less than a false success. **Limit:** an agent that edits the file directly can get around it.
+Code enforces this in the edit operations, not only in the prompt. An agent may record a failure, because a false alarm costs less than a false success. **Limit:** an agent that edits the file directly could get around it, until decision 37.
 
 ## 15. No completion percentage (2026-12-26)
 
@@ -157,3 +157,21 @@ Revim agreed with the checker on every use in its own code, and that said little
 **A confirmation now rests on what the code uses.** Before, a requirement linked to `login.ts` stayed confirmed when the constant it uses in `config.ts` changed. Uses are followed from definition to definition, not from file to file, because one changed line in a shared file would otherwise put nearly everything in doubt. Moving a definition changes nothing. Confirmations recorded earlier keep their old rule until they are checked again.
 
 **Facts and guesses.** "24 times as much" follows from two numbers. "1 hour, now 24 hours" follows only from a name that ends in a unit, so it says so. Revim does not say what a change will cause. **Alternative:** the TypeScript type checker, which also knows the class of an object. It needs the whole project resolved and is slower. For names it agreed with this approach on all 2,516 uses in Revim's own code. Decision 35 has the results on other projects. **Revisit** when methods called on passed objects matter.
+
+## 36. Failures come first, and records are written by one process at a time (2026-12-29)
+
+Revim was tried with several agents at once, damaged files and processes stopped by force before anything was added. Ten of 24 attempts broke it. Acknowledged tasks and map edits were lost, because every agent has its own Revim process and each wrote what it had read earlier. One agent could finish another's task. A record that could not be read was replaced by an empty one. `npm run break` now repeats all of this, and a new failure becomes a scenario before it is repaired.
+
+**A lock file, not a database.** Reading, changing and writing takes milliseconds, and nothing is analyzed while the lock is held. A lock whose process is gone is taken over. **Alternative:** SQLite, which also survives a loss of power in the middle of a write. It would add a native library, and nobody could read the record without a tool. **Revisit** when records grow beyond a few megabytes or have to be searched.
+
+**No guessing about whose work it is.** Finishing without an id means the task of the same connection. Otherwise Revim lists the open tasks and asks for one. An agent that was restarted has to name its task.
+
+## 37. VS Code signs approvals (2026-12-29)
+
+An approval was a word in a file that every agent can write. Now it counts only with a signature. The private key is made at the first approval and stays in VS Code's secret storage.
+
+**Key pairs, not a shared secret.** With a shared secret, whoever can check an approval can also make one, so neither the command line nor a teammate could check. A public key can be passed on. Trust in it is never taken from the project, because that is where a forger writes.
+
+**The panel names what was approved.** VS Code receives the whole map after each edit. Signing every approval in it would turn a forgery that was already there into a real one with the next click. Rewording an approval that holds keeps it approved. Rewording one that is not verified does not approve it.
+
+**Nothing old is signed on its own.** Approvals from before show "Not verified here". Signing them in bulk would be quicker, but Revim cannot know which of them a person made. **Alternative:** a list of approvals outside the project. It would also catch an old approval that is put back, but it could not travel with the map to other people. **Revisit** when that attack matters, or together with signed records of work.
