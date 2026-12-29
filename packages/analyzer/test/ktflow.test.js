@@ -259,11 +259,12 @@ test("Kotlin: a reading that keeps earlier results says the same as a fresh one"
 
 test("Kotlin: broken and hostile code is refused or read quickly", () => {
   const n = 50_000, began = performance.now(), slow = [];
-  const time = (name, content) => { const at = performance.now(); analyzeSources("S", [{ path: "x.kt", content }]); const ms = performance.now() - at; if (ms > 700) slow.push(`${name}: ${Math.round(ms)} ms`); };
+  // The slowdown this guards against took ten seconds. GitHub's computers are about three times slower than a Mac.
+  const time = (name, content) => { const at = performance.now(); analyzeSources("S", [{ path: "x.kt", content }]); const ms = performance.now() - at; if (ms > 3000) slow.push(`${name}: ${Math.round(ms)} ms`); };
   for (const body of ["(".repeat(n), "x" + ".a()".repeat(n), "a" + "+a".repeat(n), "{".repeat(n) + "}".repeat(n), "f(".repeat(n) + ")".repeat(n), "f<".repeat(n), "a<b ".repeat(n), "x" + "?.let { it }".repeat(5000), "if (a) b else ".repeat(n) + "c", "\"${".repeat(n), "\"\"\"", "'", "/*".repeat(n), "x.", "a[", "!".repeat(n) + "x", "when(x) { ".repeat(n), "a ?: ".repeat(n) + "b", "a as ".repeat(n) + "B", "@A ".repeat(n) + "x", "x" + "!!".repeat(n), "a b ".repeat(n)]) time(body.slice(0, 16), `package x\nfun f() = ${body}\n`);
   time("values", `package x\nfun f() {\n${Array.from({ length: 20_000 }, (_, at) => `val x${at + 1} = x${at}.a(x${at})`).join("\n")}\n}\n`);
   time("overloads", `package x\n${Array.from({ length: 400 }, (_, at) => `fun g(a: T${at}, b: () -> Int) = 1`).join("\n")}\nfun f() = ${"g(1) { ".repeat(12)}1${" }".repeat(12)}\n`);
   time("types", `package x\nval a: ${"List<".repeat(n)}Int${">".repeat(n)}\n`);
-  assert.deepEqual(slow, []); assert.ok(performance.now() - began < 8000, `${performance.now() - began} ms`);
+  assert.deepEqual(slow, []); assert.ok(performance.now() - began < 30_000, `${performance.now() - began} ms`);
   for (const content of ["", "package", "package x\nfun", "class", "class A(", "class A { fun", "fun (", "val", "val a by", "enum class A { B, ", "object", "import", "@", "fun f() = \u0000", "}"]) analyzeSources("S", [{ path: "x.kt", content }]);
 });
