@@ -309,3 +309,13 @@ A comparison listed the tests that reach a change. It said nothing when one chan
 **Ran, not tested.** A line can run without any check of its result, so Revim never calls it tested. **The newest report of a file counts.** Reports of several packages can be imported one after another. When they measure the same file, join them first. Adding old numbers to new ones would hide that a test is gone.
 
 **Lines as Git counts them.** Leaving out lines that only moved sideways seemed kinder, but the comparison with diff-cover showed that it is wrong: in Python the indentation decides when a line runs. With Git's way, both agree on all of 376 edited files. **Alternative:** running the tests from Revim. It would execute the project's code, which Revim does only for a harness that a person approved. **Revisit** for JaCoCo and Go profiles when someone needs them.
+
+## 58. The editor saves changes, not its whole map (2026-12-29)
+
+With a map open in VS Code, two agents, live updates and a person worked at the same time. Of 50 agent edits, 19 were refused although none conflicted. None of the 31 accepted ones appeared on screen, and the person's moves were not saved. VS Code then offered "Overwrite", which would have erased the agents' work.
+
+**Changes are applied to the newest map.** The canvas used to send its whole map after each edit. If an agent had saved in between, the older map removed that work without a word. Now the canvas also sends what changed, and only that is applied. **Where two change the same field, the later save counts.** Edits to different parts, or to different fields of one part, are both kept.
+
+**The editor takes the same lock as agents, also while VS Code saves.** VS Code compares the file and writes it in two steps. A first repair gave the lock back before that and still lost an edit once in a full test. **An edit through the command line or MCP is tried again on the newer map.** Edits name parts by their id, so they are checked again there. An agent that names a revision is still told that the map changed.
+
+**Unsaved typing is never saved for a person.** While they edit the map as text, or with `revim.saveAutomatically` off, VS Code asks as usual. **Limit:** other programs, such as Git, do not take the lock. **Alternative:** writing the map only through one background program. It would remove the race, but every agent would depend on that program running.

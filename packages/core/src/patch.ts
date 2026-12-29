@@ -65,10 +65,21 @@ export function applyPatch(document: RevimDocument, patch: DocumentPatch, direct
     next.project = direction === "forward" ? changeFields(document.project, before, after) : changeFields(document.project, after, before);
   }
   if (patch.vision) {
-    const vision = direction === "forward" ? patch.vision.after : patch.vision.before;
-    if (vision) next.vision = vision; else delete next.vision;
+    const [from, vision] = direction === "forward" ? [patch.vision.before, patch.vision.after] : [patch.vision.after, patch.vision.before];
+    if (!vision) delete next.vision; else next.vision = from && document.vision ? changeFields(document.vision, from, vision) : vision;
   }
   return repairReferences(next);
+}
+
+/** Brings two versions together that both started from `base`. Where both changed the same field, `mine` is the later one and counts. */
+export function mergeDocuments(base: RevimDocument, mine: RevimDocument, theirs: RevimDocument): RevimDocument {
+  const next = applyPatch(theirs, createPatch(base, mine)) as unknown as Record<string, unknown>;
+  const from = base as unknown as Record<string, unknown>, to = mine as unknown as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    if (key === "project" || key === "vision" || (COLLECTIONS as readonly string[]).includes(key) || same(from[key], to[key])) continue;
+    if (to[key] === undefined) delete next[key]; else next[key] = to[key];
+  }
+  return next as unknown as RevimDocument;
 }
 
 /** Removes references to items that are not in the document. */

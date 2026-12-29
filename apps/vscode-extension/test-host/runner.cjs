@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const { appendFileSync } = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 
 let note = () => {};
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -96,7 +96,7 @@ exports.run = async () => {
       await delay(300);
     }
     await eventually(async () => { try { return await canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.stage [data-node-id]') && document.querySelector('[aria-label^="Vision"]'))`)); } catch { return false; } }, 'the canvas is ready');
-    const checksOf = { live: liveChecks, vision: visionChecks, project: projectChecks, ask: askChecks, work: workChecks };
+    const checksOf = { live: liveChecks, together: togetherChecks, vision: visionChecks, project: projectChecks, ask: askChecks, work: workChecks };
     await checksOf[process.env.REVIM_HOST_PART]();
     const commands = await vscode.commands.getCommands(true);
     for (const name of ['connectAgent', 'chooseAi', 'forgetAi', 'showResources']) assert.ok(commands.includes(`revim.${name}`));
@@ -173,6 +173,41 @@ exports.run = async () => {
     await eventually(() => canvas(({ evaluate }) => evaluate(`const player = document.querySelector('.player'); return !player.hidden && player.textContent.includes('This is the entry point.')`)), 'explanation plays');
     checks.push('An explanation left by an agent plays on the canvas');
 
+    }
+    // Agents edit without a pause while source files change and a person moves a card. Whatever was acknowledged has to be there at the end.
+    async function togetherChecks() {
+    const cli = path.join(__dirname, '..', 'out', 'revim.cjs'), env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, rounds = Number(process.env.REVIM_ROUNDS || 25);
+    await canvas(tools => reveal(tools));
+    const run = (name, at) => new Promise(resolve => {
+      const child = spawn(process.execPath, [cli, 'edit', '-', folder.uri.fsPath], { env, stdio: ['pipe', 'pipe', 'pipe'] }); let said = '';
+      child.stdout.on('data', chunk => { said += chunk; }); child.stderr.on('data', chunk => { said += chunk; });
+      child.on('exit', code => { if (code) note(`refused ${name} ${at}: ${said.slice(0, 200)}`); resolve(code === 0); });
+      child.stdin.end(JSON.stringify([{ op: 'add_node', kind: 'component', title: `${name} ${at}` }]));
+    });
+    // The canvas is held still while an agent saves, so the person's next change starts from a map that is older than the file.
+    const at = () => graph().nodes.find(node => node.id === 'file:src/main.ts').position ?? {}, home = at();
+    await canvas(({ press }) => press(main, 60, 30));
+    await eventually(() => at().x !== home.x && !document.isDirty, 'the card moved');
+    const [there] = await Promise.all([run('Early', 0), canvas(({ evaluate }) => evaluate(`const until = Date.now() + 5000; while (Date.now() < until); document.querySelector('[aria-label^="Undo"]').click();`))]);
+    assert.ok(there, 'the agent saved while the canvas stood still');
+    await eventually(() => JSON.stringify(at()) === JSON.stringify(home) && !document.isDirty, 'the move is undone');
+    assert.ok(graph().nodes.some(node => node.title === 'Early 0'), 'a change on an older canvas removed what an agent had saved');
+    const kept = ['Early 0']; let working = 2;
+    const agent = async name => { for (let at = 0; at < rounds; at += 1) if (await run(name, at)) kept.push(`${name} ${at}`); working -= 1; };
+    const sources = async () => { for (let at = 0; working; at += 1) { await write('src/busy.ts', `export const busy${at} = ${at};\n`); await delay(700 + at % 4 * 60); } };
+    let moved = 0, last;
+    const person = async () => { while (working) { const old = position(); try { await canvas(({ press }) => press(main, moved % 2 ? 60 : -60, 30)); await eventually(() => position().x !== old.x, 'the card moved'); last = position(); moved += 1; } catch (error) { note(`drag: ${error.message.slice(0, 160)}`); } await delay(300); } };
+    const position = () => graph().nodes.find(node => node.id === 'file:src/main.ts').position ?? {};
+    await Promise.all([agent('One'), agent('Two'), sources(), person()]);
+    await delay(3000);
+    const disk = JSON.parse(await fs.readFile(architectureUri.fsPath, 'utf8')), titles = new Set(disk.nodes.map(node => node.title)), shown = new Set(graph().nodes.map(node => node.title));
+    const report = { acknowledged: kept.length, lostOnDisk: kept.filter(item => !titles.has(item)), notShown: kept.filter(item => !shown.has(item)), dirty: document.isDirty, moved, card: last, cardOnDisk: disk.nodes.find(node => node.id === 'file:src/main.ts').position };
+    note(`together ${JSON.stringify(report)}`);
+    await fs.writeFile(path.join(folder.uri.fsPath, 'together.json'), JSON.stringify(report));
+    assert.ok(kept.length > rounds, 'the agents could work');
+    assert.deepEqual([report.lostOnDisk, report.notShown, report.dirty], [[], [], false], 'acknowledged work is on disk and on screen');
+    assert.deepEqual(report.cardOnDisk, last, 'the last move of the person is kept');
+    checks.push(`Agents, live updates and a person work at the same time, and nothing is lost: ${kept.length} of ${rounds * 2 + 1} agent edits accepted and kept, ${moved} moves`);
     }
     async function visionChecks() {
     // The Vision panel: a person writes down the goal, links code, and is the only one who can confirm a result.

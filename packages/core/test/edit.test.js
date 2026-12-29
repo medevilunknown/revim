@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyEdits, applyPatch, createPatch, isEmptyPatch, readAssistantReply, proposedChanges, assistantPrompt, redactSecrets, findNodes, mapOverview, describeNode, GRAPH_EDIT_SCHEMA } from "../out/index.js";
+import { applyEdits, applyPatch, createPatch, mergeDocuments, isEmptyPatch, readAssistantReply, proposedChanges, assistantPrompt, redactSecrets, findNodes, mapOverview, describeNode, GRAPH_EDIT_SCHEMA } from "../out/index.js";
 
 const node = (id, extra = {}) => ({ id, kind: "component", title: id, position: { x: 60, y: 60 }, ...extra });
 const make = () => ({
@@ -153,4 +153,24 @@ test("a connection to a planned part is itself proposed", () => {
   const { document, errors } = applyEdits(base, [{ op: "add_node", id: "a", title: "A", kind: "feature" }, { op: "add_node", id: "b", title: "B", kind: "feature", planned: true }, { op: "add_node", id: "c", title: "C", kind: "feature" }, { op: "connect", source: "a", target: "b" }, { op: "connect", source: "a", target: "c" }], { author: "Test", reason: "plan" });
   assert.deepEqual(errors, []);
   assert.deepEqual(document.relationships.map(edge => edge.certainty), ["proposed", "inferred"]);
+});
+
+test("two versions that started from the same map are brought together", () => {
+  const base = { ...make(), purpose: "Sell", coverage: { files: 1 } }, mine = structuredClone(base), theirs = structuredClone(base);
+  mine.nodes[2].position = { x: 5, y: 5 }; mine.nodes[1].title = "Mine"; mine.purpose = "Sell more";
+  theirs.nodes[2].title = "Orders"; theirs.nodes[1].title = "Theirs"; theirs.nodes.push(node("new")); theirs.coverage = { files: 2 }; theirs.annotations.push({ id: "note", text: "Kept" });
+  const merged = mergeDocuments(base, mine, theirs), of = id => merged.nodes.find(item => item.id === id);
+  assert.deepEqual([of("orders").title, of("orders").position, Boolean(of("new")), merged.annotations.length], ["Orders", { x: 5, y: 5 }, true, 1]);
+  assert.equal(of("file:src/pay.ts").title, "Mine", "the later one counts where both changed the same");
+  assert.deepEqual([merged.purpose, merged.coverage], ["Sell more", { files: 2 }]);
+  mine.nodes = mine.nodes.filter(item => item.id !== "orders"); mine.relationships = [];
+  theirs.relationships.push({ id: "r2", source: "orders", target: "new", kind: "calls", certainty: "confirmed" });
+  const without = mergeDocuments(base, mine, theirs);
+  assert.ok(!without.nodes.some(item => item.id === "orders") && !without.relationships.some(item => item.source === "orders"), "nothing points to a part that was removed");
+  assert.deepEqual(mergeDocuments(base, base, theirs), theirs);
+});
+test("a change to one part of the vision keeps what someone else wrote in another", () => {
+  const base = { ...make(), vision: { goal: "Sell", users: "Shops" } };
+  const merged = mergeDocuments(base, { ...base, vision: { ...base.vision, goal: "Sell more" } }, { ...base, vision: { ...base.vision, users: "Schools" } });
+  assert.deepEqual(merged.vision, { goal: "Sell more", users: "Schools" });
 });

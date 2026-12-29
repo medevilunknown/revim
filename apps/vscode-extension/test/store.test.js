@@ -36,3 +36,17 @@ test("a map that never stops changing is left alone, with the reason", t => {
   assert.throws(() => store.refresh(), /map changed/);
   assert.match(read().project.description, /Saved by the editor/);
 });
+test("an edit and its undo are applied to the newer map when someone else saved meanwhile", t => {
+  const { store, read } = busy(t, 0), map = store.read().file, real = store.read.bind(store);
+  let left = 0, count = 0;
+  store.read = name => { const loaded = real(name); if (left-- > 0) { const document = read(); document.annotations.push({ id: `other-${count += 1}`, text: "Saved by the editor" }); fs.writeFileSync(map, JSON.stringify(document)); } return loaded; };
+  const edits = [{ op: "add_node", id: "orders", kind: "component", title: "Orders" }], by = { author: "Test", reason: "Plan" };
+  left = 2;
+  assert.ok(store.edit(edits, by).applied);
+  assert.ok(read().nodes.some(node => node.id === "orders"));
+  left = 2; store.undo();
+  assert.ok(!read().nodes.some(node => node.id === "orders"));
+  assert.equal(read().annotations.filter(item => item.id.startsWith("other-")).length, 4, "nothing of the other one is lost");
+  left = 1;
+  assert.throws(() => store.edit(edits, { ...by, revision: real().revision }), /map changed/, "an agent that names a revision is told");
+});
