@@ -36,8 +36,8 @@ function remove(file: string, signature: string, depth = 0): void {
 /** The lock of a map. Everything that writes the map uses this one. */
 export const lockOf = (map: string): string => path.join(path.dirname(map), `.${path.basename(map)}.lock`);
 
-/** Does the work if nobody else holds the lock now, and returns nothing otherwise. */
-export function tryExclusively<T>(file: string, work: () => T): { value: T } | undefined {
+/** Takes the lock if nobody else holds it now, and returns how to give it back. */
+export function take(file: string): (() => void) | undefined {
   const signature = `${process.pid} ${randomUUID()}`;
   for (let tries = 0; ; tries += 1) {
     try { fs.writeFileSync(file, signature, { flag: "wx", mode: 0o600 }); break; }
@@ -50,13 +50,12 @@ export function tryExclusively<T>(file: string, work: () => T): { value: T } | u
     if (old === undefined || tries === 3) return undefined;
     remove(file, old);
   }
-  try { return { value: work() }; }
-  finally { try { if (fs.readFileSync(file, "utf8") === signature) fs.rmSync(file, { force: true }); } catch { /* Already gone. */ } }
+  return () => { try { if (fs.readFileSync(file, "utf8") === signature) fs.rmSync(file, { force: true }); } catch { /* Already gone. */ } };
 }
 export function exclusively<T>(file: string, work: () => T): T {
   for (const until = Date.now() + PATIENCE; ;) {
-    const done = tryExclusively(file, work);
-    if (done) return done.value;
+    const release = take(file);
+    if (release) try { return work(); } finally { release(); }
     if (Date.now() > until) throw new Error("Another program is still saving this file. Nothing was changed; try again");
     pause(3 + Math.random() * 15);
   }

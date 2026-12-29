@@ -169,3 +169,8 @@ test("two versions that started from the same map are brought together", () => {
   assert.ok(!without.nodes.some(item => item.id === "orders") && !without.relationships.some(item => item.source === "orders"), "nothing points to a part that was removed");
   assert.deepEqual(mergeDocuments(base, base, theirs), theirs);
 });
+test("a change to one part of the vision keeps what someone else wrote in another", () => {
+  const base = { ...make(), vision: { goal: "Sell", users: "Shops" } };
+  const merged = mergeDocuments(base, { ...base, vision: { ...base.vision, goal: "Sell more" } }, { ...base, vision: { ...base.vision, users: "Schools" } });
+  assert.deepEqual(merged.vision, { goal: "Sell more", users: "Schools" });
+});

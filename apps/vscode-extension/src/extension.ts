@@ -319,7 +319,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         const patch = message.patch as DocumentPatch, signable = (map: RevimDocument) => ({ ...map, nodes: [], relationships: [], evidence: [], annotations: [], views: [] });
         const save = saving.then(async () => {
           // Signing adds to what the person changed, so the change is taken again around it.
-          const before = signable(applyPatch(edited, patch, "backward")), rest = { ...patch.items };
+          const before = structuredClone(signable(applyPatch(edited, patch, "backward"))), rest = { ...patch.items };
           await this.approvals.sign(edited, named, remembered);
           const signed = createPatch(before, signable(edited));
           for (const key of ["requirements", "costs", "scenarios", "memory"] as const) delete rest[key];

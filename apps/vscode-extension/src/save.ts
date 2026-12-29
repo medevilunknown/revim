@@ -5,7 +5,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { mergeDocuments, type RevimDocument } from "@revim/core";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { lockOf, tryExclusively } from "../../../packages/cli/src/lock";
+import { lockOf, take } from "../../../packages/cli/src/lock";
 
 /** Version of each document whose unsaved text came only from Revim, so a change during a save is still saved. */
 const ownVersions = new WeakMap<vscode.TextDocument, number>();
@@ -33,34 +33,29 @@ async function show(document: vscode.TextDocument, text: string): Promise<boolea
 }
 
 /** Replaces the file in one step, as agents do, with `mine` and whatever they saved since `base`. Returns what the file holds now. */
-async function store(file: string, base: string, mine: string): Promise<string> {
-  const real = await fs.promises.realpath(file);
-  for (let tries = 1; ; tries += 1) {
-    try {
-      const done = tryExclusively(lockOf(real), () => {
-        const disk = fs.readFileSync(real, "utf8");
-        const next = disk === base || disk === mine ? mine : serializeRevim(mergeDocuments(parseRevim(base), parseRevim(mine), parseRevim(disk)));
-        if (next === disk) return next;
-        const temporary = path.join(path.dirname(real), `.${path.basename(real)}.${process.pid}.${randomUUID()}.tmp`);
-        try { fs.writeFileSync(temporary, next, { flag: "wx" }); fs.renameSync(temporary, real); } finally { fs.rmSync(temporary, { force: true }); }
-        return next;
-      });
-      if (done) return done.value;
-    } catch (error) { if (tries >= 20) throw error; /* Another program may be in the middle of writing it. */ }
-    if (tries >= 400) throw new Error("Another program is still saving the map. Your change is in the editor and not saved yet");
-    await wait(5 + Math.random() * 20);
-  }
+function store(file: string, base: string, mine: string): string {
+  const disk = fs.readFileSync(file, "utf8");
+  const next = disk === base || disk === mine ? mine : serializeRevim(mergeDocuments(parseRevim(base), parseRevim(mine), parseRevim(disk)));
+  if (next === disk) return next;
+  const temporary = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${randomUUID()}.tmp`);
+  try { fs.writeFileSync(temporary, next, { flag: "wx" }); fs.renameSync(temporary, file); } finally { fs.rmSync(temporary, { force: true }); }
+  return next;
 }
 /** Brings the editor and the file to the same text. Typing by the person ends it: that is never saved for them. */
 async function settle(document: vscode.TextDocument): Promise<void> {
-  for (let round = 0; round < 20 && document.isDirty && !hasUserEdits(document); round += 1) {
-    const mine = document.getText(), saved = await store(document.uri.fsPath, shared.get(document) ?? mine, mine);
-    if (hasUserEdits(document)) return;
-    shared.set(document, saved);
-    // The buffer now equals the file, which is what lets VS Code accept it as saved.
-    if (!await show(document, saved)) return;
-    if (await document.save() && !document.isDirty) return;
-    await wait(20);
+  const file = await fs.promises.realpath(document.uri.fsPath), until = Date.now() + 10_000;
+  for (let failures = 0; document.isDirty && !hasUserEdits(document); await wait(5 + Math.random() * 20)) {
+    if (Date.now() > until) throw new Error("The map could not be saved yet, because another program keeps saving it. Your change is in the editor");
+    const release = take(lockOf(file));
+    if (!release) continue;
+    // Saving in VS Code writes the file too, so agents wait until that is done. It compares the file and writes it in two steps.
+    try {
+      const mine = document.getText(), saved = store(file, shared.get(document) ?? mine, mine);
+      shared.set(document, saved);
+      // The buffer now equals the file, which is what lets VS Code accept it as saved.
+      if (!await show(document, saved)) return;
+      await Promise.race([document.save(), wait(5000)]);
+    } catch (error) { if ((failures += 1) >= 20) throw error; /* Another program may be in the middle of writing it. */ } finally { release(); }
   }
 }
 

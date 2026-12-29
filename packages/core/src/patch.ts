@@ -65,8 +65,8 @@ export function applyPatch(document: RevimDocument, patch: DocumentPatch, direct
     next.project = direction === "forward" ? changeFields(document.project, before, after) : changeFields(document.project, after, before);
   }
   if (patch.vision) {
-    const vision = direction === "forward" ? patch.vision.after : patch.vision.before;
-    if (vision) next.vision = vision; else delete next.vision;
+    const [from, vision] = direction === "forward" ? [patch.vision.before, patch.vision.after] : [patch.vision.after, patch.vision.before];
+    if (!vision) delete next.vision; else next.vision = from && document.vision ? changeFields(document.vision, from, vision) : vision;
   }
   return repairReferences(next);
 }
