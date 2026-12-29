@@ -107,8 +107,7 @@ function readCrash(text: string): Parsed[] {
 }
 
 /** Matches a path from a report to a file on the map: exactly, or as the only file with that ending. */
-function placer(document: RevimDocument, root = ""): (path: string) => string | undefined {
-  const files = document.nodes.filter(node => node.id.startsWith("file:")).map(node => node.id.slice(5));
+export function placer(files: string[], root = ""): (path: string) => string | undefined {
   const known = new Set(files);
   const base = root.replace(/\\/g, "/").replace(/\/$/, "");
   return given => {
@@ -130,12 +129,12 @@ export function readReport(text: string, document: RevimDocument, options: { roo
   if (trimmed.startsWith("{")) {
     let value: unknown;
     try { value = JSON.parse(trimmed); } catch { throw new Error("The report is not complete JSON"); }
-    if (!Array.isArray(record(value).runs)) throw new Error("Only SARIF is understood among JSON reports. Most scanners write it with an option such as --format sarif");
+    if (!Array.isArray(record(value).runs)) throw new Error("Only SARIF is understood among JSON reports. Most scanners write it with an option such as --format sarif. For coverage, choose LCOV or Cobertura");
     parsed = readSarif(record(value));
   } else if (/^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<testsuites?\b/.test(trimmed)) parsed = readJunit(trimmed);
   else parsed = readCrash(text);
-  if (!parsed.length) throw new Error("Revim reads SARIF, JUnit XML and stack traces. This looks like none of them");
-  const place = placer(document, options.root);
+  if (!parsed.length) throw new Error("Revim reads SARIF, JUnit XML, stack traces, and coverage as LCOV or Cobertura XML. This looks like none of them");
+  const place = placer(document.nodes.filter(node => node.id.startsWith("file:")).map(node => node.id.slice(5)), options.root);
   const nodes = new Map(document.nodes.map(node => [node.id, node]));
   const now = (options.now ?? new Date()).toISOString();
   return parsed.map((run, number) => {

@@ -910,7 +910,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     ...(readOnly() ? [] : [{ label: "Arrange automatically", icon: "arrange", run: arrange }, { label: "Save a view", icon: "bookmark", run: () => { selected = null; panel = "auto"; closedSections.delete("views"); setInspector(true); refreshInspector(); decorate(); inspectorRoot.querySelector<HTMLElement>("[data-section=views] input")?.focus(); } }]), null,
     ...(host.capabilities.project ? [{ label: "What changed since the last commit", icon: "compare", run: () => host.post({ type: "compareWithRevision" }) }, { label: "Parts library (L)", icon: "library", run: () => togglePanel("library") },
       { label: "Look for unused and repeated code", icon: "problem", run: () => { if (past) leavePast(); host.post({ type: "inspectCode" }); } },
-      { label: "Import a test or security report", icon: "problem", run: () => host.post({ type: "importReport" }) }, null] : []),
+      { label: "Import a test, coverage or security report", icon: "problem", run: () => host.post({ type: "importReport" }) }, null] : []),
     { label: "Expand all descriptions", icon: "expand", run: () => setDescriptions(true) }, { label: "Collapse all descriptions", icon: "collapse", run: () => setDescriptions(false) }, null,
     { label: distraction ? "Leave distraction-free mode" : "Distraction-free mode", icon: "distraction", run: () => setDistraction(!distraction) },
     ...(host.capabilities.liveSync ? [{ label: liveSync ? "Pause live analysis" : "Resume live analysis", icon: liveSync ? "pause" : "run", run: toggleLive }] : [])

@@ -3,11 +3,12 @@ import * as vscode from "vscode";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import type { EditorMessage, HostMessage, RunSummary, TaskRecord } from "@revim/editor";
-import type { AgentReport, CodeByPath } from "@revim/core";
+import { isRanges, type AgentReport, type CodeByPath } from "@revim/core";
 import { stableCommand } from "./agent";
 import { finishedWork } from "./conversation";
 
 type Action = "records" | "baseline" | "tools" | "tools-map" | "harness" | "select" | "import" | "inspect" | "work-start" | "work-drop" | "work-finish" | "changes";
+const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
 const isList = (value: unknown): value is Array<Record<string, unknown>> => Array.isArray(value) && value.every(item => typeof item === "object" && item !== null);
 
 /** Only trusted folders on this computer have these abilities. */
@@ -36,7 +37,8 @@ export class Project {
   async records(): Promise<HostMessage> {
     const { tasks, missingTasks, findings, runs } = await this.call<Record<string, unknown>>("records");
     const text = (item: Record<string, unknown>, ...keys: string[]) => keys.every(key => typeof item[key] === "string");
-    const changeset = (value: unknown) => value === undefined || typeof value === "object" && value !== null && (["areas", "affected", "tests", "requirements", "limits"] as const).every(key => Array.isArray((value as Record<string, unknown>)[key])) && typeof (value as Record<string, unknown>).headline === "string" && typeof (value as Record<string, unknown>).counts === "object";
+    const ran = (value: unknown) => value === undefined || typeof value === "object" && value !== null && typeof (value as Record<string, unknown>).importedAt === "string" && isTexts((value as Record<string, unknown>).outdated) && isList((value as Record<string, unknown>).files) && ((value as Record<string, unknown>).files as Array<Record<string, unknown>>).every(file => text(file, "nodeId") && typeof file.lines === "number" && isRanges(file.missed));
+    const changeset = (value: unknown) => value === undefined || typeof value === "object" && value !== null && (["areas", "affected", "tests", "requirements", "limits"] as const).every(key => Array.isArray((value as Record<string, unknown>)[key])) && ((value as Record<string, unknown>).untested === undefined || isTexts((value as Record<string, unknown>).untested)) && ran((value as Record<string, unknown>).ran) && typeof (value as Record<string, unknown>).headline === "string" && typeof (value as Record<string, unknown>).counts === "object";
     const reported = (value: unknown) => value === undefined || typeof value === "object" && value !== null && ["agent", "startedAt", "state"].every(key => typeof (value as Record<string, unknown>)[key] === "string") && typeof (value as Record<string, unknown>).seconds === "number" && ["models", "commands"].every(key => Array.isArray((value as Record<string, unknown>)[key])) && ["tools", "permissions"].every(key => { const item = (value as Record<string, unknown>)[key]; return typeof item === "object" && item !== null; });
     return {
       type: "records",
@@ -113,9 +115,10 @@ export class Project {
         return this.records();
       }
       case "importReport": {
-        const [file] = await vscode.window.showOpenDialog({ canSelectMany: false, title: "Choose a SARIF, JUnit XML or stack trace report" }) ?? [];
+        const [file] = await vscode.window.showOpenDialog({ canSelectMany: false, title: "Choose a test, coverage, scan or crash report" }) ?? [];
         if (!file) return undefined;
-        const runs = await this.call<Array<{ tool: string; findings: number; placed: number; passed?: number }>>("import", { file: file.fsPath });
+        const { runs, coverage } = await this.call<{ runs: Array<{ tool: string; findings: number; placed: number; passed?: number }>; coverage?: { format: string; files: number; outdated: number } }>("import", { file: file.fsPath });
+        if (coverage) { void vscode.window.showInformationMessage(`${coverage.format} coverage: ${coverage.files} files placed.${coverage.outdated ? ` ${coverage.outdated} changed after the report was written, so run the tests again for them.` : ""} Compare with an earlier version to see which changed lines ran.`); return undefined; }
         void vscode.window.showInformationMessage(runs.map(run => `${run.tool}: ${run.findings} results, ${run.placed} placed on the map${run.passed === undefined ? "" : `, ${run.passed} tests passed`}.`).join(" "));
         return this.records();
       }

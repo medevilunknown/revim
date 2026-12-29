@@ -1,5 +1,6 @@
 // Turns the difference between two maps into a few statements about the product, instead of a list of files.
 import { codeFact, describeCode, type CodeChange } from "./code.js";
+import { rangesText, type ChangedLines, type LineRange } from "./coverage.js";
 import { CELL, isCellEdge } from "./follow.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from "./index.js";
@@ -46,7 +47,7 @@ export interface PartChange {
   code?: CodeChange[];
 }
 /** Differences inside files, by path. `fingerprint` is the version of the file they lead to, so that they are not shown for a later one. */
-export type CodeByPath = Record<string, { fingerprint: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[]; /** A settings file, which is not on the map, and what happened to it. */ settings?: PartChange["state"] }>;
+export type CodeByPath = Record<string, { fingerprint: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[]; /** What an imported coverage report says about its changed lines. */ ran?: ChangedLines; /** A settings file, which is not on the map, and what happened to it. */ settings?: PartChange["state"] }>;
 /** A group on the map with changes in it. Groups nest the way the map does. */
 export interface ChangeArea { nodeId: string | null; title: string; kinds: ChangeKind[]; files: number; parts: PartChange[]; areas: ChangeArea[] }
 export interface RequirementEffect { id: string; title: string; state: RequirementState; effect: "check-again" | "link-lost" | "code-changed" | "relies-on-changed" }
@@ -63,6 +64,8 @@ export interface Changeset {
   tests: string[];
   /** Changed files with code that no test was found for. Missing in comparisons made by an older Revim. */
   untested?: string[];
+  /** What an imported coverage report says about the changed lines. Missing when it knows none of the changed files. */
+  ran?: { importedAt: string; files: Array<{ nodeId: string; lines: number; missed: LineRange[] }>; /** Changed again after the report was made. */ outdated: string[] };
   requirements: RequirementEffect[];
   limits: string[];
 }
@@ -187,6 +190,7 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     .map(edge => { const target = follow ? renames.get(edge.target) ?? edge.target : edge.target; return [`${edge.kind} ${target}`, target]; }));
   const parts: PartChange[] = [];
   let outdated = 0;
+  const measured = new Map<string, ChangedLines>();
   const visit = (previous: RevimNode | undefined, node: RevimNode | undefined) => {
     const item = (node ?? previous)!;
     // Folder groups are Revim's own guess at an outline. Their contents are what changed.
@@ -209,6 +213,7 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     if (inside?.changes.length && !code.length && facts.length) outdated += 1;
     if (facts.length && node?.kind !== "software:test") facts.push(...codeFact(code));
     else if (facts.length && inside?.weaker?.length && inside.fingerprint === fileFingerprint(node)) facts.unshift({ kind: "weaker", text: `Checks less than before: ${inside.weaker.join(", ")}`, certainty: "inferred" });
+    if (facts.length && inside?.ran && node && node.kind !== "software:test") measured.set(node.id, inside.fingerprint === fileFingerprint(node) ? inside.ran : { ...inside.ran, outdated: true });
     if (facts.length) parts.push({ nodeId: item.id, title: nameOf(item), ...(item.sources?.[0] ? { path: item.sources[0].path } : {}), ...(previous && node && previous.id !== node.id ? { previousId: previous.id } : {}), state: !previous ? "added" : !node ? "removed" : "changed", facts, ...(code.length ? { code } : {}) });
   };
   for (const node of now.nodes) visit(oldIndex.nodes.get(origin.get(node.id) ?? node.id), node);
@@ -248,8 +253,8 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     reached.add(edge.source); queue.push(edge.source);
   }
   const isTest = (id: string) => index.nodes.get(id)?.kind === "software:test";
-  // Asked of the whole map: the compared one leaves out what only one side knows. Tables and settings are not code that a test runs.
-  const holdsCode = new Set(after.nodes.filter(node => node.kind !== "software:config" && node.sources?.some(source => !/\.sql$/i.test(source.path) && (source.symbol || Object.keys(source.internals ?? {}).length))).map(node => node.id));
+  // Asked of the whole map: the compared one leaves out what only one side knows. Tables and settings are not code that a test runs. A script may define nothing by name and still do something.
+  const holdsCode = new Set(after.nodes.filter(node => node.kind !== "software:config" && node.sources?.some(source => !/\.sql$/i.test(source.path) && (source.symbol || Object.keys(source.internals ?? {}).length || /\.(?:[cm]?[jt]sx?|py|rb|php)$/i.test(source.path)))).map(node => node.id));
   // A test that only changed itself does not reach anything because of that.
   const tests = [...reached].filter(isTest).sort();
   // The other way round: everything that some test reaches. What changed and is not among it has no test that Revim can find.
@@ -259,7 +264,9 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     if (edge.kind === "contains" || edge.certainty === "proposed" || edge.id.startsWith("group-dependency:") || covered.has(edge.target)) continue;
     covered.add(edge.target); toCover.push(edge.target);
   }
-  const untested = parts.filter(part => part.state !== "removed" && part.nodeId.startsWith("file:") && holdsCode.has(part.nodeId) && !isTest(part.nodeId) && !covered.has(part.nodeId) && part.facts.some(fact => TESTABLE.has(fact.kind))).map(part => part.nodeId).sort();
+  const untested = parts.filter(part => part.state !== "removed" && part.nodeId.startsWith("file:") && holdsCode.has(part.nodeId) && !isTest(part.nodeId) && !covered.has(part.nodeId) && !(measured.get(part.nodeId)?.reached && !measured.get(part.nodeId)!.outdated) && part.facts.some(fact => TESTABLE.has(fact.kind))).map(part => part.nodeId).sort();
+  const told = [...measured].sort(([a], [b]) => a.localeCompare(b)), current = told.filter(([, item]) => !item.outdated && item.lines);
+  const ran: Changeset["ran"] = told.length ? { importedAt: told.map(([, item]) => item.importedAt).sort()[0], files: current.map(([nodeId, { lines, missed }]) => ({ nodeId, lines, missed })), outdated: told.filter(([, item]) => item.outdated).map(([nodeId]) => nodeId) } : undefined;
   const affected = [...reached].filter(id => !changed.has(id) && !isTest(id) && !id.startsWith("group:")).sort();
 
   const full = { ...after, relationships: after.relationships } as RevimDocument;
@@ -284,10 +291,11 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     ...(outdated ? [`${plural(outdated, "file")} changed again after this comparison was made. Compare again to see what is different inside.`] : []),
     ...(parts.some(part => part.code?.some(item => item.users?.length)) ? ["Uses were followed by name through functions, methods and imports. A value passed along at run time, or chosen by a name built in code, is not followed. \"Could\" means that a whole file was handed on as one value, or that a name was not found."] : []),
     ...(settings.length ? ["Settings and data files are not on the map. Revim does not know which code reads them, and compared them once, when you asked."] : []),
+    ...(ran?.files.length ? [`Which lines ran comes from a coverage report imported on ${ran.importedAt.slice(0, 10)}. These files are as they were then; others may have changed. That a line ran does not mean that a test checks it.`] : []),
     ...(tests.length ? ["Tests were found by following imports. Revim has not run them."] : [])
   ];
   const files = new Set(parts.flatMap(part => part.path ? [part.path] : [])).size;
-  return { id: `changes-${hash(JSON.stringify(parts))}`, headline: headline(areas, files, parts.length), counts, files, areas, affected, tests, untested, requirements, limits };
+  return { id: `changes-${hash(JSON.stringify(parts))}`, headline: headline(areas, files, parts.length), counts, files, areas, affected, tests, untested, ...(ran ? { ran } : {}), requirements, limits };
 }
 
 function headline(areas: ChangeArea[], files: number, parts: number): string {
@@ -306,6 +314,16 @@ const EFFECTS: Record<RequirementEffect["effect"], string> = {
 export const requirementEffectText = (effect: RequirementEffect): string => EFFECTS[effect.effect];
 
 const sameUsers = (one: CodeChange, other: CodeChange): boolean => one.users?.length === other.users?.length && (one.users ?? []).every((user, at) => user.path === other.users![at].path && user.maybe === other.users![at].maybe && user.symbol === other.users![at].symbol);
+/** The changed lines that ran and those that did not, in as few lines as possible. */
+export function ranText(ran: NonNullable<Changeset["ran"]>, name: (id: string) => string, limit = 8): string[] {
+  const size = (ranges: LineRange[]) => ranges.reduce((sum, [from, to]) => sum + to - from + 1, 0);
+  const all = ran.files.reduce((sum, file) => sum + file.lines, 0), idle = ran.files.reduce((sum, file) => sum + size(file.missed), 0), open = ran.files.filter(file => file.missed.length);
+  return [
+    ...(all ? [`Changed lines that ran in the imported test run: ${all - idle} of ${all}.${open.length ? " Not run:" : ""}`] : []),
+    ...open.slice(0, limit).map(file => `  ${name(file.nodeId)}, line${size(file.missed) === 1 ? "" : "s"} ${rangesText(file.missed)}`), ...(open.length > limit ? [`  and ${open.length - limit} more files`] : []),
+    ...(ran.outdated.length ? [`The coverage report is out of date for ${some(ran.outdated.map(name), limit)}. Run the tests and import it again.`] : [])
+  ];
+}
 /** Plain text for a terminal, a pull request or an agent. `limit` caps the parts listed in each area. */
 export function describeChangeset(changeset: Changeset, options: { limit?: number; nameOf?: (id: string) => string; /** Leave out pieces of code, for a text that may hold none. */ code?: boolean } = {}): string {
   const { limit = 8, code = true, nameOf: name = id => id.replace(/^(?:file|function):/, "") } = options;
@@ -320,6 +338,7 @@ export function describeChangeset(changeset: Changeset, options: { limit?: numbe
   if (changeset.requirements.length) lines.push("", "Requirements:", ...changeset.requirements.map(item => `  ${item.title}: ${requirementEffectText(item)}.`));
   if (changeset.affected.length) lines.push("", `Could be affected: ${some(changeset.affected.map(name), limit)}. This follows recorded connections; it is not proof of breakage.`);
   if (changeset.tests.length) lines.push("", `Tests that reach the change: ${some(changeset.tests.map(name), limit)}.`);
+  if (changeset.ran) lines.push("", ...ranText(changeset.ran, name, limit));
   if (changeset.untested?.length) lines.push("", `No test found for: ${some(changeset.untested.map(name), limit)}. A test that starts the program instead of importing its code is not seen.`);
   if (changeset.limits.length) lines.push("", ...changeset.limits);
   return lines.join("\n");

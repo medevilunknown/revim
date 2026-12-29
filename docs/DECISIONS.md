@@ -298,4 +298,14 @@ An agent could rewrite `.revim/tasks.json` to hide or reassign what it did, and 
 
 A comparison listed the tests that reach a change. It said nothing when one changed file had a test and the next had none, and that is what a reviewer needs most. It also counted a test as reaching the change only because the test itself had changed. Both are repaired: "No test found" lists changed files with code that no test reaches through imports.
 
-**"Found", not "tested".** An import does not prove that a test checks anything, and a test that starts the program is not seen. The text says so. In this repository, 74 files are listed when every file counts as changed. esbuild, which follows the same imports on its own, contradicts none of them. **Alternative:** measuring coverage. It is more exact, but it runs the project's code, and Revim does not do that on its own. **Revisit** when a coverage report can be imported.
+**"Found", not "tested".** An import does not prove that a test checks anything, and a test that starts the program is not seen. The text says so. In this repository, 77 files are listed when every file counts as changed. esbuild, which follows the same imports on its own, contradicts none of them. **Alternative:** measuring coverage. It is more exact, but it runs the project's code, and Revim does not do that on its own. A report that someone else made can be imported, see decision 57.
+
+## 57. Coverage is imported, and only for the text it was measured on (2026-12-29)
+
+`revim import` reads coverage as LCOV or Cobertura XML, which most tools can write. A comparison then says how many of the changed lines ran and names those that did not. Where a report shows that a file ran, "No test found" is not said of it.
+
+**The exact text, not a similar one.** Revim keeps a digest of each file at the import, and compares when the file and the report were written. After any later edit, also a comment, the report is called out of date for that file. Line numbers would otherwise point to the wrong code. **Limit:** checking out files gives them a new time, so a correct report can be called out of date. Running the tests again settles it.
+
+**Ran, not tested.** A line can run without any check of its result, so Revim never calls it tested. **The newest report of a file counts.** Reports of several packages can be imported one after another. When they measure the same file, join them first. Adding old numbers to new ones would hide that a test is gone.
+
+**Lines as Git counts them.** Leaving out lines that only moved sideways seemed kinder, but the comparison with diff-cover showed that it is wrong: in Python the indentation decides when a line runs. With Git's way, both agree on all of 376 edited files. **Alternative:** running the tests from Revim. It would execute the project's code, which Revim does only for a harness that a person approved. **Revisit** for JaCoCo and Go profiles when someone needs them.

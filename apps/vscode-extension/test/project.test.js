@@ -144,3 +144,31 @@ test("an agent's task shows the settings it changed, and not those changed befor
   const text = JSON.stringify(ask("records").tasks.at(-1).changeset);
   assert.match(text, /"name":"y","before":"1","after":"5"/); assert.doesNotMatch(text, /a\.json/);
 });
+test("a coverage report made by Node says which changed lines ran, until the code changes again", t => {
+  const { folder, write, git } = project(t);
+  write("src/price.js", "exports.price = total => {\n  return total;\n};\n"); write("src/tax.js", "exports.tax = total => total;\n");
+  // It has no name or folder of a test, so Revim cannot know that it is one.
+  write("check/start.js", "const { price } = require('../src/price.js');\nif (price(1) !== 1) process.exit(1);\n");
+  git("add", "-A"); git("commit", "-qm", "Prices");
+  write("src/price.js", "exports.price = total => {\n  if (total > 100) {\n    return total * 0.9;\n  }\n  return total;\n};\nexports.other = 1;\n"); write("src/tax.js", "exports.tax = total => total * 2;\n");
+  assert.match(run(folder, "changes").stdout, /No test found for: .*src\/price\.js/);
+  assert.equal(run(folder, "scan").status, 0);
+  const made = spawnSync(process.execPath, ["--test", "--experimental-test-coverage", "--test-reporter=lcov", "--test-reporter-destination=lcov.info", "check/start.js"], { cwd: folder, encoding: "utf8", env: Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "NODE_TEST_CONTEXT")) });
+  assert.match(fs.readFileSync(path.join(folder, "lcov.info"), "utf8"), /SF:.*price\.js/, made.stdout + made.stderr);
+  const imported = run(folder, "import", "lcov.info");
+  assert.match(imported.stdout, /LCOV coverage: \d files? placed/, imported.all); assert.doesNotMatch(imported.stdout, /Out of date/);
+  const said = run(folder, "changes").stdout;
+  assert.match(said, /Changed lines that ran in the imported test run: 2 of 3\. Not run:\n {2}src\/price\.js, line 3/, said);
+  assert.match(said, /No test found for: src\/tax\.js/); assert.match(said, /does not mean that a test checks it/);
+  const { ran } = JSON.parse(run(folder, "changes", "--json").stdout).changeset;
+  assert.deepEqual([ran.files, ran.outdated], [[{ nodeId: "file:src/price.js", lines: 3, missed: [[3, 3]] }], []]);
+  // A comment moves the lines, although it changes no code.
+  write("src/price.js", `// New\n${fs.readFileSync(path.join(folder, "src/price.js"), "utf8")}`);
+  const later = run(folder, "changes").stdout;
+  assert.match(later, /out of date for src\/price\.js/); assert.doesNotMatch(later, /Changed lines that ran/); assert.match(later, /No test found for: .*src\/price\.js/);
+  fs.utimesSync(path.join(folder, "lcov.info"), new Date(2020, 1, 1), new Date(2020, 1, 1));
+  assert.match(run(folder, "import", "lcov.info").stdout, /Out of date, because they changed after the report was written: .*src\/price\.js/);
+  assert.match(run(folder, "changes").stdout, /out of date for src\/price\.js/, "an old report is not taken for the new text");
+  fs.writeFileSync(path.join(folder, ".revim", "coverage.json"), '[null, 1, {"path": "src/price.js", "lines": "x"}]');
+  assert.equal(run(folder, "changes").status, 0, "a damaged record is left out");
+});

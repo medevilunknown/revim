@@ -198,6 +198,7 @@ export * from "./context.js";
 export * from "./redact.js";
 export * from "./trace.js";
 export * from "./findings.js";
+export * from "./coverage.js";
 export * from "./tools.js";
 export * from "./harness.js";
 export * from "./outline.js";

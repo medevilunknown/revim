@@ -204,6 +204,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, and one small real run in which one Claude Code session wrote and another reviewed |
 | Newer versions, security notices and archived projects among your tools | Works with `revim updates`, only when you run it. It asks GitHub |
 | Importing scanner, test and crash reports | Works for SARIF, JUnit XML and stack traces |
+| Which changed lines ran in your tests | Works with `revim import` and a coverage report as LCOV or Cobertura XML. Revim does not run the tests itself |
 | Claude Code working in the chat | Tested with a stand-in in a real VS Code window, and with one small real task and a follow-up in Claude Code 2.1.337. Larger tasks have not been tried |
 | Your own AI inside Revim | Built, and tested with stand-in models only |
 | Voice | Built, and tested with a stand-in recorder and transcriber only |

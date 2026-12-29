@@ -486,6 +486,11 @@ exports.run = async () => {
     await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
     await panel('Changed code that no test reaches');
     checks.push('Changed code without a test is pointed out');
+    await write('lcov.info', 'SF:src/main.ts\nDA:1,0\nend_of_record\n');
+    execFileSync(process.execPath, [path.join(__dirname, '..', 'out', 'revim.cjs'), 'import', 'lcov.info'], { cwd: folder.uri.fsPath, stdio: 'pipe', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+    await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
+    await panel('0 of 1'); await panel('Line 1 of main');
+    checks.push('An imported coverage report says which changed lines did not run');
     await write('src/main.ts', 'export const main = 43;\nfunction forgotten() { return main; }\n');
     await canvas(async tools => { await tools.press('[aria-label="More actions"]'); await pressText(tools, '.menu', 'Look for unused and repeated code'); });
     await eventually(async () => { try { return JSON.parse(await fs.readFile(path.join(folder.uri.fsPath, '.revim', 'findings.json'), 'utf8')).some(run => run.findings.some(item => /forgotten/.test(item.text))); } catch { return false; } }, 'the inspection is kept');
