@@ -254,7 +254,7 @@ function compareText(before: string, after: string, style: Masking, symbols: Sou
   }
   return found;
 }
-const nameBefore = (text: string): string | undefined => /(?:^|[\s({,.@$])["']?((?:--)?[\p{L}_][\p{L}\p{N}_-]*)["']?\s*(?::[^=]{0,40})?(?:=(?!=)|:=|:|=>)\s*\S/u.exec(text)?.[1];
+const nameBefore = (text: string): string | undefined => /\b(?:fun|def)\s+(?:<[^>]*>\s*)?(?:[\p{L}\p{N}_.<>?]+\.)?([\p{L}_][\p{L}\p{N}_]*)\s*\([^=]*\)\s*(?::[^=]+)?=(?!=)/u.exec(text)?.[1] ?? /(?:^|[\s({,.@$])["']?((?:--)?[\p{L}_][\p{L}\p{N}_-]*)["']?\s*(?::[^=]{0,40})?(?:=(?!=)|:=|:|=>)\s*\S/u.exec(text)?.[1];
 /** Block comments as blank space, with text in quotes left alone. */
 function dropBlocks(content: string, style: Masking): string {
   if (!style.block) return content;

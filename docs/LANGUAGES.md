@@ -12,7 +12,7 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 | 1 Syntax | A real parser reads the file | TypeScript and JavaScript only, also inside Vue, Svelte and Astro. All others are read as text, with comments and strings set aside |
 | 2 Definitions | Functions, classes, modules and the like | Partly: mostly those at the top of a file |
 | 3 Links between files | An import leads to the file it names | Partly: see each language |
-| 4 Control and data flow | What calls what, and where values go | Partly, for TypeScript, JavaScript, Python, Java, C# and Go: which function, method or constant uses which other one, across files. Java, C# and Go also by the type of a value. The order of steps and the way of a value at run time are not followed |
+| 4 Control and data flow | What calls what, and where values go | Partly, for TypeScript, JavaScript, Python, Java, Kotlin, C# and Go: which function, method or constant uses which other one, across files. Java, Kotlin, C# and Go also by the type of a value. The order of steps and the way of a value at run time are not followed |
 | 5 Frameworks | Addresses that code serves | Partly, for common web frameworks |
 | 6 Particular concepts | Ownership, goroutines, GPU kernels, clocks and so on | Partly: recognised by keywords and marked as inferred. Never checked |
 | 7 Links to other languages | A page calls a server in another language, or code uses a table | Partly, and marked as inferred |
@@ -189,7 +189,7 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 - **HTML:** Scripts inside a page are noted but not read.
 - **HTML templates:** Partials named by a helper are not linked.
 - **Idris:** Revim does not check proofs.
-- **Java and Kotlin:** In Java, uses are followed through classes, methods, fields and types, also inside one package. Injected services lead to the declared type, not to the class that is chosen when the program starts. Kotlin is read as text, so files of one package that use each other are not linked.
+- **Java and Kotlin:** In Java and Kotlin (.kt), uses are followed through classes, functions, methods, fields and types, also inside one package and between the two languages. Kotlin extensions, receiver lambdas, operators and delegated properties are followed. Scripts (.kts) are still read as text. Injected services lead to the declared type, not to the class chosen when the program starts. Generated code and arbitrary external library types are not known.
 - **Jupyter notebooks:** Cells written in Python are read. They are never run, and their outputs are never opened. The order in which someone ran them is not known. Cells are linked by the names they share, so a table changed by a method such as `append` is not seen as changed.
 - **Kubernetes and Helm:** Only files in folders named k8s, kubernetes, manifests, helm or charts are recognised. Values of secrets are never copied.
 - **Lean:** Revim does not check proofs.

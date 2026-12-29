@@ -241,3 +241,11 @@ JSON is read by TypeScript's parser. YAML has a small reader of its own for what
 **Why:** The grammar of Go is small and changes rarely, so a full parser is no larger than a loose one and misses less. Go's own type checker needs Go installed. It is used to check the reader instead: see [Accuracy](../benchmarks/README.md#accuracy).
 
 **Cost:** About 880 lines to maintain, and new Go syntax has to be added by hand. What a library gives back is only known for a few common functions. An edit takes 280 to 400 ms with 2,000 full-size files, which misses the target of 100 ms.
+
+## 50. Kotlin has its own parser and type index (2026-12-28)
+
+**Decision:** Read Kotlin `.kt` declarations, statements and expressions without requiring a compiler on the user’s machine. Resolve uses across packages and between Kotlin and Java, including extension functions, receiver lambdas, smart casts, operators and delegated properties. A file that cannot be parsed within depth and work limits is not followed. Kotlin scripts remain lexical.
+
+**Why:** Imports alone miss uses within a package and cannot distinguish members by the type of a value. JetBrains’ compiler supplies reference answers for six public projects; it is used only by the benchmark. See [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** The parser, index and small library model need maintenance as Kotlin changes. Generated code and arbitrary external library types are not known. All six projects were used to find mistakes. The first results of three of them, before any fix, are published too. An edit takes 331–386 ms with 2,000 full-size files, above the 100 ms target.

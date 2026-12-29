@@ -20,7 +20,7 @@ The Revim icon in the Activity Bar lists the same parts as text.
 
 ## See what changed and who uses it
 
-Open **More actions** and choose **What changed since the last commit**. For TypeScript and JavaScript, Revim shows which value, condition or calculation is different, old and new. Values in JSON and YAML settings are compared too. **Used by** lists code that names the changed part. **Could also be used by** lists code that hands on a whole library, so it may use it. Uses are followed in TypeScript, JavaScript, Python, Java, C# and Go. [How often this is right](https://github.com/medevilunknown/revim/blob/main/benchmarks/README.md#accuracy)
+Open **More actions** and choose **What changed since the last commit**. For TypeScript and JavaScript, Revim shows which value, condition or calculation is different, old and new. Values in JSON and YAML settings are compared too. **Used by** lists code that names the changed part. **Could also be used by** lists code that hands on a whole library, so it may use it. Uses are followed in TypeScript, JavaScript, Python, Java, Kotlin, C# and Go. [How often this is right](https://github.com/medevilunknown/revim/blob/main/benchmarks/README.md#accuracy)
 
 ## Compare your goal with the code
 

@@ -9,7 +9,7 @@ const { execFileSync, spawnSync, spawn } = require("node:child_process");
 
 const cli = path.join(__dirname, "..", "out", "revim.cjs");
 const image = `node:${process.versions.node.split(".")[0]}-bookworm-slim`;
-const docker = (...args) => spawnSync("docker", args, { encoding: "utf8" });
+const docker = (...args) => spawnSync("docker", args, { encoding: "utf8", timeout: 20_000 }); // Docker Desktop can be open and not answer.
 const ready = docker("image", "inspect", image).status === 0;
 // Where Docker is expected, a missing sandbox must fail the tests instead of skipping them.
 if (process.env.REVIM_REQUIRE_SANDBOX && !ready) throw new Error(`Docker with ${image} is required here`);

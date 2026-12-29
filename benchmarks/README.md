@@ -117,6 +117,24 @@ Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and
 - A call through an interface counts as a use of the interface, for the type checker and for Revim. Which type answers when the program runs is not said.
 - **Speed misses the target.** Repeated up to 2,000 files, an edit takes about 400 ms in cobra (938,000 lines), 336 ms in gin (519,000) and 281 ms in bbolt (426,000). The target is 100 ms.
 
+**What uses what in Kotlin (RB-04, RB-06).** Measured on 28 December 2026 against JetBrains’ Kotlin 2.1.10 compiler, using its 1.9 language setting and Java integration. [All numbers, source file lists and dependency versions](results/2026-12-28-kotlin.json). These are JVM and common production sources, including Java alongside Kotlin; tests and platform-specific sources outside the JVM are excluded. No project code is run.
+
+| Project | Files | Between types and functions: precision / recall | With fields and methods: precision / recall |
+|---|---:|---:|---:|
+| clikt `2abee89` | 73 | 99.71 / 99.90 | 99.87 / 99.91 |
+| kotlinpoet `eddf56c` | 67 | 99.18 / 98.17 | 99.60 / 99.09 |
+| moshi `fda59ac` | 66 | 98.57 / 98.98 | 99.65 / 99.26 |
+| javalin `8718275` | 180 | 99.84 / 99.84 | 99.74 / 99.55 |
+| mockk `4c9e6a1` | 192 | 98.22 / 97.95 | 98.92 / 98.41 |
+| detekt `c9d29ce` | 632 | 98.60 / 99.78 | 97.99 / 99.57 |
+
+- All six projects were used to find and fix mistakes, so the table is not an unseen test. Three were first measured with the rules frozen, before anything was changed for them. With fields and methods, that gave 99.6 / 99.3 for javalin, 98.8 / 98.2 for mockk and 97.9 / 96.5 for detekt. In detekt, one mistake caused 245 of the 302 uses that were missed.
+- The compiler was given external jars, but some dependencies and generated code remain missing. References it cannot resolve are omitted; detekt has 4,544 such names. The results do not measure complete application builds.
+- Java-to-Kotlin and Kotlin-to-Java uses count. Java-to-Java uses are checked separately by the Java benchmark. Kotlin scripts (`.kts`) are still read as text.
+- **Speed misses the target.** Repeated up to 2,000 files, an edit takes 386 ms in moshi (410,000 lines), 347 ms in mockk (271,000) and 331 ms in javalin (154,000). The target is 100 ms.
+
+To reproduce, check out the commits and copy the listed source files into a source folder for each project, preserving paths. Set `KOTLINC` to the Kotlin compiler’s `lib` folder, `JAVA` to a JDK 17 executable, and `JARS` to the listed external jars separated by the platform’s classpath delimiter. Run `npm run benchmark:classes -- <source folder>` to build the judge and compare its output, or pass `<source folder>=<saved truth.tsv>` to reuse a saved reference result.
+
 **Which change was made (RB-06).** A script made 6,528 small random changes in eight public projects, one at a time, so the right answer is known. A change counts as named when Revim shows the old and the new text together. Measured with `npm run benchmark:changes`. [All numbers](results/2026-12-28-changes.json).
 
 | Change | Tried | Named | Before this work |
