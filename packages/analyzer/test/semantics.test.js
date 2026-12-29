@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GraphIndex, applyEdits, compareMaps, describeChangeset, requirementStatus } from "@revim/core";
+import { approvalsIn, hash, setApprovalCheck, GraphIndex, applyEdits, compareMaps, describeChangeset, requirementStatus } from "@revim/core";
 import { analyzeSources, codeChanges, describeCode, mergeGeneratedDocument } from "../out/index.js";
 
 const list = sources => Object.entries(sources).map(([path, content]) => ({ path, content }));
@@ -136,7 +136,9 @@ test("CommonJS exports are followed", () => {
 });
 
 const person = { author: "Ada", reason: "", actor: "person" };
-const confirmed = (nodeIds, sources = app) => applyEdits(read(sources).document, [{ op: "add_requirement", id: "r", title: "People stay signed in for an hour", criteria: ["One hour"], nodeIds }, { op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }], person).document;
+const signAll = document => { for (const item of approvalsIn(document)) item.holder.signature = { key: "ada", at: "2026-01-01", value: hash(item.statement) }; return document; };
+setApprovalCheck((statement, signature) => signature.value === hash(statement));
+const confirmed = (nodeIds, sources = app) => signAll(applyEdits(read(sources).document, [{ op: "add_requirement", id: "r", title: "People stay signed in for an hour", criteria: ["One hour"], nodeIds }, { op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }], person).document);
 const after = (before, edits) => mergeGeneratedDocument(read({ ...app, ...edits }).document, before);
 const stateOf = document => requirementStatus(new GraphIndex(document), document.requirements[0]).state;
 test("a confirmation goes stale when a value it uses changes in another file, and only then", () => {
@@ -220,7 +222,7 @@ test("the summary shows old and new, who uses it, and the requirement that needs
   assert.equal(result.counts.value, 1);
   assert.match(text, /SESSION_SECONDS: 3600 → 86400 \(24 times as much/);
   assert.match(text, /Used by .*age in src\/session\.ts/);
-  assert.match(text, /People stay signed in for an hour: was confirmed/);
+  assert.match(text, /People stay signed in for an hour: was marked as confirmed/);
   // What was compared earlier says nothing about code written since.
   const stale = compareMaps(before, document, { code: { "src/config.ts": { fingerprint: "older", changes } } });
   assert.equal(stale.counts.value, undefined);

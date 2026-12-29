@@ -124,6 +124,8 @@ export interface RevimCoverage {
   notRead: Array<{ language: string; files: number }>;
   /** Files written by tools, left out on purpose. */
   generated?: number;
+  /** Set when the project has more source files than this, and the rest were not read. */
+  limit?: number;
 }
 
 /** Truth is scoped to a plane; implementation does not imply deployment or verification. */
@@ -181,6 +183,7 @@ export * from "./follow.js";
 export * from "./explain.js";
 export * from "./contradictions.js";
 export * from "./patch.js";
+export * from "./approvals.js";
 export * from "./vision.js";
 export * from "./costs.js";
 export * from "./scenarios.js";

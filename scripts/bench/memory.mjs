@@ -2,8 +2,11 @@
 // Usage: node scripts/bench/memory.mjs <folder>...   COUNT=40 changes in each project.
 import * as path from "node:path";
 import { analyzeSources } from "../../packages/analyzer/out/index.js";
-import { GraphIndex, requirementBasis, reliableMemory } from "../../packages/core/out/index.js";
+import { GraphIndex, requirementBasis, reliableMemory, setApprovalCheck } from "../../packages/core/out/index.js";
 import { changed, sample } from "./invalidation.mjs"; import { commitOf } from "./uses.mjs"; import { checkerUses, readProject, usersThrough } from "./truth.mjs";
+
+// Nobody signs these notes. What is measured is whether they stop counting when the code changes.
+setApprovalCheck(() => true);
 
 export function compareMemory(root, count = 40) {
   const { sources, configs } = readProject(root), { uses, definitions, unread } = checkerUses(root, sources, configs), usersOf = usersThrough(uses), cache = new Map();

@@ -1,5 +1,5 @@
 // The Vision panel: what the product should become, and what nobody has shown to work yet.
-import { REQUIREMENT_STATES, explainVision, isInCode, requirementPrompt, visionReport, type CriterionState, type GraphEdit, type GraphIndex, type RequirementState, type RequirementStatus, type RevimDocument, type RevimNode, type RevimRequirement } from "@revim/core";
+import { REQUIREMENT_STATES, explainVision, isInCode, isVisionSigned, requirementPrompt, visionReport, type CriterionState, type GraphEdit, type GraphIndex, type RequirementState, type RequirementStatus, type RevimDocument, type RevimNode, type RevimRequirement } from "@revim/core";
 import { createCostPanel } from "./costs.js";
 import { createMemoryPanel } from "./memory.js";
 import { el, icon, iconButton } from "./dom.js";
@@ -18,12 +18,12 @@ export interface VisionActions { ctx: InspectorContext; host: EditorHost; index(
 
 const CRITERION: Record<CriterionState, { label: string; icon: string }> = {
   passed: { label: "Confirmed", icon: "check" }, failed: { label: "Failed", icon: "close" }, recheck: { label: "Code changed since. Check again", icon: "history" },
-  "test-linked": { label: "Test linked. Result unknown", icon: "test" }, unchecked: { label: "Not checked", icon: "unknown" }
+  unsigned: { label: "Marked as confirmed, but not verified here", icon: "unknown" }, "test-linked": { label: "Test linked. Result unknown", icon: "test" }, unchecked: { label: "Not checked", icon: "unknown" }
 };
 const lines = (value: string) => value.split("\n").map(item => item.trim()).filter(Boolean);
 export const stateBadge = (state: RequirementState) => el("span", { class: `badge requirement-${state}`, title: REQUIREMENT_STATES[state].detail }, REQUIREMENT_STATES[state].label);
 /** States that need someone to act, shown as a number on the toolbar. */
-export const openCount = (document: RevimDocument): number => { const { counts } = visionReport(document); return (counts.failing ?? 0) + (counts.broken ?? 0) + (counts.missing ?? 0) + (counts.planned ?? 0) + (counts.recheck ?? 0) + (counts.unverified ?? 0); };
+export const openCount = (document: RevimDocument): number => { const { counts } = visionReport(document); return (counts.failing ?? 0) + (counts.broken ?? 0) + (counts.missing ?? 0) + (counts.planned ?? 0) + (counts.recheck ?? 0) + (counts.unsigned ?? 0) + (counts.unverified ?? 0); };
 
 export function createVisionPanel(parts: PanelParts, { ctx, host, index, document }: VisionActions) {
   const opened = new Set<string>();
@@ -92,6 +92,8 @@ export function createVisionPanel(parts: PanelParts, { ctx, host, index, documen
       el("div", { class: "section-body" },
         requirement.purpose ? el("p", {}, requirement.purpose) : null,
         el("p", { class: "quiet" }, `${{ must: "Must have", should: "Should have", could: "Could have" }[requirement.priority ?? "should"]}. ${REQUIREMENT_STATES[status.state].detail} Asked for by ${requirement.requestedBy}.`),
+        !suggested && !status.approvalSigned ? el("p", { class: "quiet unsigned" }, "The file says this is approved, but the approval is not verified here. Read it, and approve it if it is right.") : null,
+        !suggested && !status.approvalSigned && editable ? el("div", { class: "chips" }, button("Approve", () => apply({ op: "update_requirement", id, approved: true }))) : null,
         suggested && editable ? el("div", { class: "chips" }, button("Approve", () => apply({ op: "update_requirement", id, approved: true })), button("Discard", () => apply({ op: "remove_requirement", id }))) : null,
         status.waitingOn.length ? el("p", { class: "quiet" }, `Waits for: ${status.waitingOn.map(other => names.get(other) ?? other).join(", ")}.`) : null,
         requirement.budget ? el("p", { class: "quiet" }, `Budget: ${requirement.budget}`) : null,
@@ -132,8 +134,8 @@ export function createVisionPanel(parts: PanelParts, { ctx, host, index, documen
       el("div", { class: "vision-goal" },
         editable && (editing || !vision) ? visionForm : vision ? el("div", {}, el("p", { class: "vision-statement" }, vision.statement),
           vision.budget ? el("p", { class: "quiet" }, `Budget: ${vision.budget}`) : null, vision.resources?.length ? el("p", { class: "quiet" }, `Available: ${vision.resources.join(", ")}`) : null,
-          vision.approval === "suggested" ? el("p", { class: "quiet" }, `Suggested by ${vision.statedBy}. It does not count until you approve it.`) : null,
-          editable ? el("div", { class: "chips" }, vision.approval === "suggested" ? button("Approve", () => apply({ op: "set_vision", text: vision.statement, budget: vision.budget, resources: vision.resources })) : null, button("Edit", startEditing)) : null) : el("p", { class: "quiet" }, "No vision is recorded.")),
+          vision.approval === "suggested" ? el("p", { class: "quiet" }, `Suggested by ${vision.statedBy}. It does not count until you approve it.`) : isVisionSigned(document(), vision) ? null : el("p", { class: "quiet unsigned" }, "The file says this is approved, but the approval is not verified here. Read it, and approve it if it is right."),
+          editable ? el("div", { class: "chips" }, vision.approval === "suggested" || !isVisionSigned(document(), vision) ? button("Approve", () => apply({ op: "set_vision", text: vision.statement, budget: vision.budget, resources: vision.resources })) : null, button("Edit", startEditing)) : null) : el("p", { class: "quiet" }, "No vision is recorded.")),
       total ? el("div", { class: "vision-counts" }, el("div", { class: "chips" }, ...(Object.keys(REQUIREMENT_STATES) as RequirementState[]).filter(state => counts[state]).map(state => el("span", { class: `badge requirement-${state}`, title: REQUIREMENT_STATES[state].detail }, `${counts[state]} ${REQUIREMENT_STATES[state].label.toLowerCase()}`))),
         el("button", { type: "button", class: "text-button", onclick: () => ctx.play(explainVision(document())) }, icon("explain"), "Walk me through what is missing")) : "",
       total ? el("div", { class: "requirements" }, ...requirements.map(({ requirement, status }) => requirementRow(requirement, status))) : "",

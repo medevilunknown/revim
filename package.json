@@ -16,6 +16,7 @@
     "assets": "npm run build -w @revim/core -w @revim/editor && node scripts/build-assets.mjs --png",
     "benchmark": "npm run build && node scripts/benchmark.mjs",
     "benchmark:accuracy": "npm run build && node scripts/bench/run.mjs",
+    "break": "npm run build && node scripts/break/run.mjs",
     "benchmark:python": "npm run build && node scripts/bench/python.mjs",
     "benchmark:classes": "npm run build && node scripts/bench/classes.mjs",
     "benchmark:agents": "npm run build && node scripts/bench/agents.mjs",

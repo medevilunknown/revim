@@ -1,13 +1,13 @@
 // What was decided and learned, in the Vision panel and on a part. A note that no longer counts is never shown as if it did.
-import { MEMORY_KINDS, MEMORY_STATES, memoryStatus, type GraphEdit, type GraphIndex, type MemoryKind, type MemoryState, type RevimDocument, type RevimMemory } from "@revim/core";
+import { MEMORY_KINDS, MEMORY_STATES, isMemorySigned, memoryStatus, type GraphEdit, type GraphIndex, type MemoryKind, type MemoryState, type RevimDocument, type RevimMemory } from "@revim/core";
 import { el, icon } from "./dom.js";
 import { nodeTitle } from "./grammar.js";
 import type { InspectorContext } from "./inspector.js";
 import type { PanelParts } from "./vision.js";
 
 /** The looks of the matching requirement states, so that one colour means one thing. */
-const LOOK: Record<MemoryState, string> = { current: "verified", recheck: "recheck", lost: "broken", replaced: "planned", suggested: "suggested" };
-const ORDER: MemoryState[] = ["suggested", "recheck", "lost", "current", "replaced"];
+const LOOK: Record<MemoryState, string> = { current: "verified", recheck: "recheck", lost: "broken", replaced: "planned", suggested: "suggested", unsigned: "unsigned" };
+const ORDER: MemoryState[] = ["suggested", "unsigned", "recheck", "lost", "current", "replaced"];
 
 /** What a note says, whether it counts, and who said it when. */
 export function memorySummary(index: GraphIndex, note: RevimMemory): HTMLElement {
@@ -17,7 +17,7 @@ export function memorySummary(index: GraphIndex, note: RevimMemory): HTMLElement
     el("p", { class: "memory-text" }, note.text), note.why ? el("small", {}, `Because: ${note.why}`) : null, note.source ? el("small", {}, `Learned from: ${note.source}`) : null,
     el("small", {}, `${note.statedBy}, ${new Date(note.statedAt).toLocaleDateString()}`),
     changed && state !== "lost" ? el("small", { class: "cost-outdated" }, icon("history"), state === "current" ? "The code changed since. The decision still counts." : "The code changed since. Look again before you rely on it.") : null,
-    questionedBy.length ? el("small", { class: "cost-outdated" }, icon("unknown"), "A suggestion says otherwise and waits for you.") : null);
+    questionedBy.length ? el("small", { class: "cost-outdated" }, icon("unknown"), "Another note says otherwise and waits for you.") : null);
 }
 
 export function createMemoryPanel(parts: Pick<PanelParts, "section" | "nodeRow" | "capped">, ctx: InspectorContext, document: () => RevimDocument, index: () => GraphIndex) {
@@ -37,10 +37,12 @@ export function createMemoryPanel(parts: Pick<PanelParts, "section" | "nodeRow" 
     el("small", {}, "Saved in the map file, so everyone who has that file can read it. Your AI is told."),
     el("div", { class: "form-actions" }, save, el("button", { type: "button", class: "text-button", onclick: () => { close(); ctx.refresh(); } }, "Cancel")));
   function close(): void { open = false; target = null; problem.textContent = ""; }
+  /** Written by an AI, or approved by nobody this computer knows. */
+  const waits = (note: RevimMemory) => note.approval === "suggested" || !isMemorySigned(document(), note);
   function start(note: RevimMemory | null): void {
     open = true; target = note; problem.textContent = "";
     text.value = note?.text ?? ""; why.value = note?.why ?? ""; source.value = note?.source ?? ""; kind.value = note?.kind ?? "decision";
-    save.textContent = !note ? "Remember this" : note.approval === "suggested" ? "Save and approve" : "Save changes";
+    save.textContent = !note ? "Remember this" : waits(note) ? "Save and approve" : "Save changes";
     drawKind(); ctx.refresh(); text.focus();
   }
   kind.addEventListener("change", () => { drawKind(); drawLink(); });
@@ -53,7 +55,7 @@ export function createMemoryPanel(parts: Pick<PanelParts, "section" | "nodeRow" 
     if (!text.value.trim()) { text.focus(); return; }
     const selected = ctx.selectedNode(), values = { kind: kind.value as MemoryKind, why: why.value, source: source.value };
     // Wording that stayed the same is not a fresh look at the code.
-    const done = target ? apply({ op: "update_memory", id: target.id, ...values, ...(text.value.trim() === target.text ? {} : { text: text.value }), ...(target.approval === "suggested" ? { approved: true } : {}) })
+    const done = target ? apply({ op: "update_memory", id: target.id, ...values, ...(text.value.trim() === target.text ? {} : { text: text.value }), ...(waits(target) ? { approved: true } : {}) })
       : apply({ op: "add_memory", ...values, text: text.value, ...(selected ? { nodeIds: [selected.id] } : {}) });
     if (done) close();
     ctx.refresh();
@@ -61,14 +63,15 @@ export function createMemoryPanel(parts: Pick<PanelParts, "section" | "nodeRow" 
 
   function row(note: RevimMemory): Node {
     const { id } = note, { state, lostNodeIds } = memoryStatus(index(), note), selected = ctx.selectedNode(), replaced = (note.replaces ?? []).flatMap(old => document().memory?.filter(item => item.id === old) ?? []);
+    const gone = state === "lost" || state === "unsigned" && lostNodeIds.length > 0;
     const relink = selected && !note.nodeIds?.includes(selected.id);
     return el("div", { class: "cost memory", "data-memory": id }, memorySummary(index(), note),
       ...replaced.map(old => el("small", {}, `${state === "suggested" ? "Would replace" : "Replaces"}: ${old.text}`)),
       note.nodeIds?.length ? el("div", { class: "rows" }, ...note.nodeIds.map(nodeId => lostNodeIds.includes(nodeId) ? el("div", { class: "row static" }, icon("unknown"), el("span", {}, nodeId, el("small", {}, "No longer on the map"))) : parts.nodeRow(index().nodes.get(nodeId), nodeId, "about"))) : null,
       ctx.readOnly() ? null : el("div", { class: "chips" },
-        state === "suggested" && !lostNodeIds.length ? button("Approve", () => apply({ op: "update_memory", id, approved: true })) : null,
+        (state === "suggested" || state === "unsigned") && !lostNodeIds.length ? button("Approve", () => apply({ op: "update_memory", id, approved: true })) : null,
         state === "recheck" ? button("Still true", () => apply({ op: "update_memory", id, stillTrue: true })) : null,
-        relink ? button(state === "lost" ? `Now about ${nodeTitle(selected)}` : `Link ${nodeTitle(selected)}`, () => apply({ op: "update_memory", id, nodeIds: [...(note.nodeIds ?? []).filter(item => index().nodes.has(item)), selected.id], ...(state === "lost" ? { stillTrue: true } : {}) })) : null,
+        relink ? button(gone ? `Now about ${nodeTitle(selected)}` : `Link ${nodeTitle(selected)}`, () => apply({ op: "update_memory", id, nodeIds: [...(note.nodeIds ?? []).filter(item => index().nodes.has(item)), selected.id], ...(gone ? { stillTrue: true } : {}) })) : null,
         button("Edit", () => start(note)), button(state === "suggested" ? "Discard" : "Forget", () => apply({ op: "remove_memory", id }))));
   }
   /** The section of the Vision panel, or nothing when there is nothing to show or do. */

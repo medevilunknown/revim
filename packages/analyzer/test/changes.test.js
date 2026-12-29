@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GraphIndex, applyEdits, compareMaps, describeChangeset, requirementStatus } from "@revim/core";
+import { approvalsIn, hash, setApprovalCheck, GraphIndex, applyEdits, compareMaps, describeChangeset, requirementStatus } from "@revim/core";
 import { analyzeSources, mergeGeneratedDocument } from "../out/index.js";
 
 const files = {
@@ -86,10 +86,12 @@ test("identical differences share an id, and a map from an older Revim does not 
 });
 
 const person = { author: "Ada", reason: "", actor: "person" };
-const confirmed = () => applyEdits(scan(files), [
+const signAll = document => { for (const item of approvalsIn(document)) item.holder.signature = { key: "ada", at: "2026-01-01", value: hash(item.statement) }; return document; };
+setApprovalCheck((statement, signature) => signature.value === hash(statement));
+const confirmed = () => signAll(applyEdits(scan(files), [
   { op: "add_requirement", id: "r", title: "Save orders", criteria: ["An order is saved"], nodeIds: ["file:src/orders/create.ts"] },
   { op: "check_criterion", id: "r", criterionId: "criterion-1", sources: [{ path: "src/orders/create.test.ts" }] },
-  { op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }], person).document;
+  { op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }], person).document);
 const stateAfter = edits => { const before = confirmed(); const after = scan({ ...files, ...edits }, before); return [requirementStatus(new GraphIndex(after), after.requirements[0]).state, compareMaps(before, after).requirements[0]?.effect]; };
 test("a confirmation stops holding when the code or the linked test changes, and not for a comment", () => {
   assert.deepEqual(stateAfter({}), ["verified", undefined]);
@@ -102,7 +104,7 @@ test("a confirmation stops holding when the code or the linked test changes, and
 test("a confirmation recorded by an older Revim still holds until its shape changes", () => {
   const older = confirmed();
   for (const node of older.nodes) for (const source of node.sources ?? []) delete source.fingerprint;
-  const again = applyEdits(older, [{ op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }], person).document;
+  const again = signAll(applyEdits(older, [{ op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }], person).document);
   assert.doesNotMatch(again.requirements[0].criteria[0].basis, /^2:/);
   const after = scan(files, again);
   assert.equal(requirementStatus(new GraphIndex(after), after.requirements[0]).state, "verified");

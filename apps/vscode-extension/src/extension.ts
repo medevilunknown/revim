@@ -1,13 +1,14 @@
 import * as vscode from "vscode";
 import * as path from "path";
 import { parseRevim, serializeRevim, validateRevim } from "@revim/format";
-import { ENGINEERING, findContradictions, applyEdits, coverageWarning, proposedChanges, formatReference, validateExplanation, type RevimDocument, type RevimExplanation } from "@revim/core";
+import { ENGINEERING, findContradictions, applyEdits, coverageWarning, proposedChanges, formatReference, validateExplanation, type RevimDocument, type RevimExplanation, type RevimSignature } from "@revim/core";
 import { CONFIG_GLOB, LANGUAGE_FOLDER, LANGUAGE_NAMES, MAX_FORMAT_FILES, MAX_SOURCE_FILES, SOURCE_GLOB, isCompatibleDocument, isIgnoredPath } from "@revim/analyzer";
 import type { AgentMode, Snapshot, WorkAnswer, WorkEvent } from "@revim/editor";
 import { randomBytes, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { describeInventory, inventory } from "../../../packages/cli/src/resources";
 import { isAgentMode, registerAgentSupport } from "./agent";
+import { Approvals } from "./approvals";
 import { Assistant, isReadable } from "./ai";
 import { Conversation } from "./conversation";
 import { Voice } from "./voice";
@@ -38,7 +39,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
   }
   private readonly pendingExplanations = new Map<string, RevimExplanation>();
 
-  constructor(private readonly context: vscode.ExtensionContext, private readonly assistant: Assistant, private readonly connections: Connections) {}
+  constructor(private readonly context: vscode.ExtensionContext, private readonly assistant: Assistant, private readonly connections: Connections, private readonly approvals: Approvals) {}
 
   /** Plays an explanation in the editor showing this map, opening it first when needed. */
   async explain(uri: vscode.Uri, explanation: RevimExplanation): Promise<void> {
@@ -73,6 +74,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
       ]
     };
 
+    await this.approvals.ready;
     const key = document.uri.toString();
     const historyKey = `revim.history:${key}`;
     const panels = this.panels.get(key) ?? new Set();
@@ -85,6 +87,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         undoable,
         document: parsed.document,
         error: parsed.error,
+        seals: parsed.document ? this.approvals.seals(parsed.document) : [],
         revision: gitRevision(document.uri)
       });
     };
@@ -208,6 +211,10 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
     const changeSubscription = vscode.workspace.onDidChangeTextDocument(event => {
       if (event.document.uri.toString() === document.uri.toString()) updateWebview();
     });
+    const trustChanges = this.approvals.onDidChange(updateWebview);
+    const remembered = new Map<string, RevimSignature>();
+    /** Edits are saved in the order they were made, also when the first one has to wait for the key. */
+    let saving: Promise<unknown> = Promise.resolve();
     const liveSync = watchArchitecture(document, webviewPanel);
     const folder = projectFolder(document.uri);
     const project = folder && new Project(this.context, folder, path.posix.relative(folder.path, document.uri.path));
@@ -217,6 +224,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
     recordWatcher?.onDidChange(sendRecords); recordWatcher?.onDidCreate(sendRecords);
     webviewPanel.onDidDispose(() => {
       changeSubscription.dispose();
+      trustChanges.dispose();
       if (work) void vscode.window.showInformationMessage("Claude Code stopped because its map was closed. Changes made so far are still in your files.");
       closed = true;
       asking?.abort();
@@ -306,7 +314,10 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
           void vscode.window.showWarningMessage(`Revim rejected an invalid edit: ${validation.errors[0]}`);
           return;
         }
-        await replaceDocument(document, serializeRevim(message.document as RevimDocument));
+        const edited = message.document as RevimDocument, named = Array.isArray(message.approvals) ? (message.approvals as unknown[]).filter((item): item is string => typeof item === "string") : [];
+        const save = saving.then(async () => { await this.approvals.sign(edited, named, remembered); await replaceDocument(document, serializeRevim(edited)); });
+        saving = save.catch(() => undefined);
+        await save;
         return;
       }
       if (message?.type === "openSource") {
@@ -614,14 +625,16 @@ async function showFirstMaps(context: vscode.ExtensionContext): Promise<void> {
 export function activate(context: vscode.ExtensionContext): void {
   const assistant = new Assistant(context);
   const connections = new Connections(context, assistant);
-  const provider = new RevimEditorProvider(context, assistant, connections);
+  const approvals = new Approvals(context);
+  const provider = new RevimEditorProvider(context, assistant, connections, approvals);
   registerAgentSupport(context, () => void connections.check(), () => assistant.claudeModels());
   const outline = new ArchitectureOutline();
   const updater = new Updater(context);
   updater.start();
   const watcher = vscode.workspace.createFileSystemWatcher("**/*.revim");
   context.subscriptions.push(
-    connections, updater,
+    connections, updater, approvals,
+    vscode.commands.registerCommand("revim.approvalKeys", async () => { try { await approvals.manage(); } catch (error) { void vscode.window.showWarningMessage(`Revim: ${errorMessage(error)}`); } }),
     vscode.commands.registerCommand("revim.checkForUpdates", async () => {
       try { void vscode.window.showInformationMessage(await updater.check()); } catch (error) { void vscode.window.showWarningMessage(`Revim could not update: ${errorMessage(error)}`); }
     }),

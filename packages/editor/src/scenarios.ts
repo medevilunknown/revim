@@ -1,5 +1,5 @@
 // "What if" in the Costs section: a person's quantities applied to the recorded prices.
-import { compareScenarios, mattersLine, scenarioTotal, type GraphEdit, type RevimCost, type RevimDocument, type RevimScenario, type ScenarioResult, type ScenarioUse } from "@revim/core";
+import { compareScenarios, isScenarioSigned, mattersLine, scenarioTotal, type GraphEdit, type RevimCost, type RevimDocument, type RevimScenario, type ScenarioResult, type ScenarioUse } from "@revim/core";
 import { el } from "./dom.js";
 import type { InspectorContext } from "./inspector.js";
 
@@ -35,7 +35,7 @@ export function createScenarios(ctx: InspectorContext, document: () => RevimDocu
     const parts = costs.filter(cost => cost.kind !== "allocated").map(cost => { const box = el("input", { type: "checkbox" }); box.checked = !scenario?.without?.includes(cost.id); return { cost, box }; });
     rows.replaceChildren(...prices.map(row => row.node), el("details", { class: "cost-more" }, el("summary", {}, "Which costs are part of it"), el("div", { class: "form" }, ...parts.map(({ cost, box }) => check(cost.title, box)))));
     read = () => ({ uses: prices.map(row => row.read()).filter((use): use is ScenarioUse => Boolean(use)), without: parts.filter(({ box }) => !box.checked).map(({ cost }) => cost.id) });
-    save.textContent = !scenario ? "Add scenario" : scenario.approval === "suggested" ? "Save and approve" : "Save changes";
+    save.textContent = !scenario ? "Add scenario" : scenario.approval === "suggested" || !isScenarioSigned(document(), scenario) ? "Save and approve" : "Save changes";
     ctx.refresh(); title.focus();
   }
   form.addEventListener("submit", event => {
@@ -46,15 +46,15 @@ export function createScenarios(ctx: InspectorContext, document: () => RevimDocu
   });
 
   function row(result: ScenarioResult, lowest: boolean): Node {
-    const { id } = result, scenario = document().scenarios!.find(item => item.id === id)!, suggested = result.approval === "suggested", matters = mattersLine(result);
+    const { id } = result, scenario = document().scenarios!.find(item => item.id === id)!, suggested = result.approval === "suggested", unsigned = result.approvalVerified === false, matters = mattersLine(result);
     return el("div", { class: "cost scenario", "data-scenario": id }, el("h4", {}, result.title),
       el("div", { class: "cost-head" }, el("b", {}, scenarioTotal(result).replace(/^./, first => first.toUpperCase())), el("span", { class: "badge cost-estimated", title: "Assumed quantities applied to recorded amounts." }, "Estimated"),
         lowest ? el("span", { class: "badge", title: "It costs less than each other scenario, for every quantity in its range." }, "Lowest") : null,
-        suggested ? el("span", { class: "badge requirement-suggested", title: "Check its quantities before you rely on it." }, "Suggested") : null),
+        suggested ? el("span", { class: "badge requirement-suggested", title: "Check its quantities before you rely on it." }, "Suggested") : unsigned ? el("span", { class: "badge requirement-unsigned", title: "The file says this is approved, but no key that this computer trusts has signed it." }, "Not verified here") : null),
       result.text ? el("small", {}, `Assumes: ${result.text}`) : null, matters ? el("small", {}, matters) : null, ...result.notes.map(note => el("small", {}, note)),
       result.lines.length ? el("details", { class: "cost-more" }, el("summary", {}, `How it was worked out: ${result.lines.length}`), ...result.lines.map(line => el("small", {}, `${line.title}: ${line.amount}. ${line.how}. Source: ${line.source}`))) : null,
       result.leftOut.length ? el("details", { class: "cost-more" }, el("summary", {}, `Not counted: ${result.leftOut.length}`), ...result.leftOut.map(item => el("small", {}, `${item.title}: ${item.why}.`))) : null,
-      ctx.readOnly() ? null : el("div", { class: "chips" }, suggested ? button("Approve", () => apply({ op: "update_scenario", id, approved: true })) : null, button("Change quantities", () => start(scenario)), button(suggested ? "Discard" : "Remove", () => apply({ op: "remove_scenario", id }))));
+      ctx.readOnly() ? null : el("div", { class: "chips" }, suggested || unsigned ? button("Approve", () => apply({ op: "update_scenario", id, approved: true })) : null, button("Change quantities", () => start(scenario)), button(suggested ? "Discard" : "Remove", () => apply({ op: "remove_scenario", id }))));
   }
   /** Scenarios below the costs, or nothing when there is nothing to work with. */
   function block(): Node | null {

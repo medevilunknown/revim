@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeSources, mergeGeneratedDocument } from "../out/index.js";
-import { GraphIndex, applyEdits, memoryStatus } from "@revim/core";
+import { GraphIndex, applyEdits, memoryStatus, setApprovalCheck } from "@revim/core";
 
 const files = object => Object.entries(object).map(([path, content]) => ({ path, content }));
 const base = { "src/pay/card.ts": "export const charge = 1; export const refund = 2;", "src/pay/shop.ts": 'import { charge } from "./card"; import "react";', "src/pay/other.ts": "export const other = 1;" };
@@ -96,11 +96,13 @@ test("a cost survives reading the source again and follows a renamed file", () =
   assert.deepEqual(mergeGeneratedDocument(after, before).costs, [{ ...cost, nodeIds: ["file:src/pay/payment-card.ts"] }]);
 });
 
-test("a note about the code stops counting after a real change, also in a file that the code uses", () => {
+test("a note about the code stops counting after a real change, also in a file that the code uses", t => {
   const remember = document => applyEdits(document, [{ op: "add_memory", id: "m", kind: "fact", text: "A charge is final", nodeIds: ["file:src/pay.ts"] }], { author: "Ada", reason: "", actor: "person" }).document;
   const read = files => analyzeSources("P", Object.entries(files).map(([path, content]) => ({ path, content })), [], {});
   const sources = { "src/pay.ts": 'import { fee } from "./fee";\nexport function charge(n: number) { return n + fee(); }\n', "src/fee.ts": "export function fee() { return 2; }\nexport function other() { return 1; }\n" };
-  const before = remember(read(sources));
+  // The signature is accepted as it is. Whether the code changed is what counts here.
+  setApprovalCheck(() => true); t.after(() => setApprovalCheck(() => false));
+  const before = remember(read(sources)); before.memory[0].signature = { key: "k", at: "now", value: "v" };
   const state = changes => { const document = mergeGeneratedDocument(read({ ...sources, ...changes }), structuredClone(before)); return memoryStatus(new GraphIndex(document), document.memory[0]).state; };
   assert.equal(state({}), "current");
   assert.equal(state({ "src/pay.ts": `// Pays.\n${sources["src/pay.ts"].replace("return n", "return  n")}` }), "current", "a comment and spacing");

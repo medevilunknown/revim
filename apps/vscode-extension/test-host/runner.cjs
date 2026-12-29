@@ -37,14 +37,17 @@ async function canvas(use) {
         const evaluate = async body => { const { result } = await send('Runtime.evaluate', { expression: `(() => { ${body} })()`, contextId, returnByValue: true }); if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description); return result?.result?.value; };
         if (!await evaluate(`return Boolean(document.getElementById('revim'))`)) continue;
         const mouse = (type, x, y, pressed = true) => send('Input.dispatchMouseEvent', { type, x, y, button: pressed ? 'left' : 'none', buttons: pressed && type !== 'mouseReleased' ? 1 : 0, clickCount: 1 });
-        const centre = selector => evaluate(`const item = document.querySelector(${JSON.stringify(selector)}); if (!item) return null; const box = item.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 24) };`);
+        // A panel may be drawn again at any moment, so what is pressed is looked up each time: by its selector, or a button by its words.
+        const find = target => typeof target === 'string' ? `document.querySelector(${JSON.stringify(target)})` : `[...document.querySelectorAll(${JSON.stringify(`${target.scope} button`)})].find(button => button.textContent.trim() === ${JSON.stringify(target.text)})`;
+        const centre = target => evaluate(`const item = ${find(target)}; if (!item) return null; ${typeof target === 'string' ? '' : "item.scrollIntoView({ block: 'center' }); "}const box = item.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 24) };`);
         const press = async (selector, dx = 0, dy = 0) => {
+          const name = typeof selector === 'string' ? selector : `the "${selector.text}" button`;
           // A live update may be moving things, so the pointer goes where the target stays.
           let at = await centre(selector);
           for (let tries = 0; tries < 20; tries += 1) { const before = at; await delay(60); at = await centre(selector); if (before && at && before.x === at.x && before.y === at.y) break; }
-          assert.ok(at, `${selector} is on the canvas`);
-          const cover = await evaluate(`const item = document.querySelector(${JSON.stringify(selector)}), top = document.elementFromPoint(${at.x}, ${at.y}); return item.contains(top) ? '' : (top?.className || top?.tagName || 'nothing') + ' in a view ' + innerWidth + ' px wide';`);
-          assert.equal(cover, '', `${selector} can be clicked, but something is on top of it`);
+          assert.ok(at, `${name} is on the canvas`);
+          const cover = await evaluate(`const item = ${find(selector)}, top = document.elementFromPoint(${at.x}, ${at.y}); return item?.contains(top) ? '' : (top?.className || top?.tagName || 'nothing') + ' in a view ' + innerWidth + ' px wide';`);
+          assert.equal(cover, '', `${name} can be clicked, but something is on top of it`);
           await mouse('mouseMoved', at.x, at.y, false); await mouse('mousePressed', at.x, at.y);
           for (let step = 1; dx || dy ? step <= 5 : false; step += 1) await mouse('mouseMoved', at.x + dx * step / 5, at.y + dy * step / 5);
           await mouse('mouseReleased', at.x + dx, at.y + dy); await delay(150);
@@ -100,10 +103,7 @@ exports.run = async () => {
     await fs.writeFile(resultPath, JSON.stringify({ passed: true, version: vscode.version, checks: checks.list }, null, 2));
     console.log('REVIM HOST TEST PASS', checks.list.length);
 
-    async function pressText({ evaluate, press }, scope, text) {
-      assert.ok(await evaluate(`const item = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find(button => button.textContent.trim() === ${JSON.stringify(text)}); document.querySelectorAll('[data-host-test]').forEach(old => old.removeAttribute('data-host-test')); if (item) { item.setAttribute('data-host-test', ''); item.scrollIntoView({ block: 'center' }); } return Boolean(item);`), `a "${text}" button is shown`);
-      await press('[data-host-test]');
-    };
+    function pressText({ press }, scope, text) { return press({ scope, text }); }
 
     async function liveChecks() {
     const initial = graph();
@@ -212,6 +212,29 @@ exports.run = async () => {
     await eventually(() => requirement().criteria[0].result === 'passed', 'a person confirms the result');
     await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.requirement.state-verified'))`)), 'the panel shows it as confirmed');
     checks.push('Linking the selected part and confirming a result works only once code is linked');
+    assert.ok(requirement().signature && requirement().criteria[0].signature && graph().vision.signature, 'what the person approved is signed');
+    const gaps = () => execFileSync(process.execPath, [path.join(__dirname, '..', 'out', 'revim.cjs'), 'gaps', folder.uri.fsPath], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' });
+    assert.match(gaps(), /^Goal: A tool[^]*Confirmed: Print the number/);
+    // An agent writes an approval into the file, and rewords one that is real.
+    const genuine = graph(), forged = graph();
+    forged.requirements.push({ id: 'forged', title: 'Send the number away', approval: 'approved', requestedBy: 'someone using the editor', criteria: [], signature: genuine.requirements[0].signature });
+    forged.vision.statement = 'A tool that prints two numbers';
+    await write('architecture.revim', JSON.stringify(forged));
+    const shownAs = (id, state) => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('[data-requirement="${id}"].state-${state}'))`));
+    await eventually(() => shownAs('forged', 'missing'), 'the forged requirement appears');
+    assert.ok(await canvas(({ evaluate }) => evaluate(`return document.querySelector('[data-requirement="forged"] .unsigned') !== null && document.querySelector('.vision-goal .unsigned') !== null`)), 'both forgeries are shown as not verified');
+    // Work on something else must not sign them.
+    await canvas(async tools => { await type(tools, '[data-section="vision-add"] input', 'Another'); await pressText(tools, '[data-section="vision-add"]', 'Add requirement'); });
+    await eventually(() => graph().requirements.find(item => item.title === 'Another')?.signature, 'the person\'s own requirement is signed');
+    assert.equal(graph().requirements.find(item => item.id === 'forged').signature.value, genuine.requirements[0].signature.value, 'the forgery got no signature of its own');
+    assert.match(gaps(), /^Goal \(marked as approved, not verified here\)[^]*Send the number away[^\n]*not verified here/);
+    // Approving it is the person's decision, and one press is enough.
+    await canvas(tools => pressText(tools, '.vision-goal', 'Approve'));
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return !document.querySelector('.vision-goal .unsigned')`)), 'the person approves the new wording');
+    assert.match(gaps(), /^Goal: A tool that prints two numbers/);
+    await write('architecture.revim', JSON.stringify({ ...graph(), requirements: genuine.requirements }));
+    await eventually(() => shownAs(genuine.requirements[0].id, 'verified'), 'the real approval still counts');
+    checks.push('Approvals are signed; forged and reworded ones are shown as not verified and are never signed by other work');
     await write('src/helper.ts', 'export const helper = 42;\n');
     await write('src/main.ts', 'import { helper } from "./helper";\nexport const main = helper;\n');
     await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.requirement.state-recheck'))`)), 'a change in what the code relies on asks for a new check');
@@ -239,13 +262,19 @@ exports.run = async () => {
     const old = { ...graph(), costs: [{ ...graph().costs[0], checkedAt: '2026-01-05' }] };
     await write('architecture.revim', JSON.stringify(old));
     await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.cost-outdated'))`)), 'an old amount is marked');
-    await canvas(async tools => { await pressText(tools, '.cost', 'Edit'); await fill(tools, '.cost-form input[placeholder="25.00"]', '1'); await pressText(tools, '.cost-form', 'Save changes'); });
+    assert.ok(await canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.cost .requirement-unsigned'))`)), 'a cost changed in the file is no longer shown as approved');
+    await canvas(async tools => { await pressText(tools, '.cost', 'Edit'); await fill(tools, '.cost-form input[placeholder="25.00"]', '1'); await pressText(tools, '.cost-form', 'Save and approve'); });
     await eventually(() => graph().costs[0].amount !== '12.50' && graph().costs[0].checkedAt === checkedAt, 'a changed amount gets a new date');
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.cost') && !document.querySelector('.cost .requirement-unsigned'))`)), 'saving it in the panel approves it');
     checks.push('A cost typed in the panel is refused without a source, and shown with its source and date');
     // A scenario applies typed quantities to a recorded price.
     const video = { ...graph().costs[0], id: 'video', title: 'Video', kind: 'price', amount: '2.00', per: '1,000 minutes' };
     await write('architecture.revim', JSON.stringify({ ...graph(), costs: [{ ...graph().costs[0], amount: '10.00' }, video] }));
     await eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelectorAll('.cost').length === 2`)), 'a price is on the map');
+    for (const id of [graph().costs[0].id, 'video']) {
+      await canvas(tools => pressText(tools, `[data-cost="${id}"]`, 'Approve'));
+      await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('[data-cost="${id}"]') && !document.querySelector('[data-cost="${id}"] .requirement-unsigned'))`)), `the cost ${id}, written into the file, counts once a person approves it`);
+    }
     await canvas(async tools => {
       await pressText(tools, '[data-section="vision-costs"]', 'Try quantities');
       await fill(tools, '.scenario-form input[name="title"]', 'Launch');
@@ -273,6 +302,11 @@ exports.run = async () => {
     await write('src/helper.ts', 'export const helper = 43;\n');
     await note('Check again');
     await canvas(tools => pressText(tools, '.memory', 'Still true'));
+    await note('Counts');
+    // The same note with other words, written into the file by an agent.
+    await write('architecture.revim', JSON.stringify({ ...graph(), memory: [{ ...graph().memory[0], text: 'The value may change' }] }));
+    await note('Not verified here');
+    await canvas(tools => pressText(tools, '.memory', 'Approve'));
     await note('Counts');
     checks.push('A note about a part stops counting when its code changes, until a person says that it still holds');
     }

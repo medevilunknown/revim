@@ -98,7 +98,7 @@ test("a cost belongs to the parts it is linked to, and undo and removal keep tha
 
 test("every place that states an amount states its source and date with it", () => {
   const document = edit(base(), person, { ...invoice, nodeIds: ["file:db.ts"] }, { op: "add_cost", id: "e", title: "Video", kind: "price", amount: "1", currency: "USD", per: "1,000 minutes", source: "https://example.com/pricing", checkedAt: "2026-08-01" });
-  const lines = [compileContext(document, [{ type: "part", id: "file:db.ts" }], "Look").text, ...describeCosts(document, now).map(item => JSON.stringify(item)), ...document.costs.map(item => costLine(item, now))].join("\n").split("\n").filter(line => /25\.00|USD 1\b|"amount":"1"/.test(line));
+  const lines = [compileContext(document, [{ type: "part", id: "file:db.ts" }], "Look").text, ...describeCosts(document, now).map(item => JSON.stringify(item)), ...document.costs.map(item => costLine(document, item, now))].join("\n").split("\n").filter(line => /25\.00|USD 1\b|"amount":"1"/.test(line));
   assert.equal(lines.length, 5);
   for (const line of lines) assert.match(line, /Invoice 2026-12[^]*2026-12-01|example\.com\/pricing[^]*2026-08-01/, line);
   assert.match(describeCosts(document, now).find(item => item.id === "e").warning, /out of date/);

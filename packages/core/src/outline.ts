@@ -11,9 +11,10 @@ const files = (count: number) => `${count.toLocaleString("en")} ${count === 1 ? 
 const list = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0] ?? "";
 /** The warning a reader needs before trusting the map, or nothing when all code was read. */
 export function coverageWarning(coverage: RevimCoverage | undefined): string | undefined {
-  if (!coverage?.notRead.length) return undefined;
+  const cut = coverage?.limit ? `Only the first ${coverage.limit.toLocaleString("en")} source files were read; the rest are missing.` : undefined;
+  if (!coverage?.notRead.length) return cut && `This map is incomplete. ${cut}`;
   const total = coverage.notRead.reduce((sum, item) => sum + item.files, 0);
-  return `This map is incomplete. ${files(total)} ${total === 1 ? "is" : "are"} missing because Revim cannot read ${list(coverage.notRead.slice(0, 5).map(item => `${item.language} (${item.files.toLocaleString("en")})`))}${coverage.notRead.length > 5 ? " and other languages" : ""}.`;
+  return `This map is incomplete. ${files(total)} ${total === 1 ? "is" : "are"} missing because Revim cannot read ${list(coverage.notRead.slice(0, 5).map(item => `${item.language} (${item.files.toLocaleString("en")})`))}${coverage.notRead.length > 5 ? " and other languages" : ""}.${cut ? ` ${cut}` : ""}`;
 }
 export function coverageSummary(document: RevimDocument): string[] {
   const { coverage } = document, alone = document.nodes.filter(node => node.tags?.includes("unconnected")), of = (reason: string) => alone.filter(node => node.tags!.includes(`unconnected:${reason}`)).length;

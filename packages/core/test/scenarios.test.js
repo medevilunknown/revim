@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyEdits, applyPatch, compareScenarios, compileContext, createPatch, readUnit, scenarioLines, scenarioProblems } from "../out/index.js";
+import { applyEdits, applyPatch, compareScenarios, compileContext, createPatch, readUnit, scenarioLines, scenarioProblems, setApprovalCheck } from "../out/index.js";
 
 const now = new Date("2026-12-28T12:00:00Z");
-const cost = (id, more) => ({ id, title: id, kind: "price", amount: "2.00", currency: "USD", per: "1,000 minutes", source: "https://example.com/p", checkedAt: "2026-12-01", approval: "approved", statedBy: "You", ...more });
-const plan = (more) => ({ id: "s", title: "Launch", uses: [], approval: "approved", statedBy: "You", ...more });
-const run = (costs, ...scenarios) => compareScenarios({ costs, scenarios }, now);
+// These tests are about amounts, so every signature that is there is accepted.
+setApprovalCheck(() => true);
+const cost = (id, more) => ({ signature: { key: "ada", at: "2026-12-01", value: "x" }, id, title: id, kind: "price", amount: "2.00", currency: "USD", per: "1,000 minutes", source: "https://example.com/p", checkedAt: "2026-12-01", approval: "approved", statedBy: "You", ...more });
+const plan = (more) => ({ signature: { key: "ada", at: "2026-12-01", value: "x" }, id: "s", title: "Launch", uses: [], approval: "approved", statedBy: "You", ...more });
+const run = (costs, ...scenarios) => compareScenarios({ project: { name: "Sample" }, costs, scenarios }, now);
 const one = (costs, scenario) => run(costs, plan(scenario)).results[0];
 const month = result => result.totals.map(({ currency, month, monthHigh, once }) => ({ currency, month, ...(monthHigh ? { monthHigh } : {}), ...(once ? { once } : {}) }));
 
@@ -95,4 +97,14 @@ test("a scenario refuses quantities that are not numbers, costs that do not exis
 test("an agent gets the scenarios with the costs of the whole project", () => {
   const document = applyEdits(base(), [add, { op: "add_requirement", id: "r", title: "Cheap" }], person).document;
   assert.match(compileContext(document, [{ type: "requirement", id: "r" }], "Look").text, /Launch: about USD 2\.00 per month/);
+});
+
+test("an approval that nobody signed is not relied on", () => {
+  const used = { uses: [{ costId: "calls", units: "1000" }] };
+  const forged = one([cost("calls", { signature: undefined })], used);
+  assert.deepEqual(forged.totals, []); assert.match(forged.leftOut[0].why, /not verified here/); assert.equal(forged.complete, false);
+  const scenario = run([cost("calls")], plan({ ...used, signature: undefined })).results[0];
+  assert.equal(scenario.approvalVerified, false);
+  assert.match(scenarioLines(scenario).join("\n"), /Marked as approved, not verified here/);
+  assert.equal(one([cost("calls")], used).approvalVerified, true);
 });

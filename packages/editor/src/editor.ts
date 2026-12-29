@@ -1,6 +1,6 @@
 // The Revim canvas: rendering, navigation, live updates and the chrome around them.
 import { route, type Box, type End } from "./routing.js";
-import { GraphIndex, PROGRAM_FUNCTION, connectionsOf, findContradictions, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type CodeByPath, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
+import { GraphIndex, type GraphEdit, decidedBy, sealOf, setApprovalCheck, PROGRAM_FUNCTION, connectionsOf, findContradictions, QUESTIONS, INTENTS, compareMaps, currentFindings, formatReference, type CodeByPath, type FindingRun, type Intent, type PlacedFinding, type Reference, agentPrompt, applyEdits, applyPatch, requirementStatus, requirementsFor, canonicalJson, createPatch, type DocumentPatch, explainNode, layeredLayout, type ExplanationStep, type Question, type RevimDocument, type RevimNode, type RevimView } from "@revim/core";
 import { el, glyph, icon, iconButton, svg } from "./dom.js";
 import { CERTAINTY, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { History, compareGraphs, describeDiff } from "./history.js";
@@ -28,6 +28,8 @@ const OPENING = 0.38;
 const PORTAL_LIMIT = 8;
 /** Beyond these counts wires are drawn directly, which keeps dragging responsive. */
 const ROUTED_CARDS = 60, ROUTED_WIRES = 240;
+/** How far text may drift from its intended size while the zoom is moving. */
+const TEXT_DRIFT = 1.25;
 const DEFAULT_CLOSED = ["dependencies", "history", "appearance", "implementation"];
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
@@ -69,6 +71,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
   let liveSync = preferences.liveSync ?? true;
   let step: ExplanationStep | null = null;
   // Undo holds changes rather than whole documents, so it still works after the source has moved on.
+  let seals = new Set<string>();
   let undoStack: DocumentPatch[] = [], redoStack: DocumentPatch[] = [];
   let pending: string[] = [];
   let changed = new Map<string, "added" | "modified" | "removed">();
@@ -218,6 +221,19 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
   }
 
   // ---- Viewport -----------------------------------------------------------------------------
+  /** Text on far cards is sized against the zoom, and every new size lays out every card again. While the zoom is still
+   * moving the text therefore scales with the picture, and is sized again when it drifts too far or the zoom rests. */
+  let zooming: ReturnType<typeof setTimeout> | undefined, textSize = 0;
+  function sizeText(): void {
+    const next = Math.min(3.2, 1 / scale), drift = next / textSize;
+    if (next === textSize || zooming !== undefined && drift < TEXT_DRIFT && drift > 1 / TEXT_DRIFT) return;
+    textSize = next;
+    world.style.setProperty("--inverse", String(next));
+  }
+  function keepZooming(): void {
+    clearTimeout(zooming);
+    zooming = setTimeout(() => { zooming = undefined; sizeText(); }, 120);
+  }
   function applyTransform(): void {
     world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
     const grid = 24 * scale * (scale < TINY ? 4 : scale < FAR ? 2 : 1);
@@ -225,7 +241,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     shell.style.backgroundPosition = `${panX}px ${panY}px`;
     shell.classList.toggle("far", scale < FAR);
     shell.classList.toggle("tiny", scale < TINY);
-    world.style.setProperty("--inverse", String(Math.min(3.2, 1 / scale)));
+    sizeText();
     fitted = false;
     zoomLabel.textContent = `${Math.round(scale * 100)}%`;
     if (documentModel && !past) viewports.set(scopeId ?? "", { scale, x: panX, y: panY });
@@ -401,30 +417,39 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     }
   }
 
+  /** Where a wire runs now, as the `d` of its line and of its arrow head. */
+  function wireShape(edge: ViewEdge, sides: ReadonlyMap<string, "in" | "out">, avoid: Array<[string, Box]>): { path: string; head: string; label: { x: number; y: number } } | null {
+    const from = boxes.get(edge.source), to = boxes.get(edge.target);
+    if (!from || !to) return null;
+    // Portals sit outside the graph, so wires always meet the edge that faces it.
+    const inward = (id: string, normal: 1 | -1): 1 | -1 => sides.has(id) ? (sides.get(id) === "in" ? 1 : -1) : normal;
+    const start = pins.get(`${edge.source}|out:${edge.kind}`) ?? { x: from.width, y: from.height / 2 };
+    const end = pins.get(`${edge.target}|in:${edge.kind}`) ?? { x: 0, y: to.height / 2 };
+    const leaves = inward(edge.source, 1), arrives = inward(edge.target, -1);
+    const origin: End = { x: from.x + (leaves === 1 ? start.x || from.width : 0), y: from.y + start.y, side: leaves };
+    const x2 = to.x + (arrives === 1 ? to.width : 0) + arrives * 5, y2 = to.y + end.y;
+    const { path, label } = route(origin, { x: x2, y: y2, side: arrives }, avoid.filter(([id]) => id !== edge.source && id !== edge.target).map(([, box]) => box));
+    return { path, head: `M${x2 + 3 * arrives} ${y2 - 5}L${x2 - 5 * arrives} ${y2}L${x2 + 3 * arrives} ${y2 + 5}Z`, label };
+  }
+  const portalSides = () => new Map(view.portals.map(portal => [portal.id, portal.side]));
+  const obstacles = (): Array<[string, Box]> => boxes.size <= ROUTED_CARDS && view.edges.length <= ROUTED_WIRES ? [...boxes] : [];
+
   function drawWires(): void {
     wires.clear();
     const defs = svg("defs", {});
     const layer: SVGElement[] = [];
     const labels = view.edges.length <= 14;
-    const sides = new Map(view.portals.map(portal => [portal.id, portal.side]));
-    // Portals sit outside the graph, so wires always meet the edge that faces it.
-    const inward = (id: string, normal: 1 | -1): 1 | -1 => sides.has(id) ? (sides.get(id) === "in" ? 1 : -1) : normal;
-    const avoid = boxes.size <= ROUTED_CARDS && view.edges.length <= ROUTED_WIRES ? [...boxes] : [];
+    const sides = portalSides(), avoid = obstacles();
     for (const edge of view.edges) {
-      const from = boxes.get(edge.source), to = boxes.get(edge.target);
-      if (!from || !to) continue;
+      const shape = wireShape(edge, sides, avoid);
+      if (!shape) continue;
+      const { path, head, label } = shape;
       const meaning = relation(edge.kind);
-      const start = pins.get(`${edge.source}|out:${edge.kind}`) ?? { x: from.width, y: from.height / 2 };
-      const end = pins.get(`${edge.target}|in:${edge.kind}`) ?? { x: 0, y: to.height / 2 };
-      const leaves = inward(edge.source, 1), arrives = inward(edge.target, -1);
-      const origin: End = { x: from.x + (leaves === 1 ? start.x || from.width : 0), y: from.y + start.y, side: leaves };
-      const x2 = to.x + (arrives === 1 ? to.width : 0) + arrives * 5, y2 = to.y + end.y;
-      const { path, label } = route(origin, { x: x2, y: y2, side: arrives }, avoid.filter(([id]) => id !== edge.source && id !== edge.target).map(([, box]) => box));
       const group = svg("g", { class: `wire tone-${meaning.tone} ${edge.certainty}${index.nodes.get(edge.target)?.kind === "external" || edge.target.endsWith("group:external") ? " quiet" : ""}`, "data-edge-id": edge.id });
       const title = svg("title", {});
       title.textContent = `${nameOf(edge.source)} ${meaning.out} ${nameOf(edge.target)} (${CERTAINTY[edge.certainty].label.toLowerCase()})`;
       group.append(title, svg("path", { d: path, class: "hit" }), svg("path", { d: path, class: "line", ...(CERTAINTY[edge.certainty].dash ? { "stroke-dasharray": CERTAINTY[edge.certainty].dash } : {}) }),
-        svg("path", { d: `M${x2 + 3 * arrives} ${y2 - 5}L${x2 - 5 * arrives} ${y2}L${x2 + 3 * arrives} ${y2 + 5}Z`, class: "head" }));
+        svg("path", { d: head, class: "head" }));
       const text = svg("text", { x: label.x, y: label.y - 7, class: labels ? "label always" : "label" });
       text.textContent = edge.members.length > 1 ? `${meaning.out} (${edge.members.length})` : meaning.out;
       group.append(text);
@@ -433,6 +458,23 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       layer.push(group);
     }
     wireLayer.replaceChildren(defs, ...layer);
+  }
+  /** Follows a card that is being dragged. Only wires that run differently are touched. */
+  function moveWires(id: string): void {
+    const sides = portalSides(), avoid = obstacles();
+    for (const edge of view.edges) {
+      // Wires between other cards only change when they are routed around this one.
+      if (!avoid.length && edge.source !== id && edge.target !== id) continue;
+      const group = wires.get(edge.id), shape = group && wireShape(edge, sides, avoid);
+      if (!group || !shape) continue;
+      const line = group.querySelector(".line")!, head = group.querySelector(".head")!;
+      if (line.getAttribute("d") === shape.path && head.getAttribute("d") === shape.head) continue;
+      line.setAttribute("d", shape.path);
+      group.querySelector(".hit")!.setAttribute("d", shape.path);
+      head.setAttribute("d", shape.head);
+      const text = group.querySelector(".label")!;
+      text.setAttribute("x", String(shape.label.x)); text.setAttribute("y", String(shape.label.y - 7));
+    }
   }
   const nameOf = (id: string) => { const node = index.nodes.get(id.replace(/^portal:/, "")); return node ? nodeTitle(node) : id; };
 
@@ -461,8 +503,9 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       const order = explained?.order.get(id);
       if (number) { number.hidden = order === undefined; number.textContent = order === undefined ? "" : String(order); }
     }
-    for (const [id, element] of wires) {
-      const edge = view.edges.find(item => item.id === id)!;
+    for (const edge of view.edges) {
+      const id = edge.id, element = wires.get(id);
+      if (!element) continue;
       const active = edge === chosenEdge || picked.has(id) || edge.source === anchor || edge.target === anchor || (explained?.edges.has(id) ?? false);
       element.classList.toggle("active", active);
       element.classList.toggle("dim", !active && Boolean(anchor || chosenEdge || explained?.dim));
@@ -614,29 +657,30 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
   }
 
   // ---- Editing ------------------------------------------------------------------------------
-  function commit(change: (document: RevimDocument) => void): void {
+  function commit(change: (document: RevimDocument) => void, approvals: string[] = []): void {
     if (!documentModel || readOnly()) return;
     const before = JSON.stringify(documentModel);
     const next = JSON.parse(before) as RevimDocument;
     change(next);
-    if (JSON.stringify(next) === before) return;
-    undoStack = [...undoStack, createPatch(documentModel, next)].slice(-100);
-    redoStack = [];
-    adopt(next);
+    const same = JSON.stringify(next) === before;
+    // Approving again what the file already calls approved changes no word, but it still has to be signed.
+    if (same && !approvals.length) return;
+    if (!same) { undoStack = [...undoStack, createPatch(documentModel, next)].slice(-100); redoStack = []; }
+    adopt(next, approvals);
   }
   /** Edits made here come from a person, which is what lets them approve and confirm. */
   function change(edits: Parameters<typeof applyEdits>[1]): string | undefined {
     if (!documentModel || readOnly()) return "This view is read-only.";
     const { document: next, errors } = applyEdits(documentModel, edits, { author: "someone using the editor", reason: "Edited in the Vision panel", actor: "person" });
     if (!next) return errors.map(error => error.replace(/^edits\[\d+\]: /, "")).join("; ");
-    commit(document => { Object.assign(document, next); for (const key of ["vision", "requirements", "costs", "scenarios", "memory"] as const) if (!next[key]) delete document[key]; });
+    commit(document => { Object.assign(document, next); for (const key of ["vision", "requirements", "costs", "scenarios", "memory"] as const) if (!next[key]) delete document[key]; }, decidedBy(edits as GraphEdit[], documentModel, next));
     return undefined;
   }
-  function adopt(next: RevimDocument): void {
+  function adopt(next: RevimDocument, approvals: string[] = []): void {
     documentModel = next;
     // Hosts may reorder keys when they save, so echoes are recognised by content.
     pending.push(canonicalJson(next));
-    host.post({ type: "edit", document: next });
+    host.post({ type: "edit", document: next, ...(approvals.length ? { approvals } : {}) });
     render();
     refreshInspector();
   }
@@ -689,7 +733,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       if (!moved) { moved = true; element.setPointerCapture(event.pointerId); element.classList.add("dragging"); }
       box.x = Math.round(origin.left + dx / scale); box.y = Math.round(origin.top + dy / scale);
       place(element, box.x, box.y);
-      drawWires(); decorate();
+      moveWires(node.id);
     };
     const end = (next: PointerEvent) => {
       window.removeEventListener("pointermove", move);
@@ -930,6 +974,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     const rect = shell.getBoundingClientRect();
     if (event.shiftKey && !event.ctrlKey) { panX -= event.deltaX || event.deltaY; applyTransform(); return; }
     const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+    keepZooming();
     zoomAt(scale * Math.exp(-clamp(delta, -120, 120) * (event.ctrlKey ? 0.008 : 0.0016)), event.clientX - rect.left, event.clientY - rect.top);
   }, { passive: false });
   shell.addEventListener("pointerdown", event => {
@@ -1022,8 +1067,18 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     setStatus(liveSync ? "current" : "paused", liveSync ? "Watching source files" : "Live analysis paused");
     persist();
   }
+  /** Takes over what the host found to be signed. True when that changes what is shown. */
+  function receiveSeals(next: string[] | undefined): boolean {
+    if (!next || next.length === seals.size && next.every(item => seals.has(item))) return false;
+    seals = new Set(next);
+    const known = seals;
+    setApprovalCheck((statement, signature) => known.has(sealOf(statement, signature)));
+    return true;
+  }
   function receiveDocument(message: Extract<HostMessage, { type: "document" }>): void {
     revision = message.revision;
+    const resealed = message.document !== null && receiveSeals(message.seals);
+    const redraw = () => { if (resealed && documentModel) { render(); refreshInspector(); } };
     if (!message.document) {
       // A half-typed document should not erase the picture the reader is using.
       if (documentModel) setStatus("error", "Document has an error. Showing the last valid version.");
@@ -1032,11 +1087,11 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
     }
     const text = canonicalJson(message.document);
     const echo = pending.lastIndexOf(text);
-    if (echo >= 0) { pending = pending.slice(echo + 1); return; }
+    if (echo >= 0) { pending = pending.slice(echo + 1); redraw(); return; }
     pending = [];
     const first = documentModel === null;
     const incoming = message.document;
-    if (!first && text === canonicalJson(documentModel)) return;
+    if (!first && text === canonicalJson(documentModel)) { redraw(); return; }
     const diff = documentModel ? compareGraphs(documentModel, incoming) : undefined;
     const previousBoxes = new Map([...boxes].map(([id, box]) => [id, { x: box.x, y: box.y }]));
     const leaving = diff?.nodes.removed.map(id => cards.get(id)).filter((item): item is HTMLElement => Boolean(item)) ?? [];
@@ -1103,7 +1158,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
   setDistraction(distraction);
   host.post({ type: "ready" });
   return {
-    follow: viewport => { following = true; ({ scale, x: panX, y: panY } = viewport); applyTransform(); following = false; },
+    follow: viewport => { following = true; if (viewport.scale !== scale) keepZooming(); ({ scale, x: panX, y: panY } = viewport); applyTransform(); following = false; },
     // A group that did not exist yet has nothing to show, so its nearest known container is shown instead.
     show: id => { following = true; enter(id !== null && index.nodes.has(id) ? id : null); following = false; }
   };

@@ -30,6 +30,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: docker pull node:${{ matrix.node }}-bookworm-slim && echo REVIM_REQUIRE_SANDBOX=1 >> "$GITHUB_ENV"
       - run: npm run check
+      # Not tried on Windows yet, where a process is stopped in another way.
+      - if: runner.os != 'Windows'
+        run: node scripts/break/run.mjs
       - run: npm run docs:check
 
   # Opens the extension in a real VS Code and clicks inside the canvas.

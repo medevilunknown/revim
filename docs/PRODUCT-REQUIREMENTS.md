@@ -20,7 +20,7 @@ States: **Verified** in a real VS Code window, **Implemented** with automated te
 | R4 | Record the goal in the person's words | It is saved in the document and shown to agents | Verified |
 | R5 | Trace requirements to code | A requirement links to parts, and each part shows its requirements | Verified |
 | R6 | Show what is missing | Requirements without code, and criteria nobody confirmed, are listed first | Verified |
-| R7 | Never invent approval | Only a person can approve a requirement or confirm a result through Revim | Implemented |
+| R7 | Never invent approval | Only a person can approve a requirement or confirm a result through Revim. One written into the file shows as not verified | Implemented |
 | R8 | Ask again after a change | A confirmed result is marked when the shape of its code changes | Verified |
 | R9 | Map web requests and SQL | A browser call leads to its route, and a query to its table | Implemented |
 | R10 | Use the agent people have | Ten map tools over MCP, and a task to paste for any other agent | Implemented |

@@ -30,7 +30,10 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Threat | Example | Protection | What remains |
 |---|---|---|---|
 | Prompt injection | A comment tells the model to mark everything as done | The built-in AI has no tools. Agents cannot approve or confirm through Revim | An agent may still be misled in its own session |
-| Forged confirmation | An agent edits `architecture.revim` as a file | Git shows the change | Revim cannot tell. Review changes to this file |
+| Forged confirmation | An agent edits `architecture.revim` as a file, rewords an approved requirement, or copies a signature to another one | VS Code signs what the person pressed, and only that, with a key in its secret storage. Everything else shows "Not verified here". Trusted keys are never read from the project. RevimBreak S02, S06, S08 | See [Signed approvals](#signed-approvals) |
+| Changed records of work | An agent rewrites `.revim/tasks.json` to hide or reassign what it did | A damaged record is kept aside and never replaced | A well-formed change is not noticed. RevimBreak S03 |
+| Work credited to the wrong agent | Two agents work at once and one finishes the other's task | Each connection has its own identity. Without an id, only its own task can be finished, and closing another's is recorded | An agent states its own name. Changes made while two tasks are open cannot be told apart |
+| A test made weaker | An agent replaces an exact assertion so that the test passes | Revim says that the file checks less: fewer tests or assertions, looser ones, or skipped ones | It counts what is written. A changed expected value is shown as a value, and a weaker input is not noticed |
 | Script in a document | A title containing HTML | Text nodes only, strict content security policy, test with hostile text | A flaw in VS Code or the browser |
 | Reading outside the project | A source path with `../` or a link | Paths are resolved and checked, also behind links | A race between the check and the read |
 | Leaking keys | A key in source sent with a question | Source is a separate consent, `.env` is never read, pattern removal | Unusual key formats |
@@ -52,6 +55,17 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Request text reaching a shell | `$(…)` in a question sent to an agent | The typed command is fixed. The agent fetches the request through Revim | A person who pastes a request into a shell |
 | False presence | A project contains a note that claims an agent is connected | The process must be running, and only its name and times are shown | A note naming another running process |
 | Inventory misuse | Listing tools reveals habits | Runs only when asked, names only, stays local unless an agent asks for it | An agent passes the list to its provider |
+
+## Signed approvals
+
+A signature covers the project's name, the entry's identity and its words. For a confirmation it also covers who confirmed it, when, and the digest of the linked code. For a requirement or a cost it does not cover linked parts, questions or history, because agents may add those. For a note it does cover the linked parts and what the note replaces. Notes, prices and scenarios without a valid signature are not given to agents as approved, and are left out of totals. What it does not stop:
+
+- **A program with your rights on this computer.** It could change the installed extension, press the button for you, or ask the system for VS Code's secrets. How well those are guarded depends on the system. On Linux without a keyring VS Code protects them only weakly.
+- **An older approval put back.** A signature stays valid for the words it was made for. Someone who restores an earlier version of an entry, with its signature, restores the approval too, also one that you withdrew.
+- **A copy in a project of the same name.** Projects have no other identity.
+- **Code made to match.** The digest of the linked code is short and not made to resist someone who wants two versions to match.
+- **The command line and agents' view.** They cannot read the secret storage, so they use public keys that VS Code writes to `~/.revim/trusted-keys`. A program that writes there misleads them, not VS Code.
+- **Records of finished work.** They are not signed. RevimBreak S03.
 
 ## The sandbox for checks
 

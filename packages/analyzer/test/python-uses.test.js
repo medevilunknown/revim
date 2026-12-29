@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyEdits, basisHolds, GraphIndex, requirementBasis, requirementStatus } from "@revim/core";
+import { applyEdits, basisHolds, GraphIndex, requirementBasis, requirementStatus, setApprovalCheck } from "@revim/core";
 import { analyzeSources, codeChanges, mergeGeneratedDocument } from "../out/index.js";
 import { readPythonFlow } from "../out/pyflow.js";
 
@@ -49,8 +49,11 @@ test("a changed Python value and method name who uses them", () => {
 const confirmed = () => applyEdits(read(app).document, [{ op: "add_requirement", id: "r", title: "Commission is 5", criteria: ["Five"], nodeIds: ["file:shop/late.py"] }, { op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }], { author: "Ada", reason: "", actor: "person" }).document;
 const later = (before, edits) => mergeGeneratedDocument(read({ ...app, ...edits }).document, before);
 const stateOf = document => requirementStatus(new GraphIndex(document), document.requirements[0]).state;
-test("a confirmation goes stale when a Python value it uses changes in another file, and only then", () => {
-  const before = confirmed();
+test("a confirmation goes stale when a Python value it uses changes in another file, and only then", t => {
+  // The signature is accepted as it is. Whether the code changed is what counts here.
+  setApprovalCheck(() => true); t.after(() => setApprovalCheck(() => false));
+  const before = confirmed(), [requirement] = before.requirements;
+  requirement.signature = requirement.criteria[0].signature = { key: "k", at: "now", value: "v" };
   assert.equal(stateOf(before), "verified");
   assert.equal(stateOf(later(before, { "shop/config.py": app["shop/config.py"].replace("5", "8") })), "recheck");
   assert.equal(stateOf(later(before, { "shop/config.py": app["shop/config.py"].replace('"Shop"', '"Store"') })), "verified");

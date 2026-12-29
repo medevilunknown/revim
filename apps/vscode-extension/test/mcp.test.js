@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const readline = require("node:readline");
 const { spawn, spawnSync } = require("node:child_process");
+const { createHash, generateKeyPairSync, sign } = require("node:crypto");
 const server = path.join(__dirname, "..", "out", "revim.cjs");
 
 function project(t) {
@@ -43,6 +44,16 @@ function connect(t, folder, { modern = false, name = "Test Agent" } = {}) {
     return result.isError ? { failed: true, text } : JSON.parse(text);
   };
   return { request, start, call, child };
+}
+/** Stands in for the person in VS Code, on a computer that knows their key. Written separately from Revim, so that both have to agree on the format. */
+function approver(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "revim-home-")), before = process.env.REVIM_HOME;
+  process.env.REVIM_HOME = home;
+  t.after(() => { if (before === undefined) delete process.env.REVIM_HOME; else process.env.REVIM_HOME = before; fs.rmSync(home, { recursive: true, force: true }); });
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519"), key = publicKey.export({ format: "der", type: "spki" });
+  const id = createHash("sha256").update(key).digest("hex").slice(0, 32), at = "2026-01-01T00:00:00.000Z";
+  fs.mkdirSync(path.join(home, "trusted-keys")); fs.writeFileSync(path.join(home, "trusted-keys", `${id}.json`), JSON.stringify([{ name: "Owner", key: key.toString("base64") }]));
+  return (...statement) => ({ key: id, at, value: sign(null, Buffer.from(`revim-approval-1\n${id}\n${at}\n${JSON.stringify(statement)}`), privateKey).toString("base64") });
 }
 const read = folder => JSON.parse(fs.readFileSync(path.join(folder, "architecture.revim"), "utf8"));
 
@@ -151,7 +162,7 @@ test("an agent can suggest and link requirements but cannot approve or confirm t
   assert.equal(goal.requirements[0].state, "suggested");
   assert.match((await edit([{ op: "update_requirement", id: "r", approved: true }])).text, /only a person/);
   assert.match((await edit([{ op: "check_criterion", id: "r", criterionId: "criterion-1", result: "passed" }])).text, /only a person/);
-  // The way a person approves it in the editor.
+  // An approval written into the file, without the signature that VS Code adds when a person approves.
   const file = path.join(folder, "architecture.revim");
   const document = read(folder);
   document.requirements[0].approval = "approved";
@@ -159,14 +170,15 @@ test("an agent can suggest and link requirements but cannot approve or confirm t
   assert.equal((await edit([{ op: "check_criterion", id: "r", criterionId: "criterion-1", sources: [{ path: "src/pay.test.ts", line: 1 }] }])).applied, true);
   await call("revim_refresh");
   goal = await call("revim_vision");
-  assert.equal(goal.requirements[0].state, "unverified");
+  assert.equal(goal.requirements[0].state, "unsigned");
+  assert.equal(goal.requirements[0].approvalVerified, false);
   assert.equal(goal.requirements[0].criteria[0].state, "test-linked");
   // A renamed file keeps its requirement; a deleted one is reported as lost.
   fs.renameSync(path.join(folder, "src", "pay.ts"), path.join(folder, "src", "payments.ts"));
   for (const name of ["main.ts", "pay.test.ts"]) fs.writeFileSync(path.join(folder, "src", name), fs.readFileSync(path.join(folder, "src", name), "utf8").replace("./pay", "./payments"));
   await call("revim_refresh");
   const after = (await call("revim_vision")).requirements[0];
-  assert.ok(after.state === "unverified" && after.nodeIds[0] === "file:src/payments.ts" || after.state === "broken" && after.lostNodeIds[0] === "file:src/pay.ts", JSON.stringify(after));
+  assert.ok(after.state === "unsigned" && after.nodeIds[0] === "file:src/payments.ts" || after.state === "broken" && after.lostNodeIds[0] === "file:src/pay.ts", JSON.stringify(after));
   const gaps = spawnSync(process.execPath, [server, "gaps", folder], { encoding: "utf8" });
   assert.match(gaps.stdout, /Goal \(suggested, not approved\): Take payments/);
   assert.match(gaps.stdout, /A second click does not charge again/);
@@ -278,10 +290,11 @@ test("an agent reads costs with their source and date, and can only suggest one"
 });
 
 test("an agent suggests a scenario, and gets the sum with its assumptions instead of working it out", async t => {
-  const folder = project(t), { start, call } = connect(t, folder);
+  const approve = approver(t), folder = project(t), { start, call } = connect(t, folder);
   await start(); await call("revim_refresh");
   const file = path.join(folder, "architecture.revim"), map = JSON.parse(fs.readFileSync(file, "utf8"));
   const price = { id: "fee", title: "Card fees", kind: "price", amount: "0.25", currency: "EUR", per: "payment", source: "https://example.com/fees", checkedAt: new Date().toISOString().slice(0, 10), approval: "approved", statedBy: "You" };
+  price.signature = approve("cost", map.project.name, price.id, price.title, price.kind, null, price.amount, price.currency, price.per, null, null, null, null, price.source, price.checkedAt, price.statedBy);
   fs.writeFileSync(file, JSON.stringify({ ...map, costs: [price] }));
   const scenario = { op: "add_scenario", title: "Launch", people: "200", uses: [{ costId: "fee", units: "3", each: true, why: "last month" }] };
   assert.match((await call("revim_edit", { edits: [{ ...scenario, uses: [{ costId: "fee", units: "lots" }] }], reason: "x" })).text, /plain number/);
@@ -293,7 +306,7 @@ test("an agent suggests a scenario, and gets the sum with its assumptions instea
 });
 
 test("what one agent learns reaches the next once a person approves it, and stops when the code changes", async t => {
-  const folder = project(t), first = connect(t, folder, { name: "First Agent" });
+  const approve = approver(t), folder = project(t), first = connect(t, folder, { name: "First Agent" });
   await first.start();
   await first.call("revim_refresh");
   assert.match((await first.call("revim_memory")).note, /Nothing is recorded/);
@@ -305,9 +318,13 @@ test("what one agent learns reaches the next once a person approves it, and stop
   const context = async () => (await second.call("revim_context", { references: ["src/pay.ts"] })).context;
   assert.doesNotMatch(await context(), /50 cents/);
   assert.match(await context(), /1 suggested and not approved/);
-  // A person approves in the editor, which writes the map.
-  const map = read(folder); map.memory[0].approval = "approved";
-  fs.writeFileSync(path.join(folder, "architecture.revim"), JSON.stringify(map));
+  // An agent that writes the approval into the file gets nowhere with it.
+  const map = read(folder), [learned] = map.memory, save = () => fs.writeFileSync(path.join(folder, "architecture.revim"), JSON.stringify(map));
+  learned.approval = "approved"; save();
+  assert.doesNotMatch(await context(), /50 cents/);
+  assert.match(await context(), /1 marked as approved, which is not verified here/);
+  // A person approves in the editor, which signs the note and writes the map.
+  learned.signature = approve("memory", map.project.name, learned.id, learned.kind, learned.text, null, learned.source, learned.statedBy, learned.statedAt, learned.nodeIds, learned.basis, []); save();
   assert.match(await context(), /refuses amounts below 50 cents\. Learned from: Test run\. First Agent, \d{4}-\d\d-\d\d/);
   const list = () => spawnSync(process.execPath, [server, "memory", folder], { encoding: "utf8" }).stdout;
   assert.match(list(), /Counts\n {2}Learned: The provider refuses/);

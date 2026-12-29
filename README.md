@@ -234,6 +234,8 @@ Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measure
 - A note stops counting when the code it is about changes. Revim cannot tell whether the note was right in the first place.
 - "Export not used here" covers only this project. Someone who installs it as a package may use the export.
 - A renamed file keeps its place, name and group, but history still shows it as one part removed and one added.
+- Approvals and confirmations, also of costs, scenarios and notes, are signed by VS Code when you make them. Those made before this version, or by someone whose key you do not trust, show as "Not verified here" until you approve them again or run **Revim: Choose Whose Approvals Count**. A program with full access to your computer, or an older approval put back into the file, can still get around this.
+- When two agents work at the same time, Revim keeps their tasks apart but cannot tell whose edit a change was.
 - "Implemented" means found in source. It does not mean tested or working.
 
 </details>

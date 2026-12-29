@@ -1,6 +1,7 @@
 // What it would cost if: a person's quantities applied to recorded prices. Nothing here knows a price; whatever cannot be read for certain is left out and named.
 import { COST_MAX_AGE, costFacts, costProblems, type RevimCost } from "./costs.js";
 import type { RevimDocument } from "./index.js";
+import { isCostSigned, isScenarioSigned, signatureProblem, type RevimSignature } from "./approvals.js";
 import { redact } from "./redact.js";
 import type { RevimApproval } from "./vision.js";
 
@@ -27,6 +28,7 @@ export interface RevimScenario {
   without?: string[];
   approval: RevimApproval;
   statedBy: string;
+  signature?: RevimSignature;
 }
 export const MAX_SCENARIOS = 20;
 export const MAX_USES = 50;
@@ -87,7 +89,7 @@ function smallest(cost: RevimCost, price: PriceUnit): bigint | undefined {
 export interface ScenarioTotal { currency: string; month: string; /** Only when a quantity is a range. */ monthHigh?: string; once?: string }
 export interface ScenarioLine { id: string; title: string; amount: string; how: string; source?: string }
 export interface ScenarioResult {
-  id: string; title: string; text?: string; people?: string; approval: RevimApproval; statedBy: string;
+  id: string; title: string; text?: string; people?: string; approval: RevimApproval; /** Only for an approved one: whether a key that is trusted here signed it. */ approvalVerified?: boolean; statedBy: string;
   totals: ScenarioTotal[]; lines: ScenarioLine[];
   /** Costs that belong here but could not be counted. */
   leftOut: Array<{ id: string; title: string; why: string }>;
@@ -106,8 +108,8 @@ function charge({ cost, price, use, free, least }: Priced, units: bigint, people
   return used > 0n && amount < least ? least : amount;
 }
 
-function workOut(scenario: RevimScenario, costs: RevimCost[], now: Date): ScenarioResult & { low: Map<string, bigint>; high: Map<string, bigint> } {
-  const low = new Map<string, bigint>(), high = new Map<string, bigint>(), once = new Map<string, bigint>(), priced: Priced[] = [];
+function workOut(document: ScenarioDocument, scenario: RevimScenario, now: Date): ScenarioResult & { low: Map<string, bigint>; high: Map<string, bigint> } {
+  const costs = document.costs ?? [], low = new Map<string, bigint>(), high = new Map<string, bigint>(), once = new Map<string, bigint>(), priced: Priced[] = [];
   const lines: ScenarioLine[] = [], leftOut: ScenarioResult["leftOut"] = [], notes: string[] = [], old: string[] = [];
   const add = (sums: Map<string, bigint>, currency: string, value: bigint) => { sums.set(currency, (sums.get(currency) ?? 0n) + value); };
   const uses = new Map(scenario.uses.map(use => [use.costId, use])), without = new Set(scenario.without), people = scenario.people === undefined ? undefined : exact(scenario.people);
@@ -126,6 +128,7 @@ function workOut(scenario: RevimScenario, costs: RevimCost[], now: Date): Scenar
     const use = uses.get(cost.id), price = cost.per ? readUnit(cost.per) : undefined;
     if (cost.kind === "allocated") { skip(cost, SHARE); continue; }
     if (cost.approval !== "approved") { skip(cost, "nobody has approved it"); continue; }
+    if (!isCostSigned(document, cost)) { skip(cost, "its approval is not verified here"); continue; }
     if (cost.kind === "unknown") { skip(cost, "the amount is not known"); continue; }
     if (costProblems(cost).length) { skip(cost, "the record is not complete"); continue; }
     if (cost.kind !== "price") {
@@ -163,16 +166,17 @@ function workOut(scenario: RevimScenario, costs: RevimCost[], now: Date): Scenar
 
   const { id, title, text, approval, statedBy } = scenario;
   return {
-    id, title, ...(text ? { text } : {}), ...(scenario.people ? { people: scenario.people } : {}), approval, statedBy, lines, leftOut, notes, complete: !doubt, low, high,
+    id, title, ...(text ? { text } : {}), ...(scenario.people ? { people: scenario.people } : {}), approval, ...(approval === "approved" ? { approvalVerified: isScenarioSigned(document, scenario) } : {}), statedBy, lines, leftOut, notes, complete: !doubt, low, high,
     totals: [...low.keys()].sort().map(currency => ({ currency, month: money(low.get(currency)!), ...(high.get(currency) === low.get(currency) ? {} : { monthHigh: money(high.get(currency)!) }), ...(once.has(currency) ? { once: money(once.get(currency)!) } : {}) })),
     matters: matters.map(({ by: _by, ...item }) => item)
   };
 }
 const SHARE = "it is a share of another cost, which would count twice";
 
+type ScenarioDocument = Pick<RevimDocument, "project" | "costs" | "scenarios">;
 /** Every scenario worked out from the same recorded costs, so that they can be put side by side. */
-export function compareScenarios(document: Pick<RevimDocument, "costs" | "scenarios">, now = new Date()): ScenarioComparison {
-  const worked = (document.scenarios ?? []).filter(item => !scenarioProblems(item).length).map(item => workOut(item, document.costs ?? [], now));
+export function compareScenarios(document: ScenarioDocument, now = new Date()): ScenarioComparison {
+  const worked = (document.scenarios ?? []).filter(item => !scenarioProblems(item).length).map(item => workOut(document, item, now));
   const comparable = worked.length > 1 && worked.every(item => item.complete && item.totals.length === 1 && item.totals[0]!.currency === worked[0]!.totals[0]!.currency && item.totals[0]!.once === worked[0]!.totals[0]!.once);
   const currency = worked[0]?.totals[0]?.currency ?? "";
   const lowest = comparable ? worked.find(item => worked.every(other => other === item || item.high.get(currency)! < other.low.get(currency)!)) : undefined;
@@ -188,7 +192,7 @@ export const mattersLine = (result: ScenarioResult): string => result.matters.le
 /** One scenario for a terminal: the amount, then what it rests on. */
 export function scenarioLines(result: ScenarioResult): string[] {
   return [
-    `${result.title}: ${scenarioTotal(result)}`, result.approval === "suggested" ? `Suggested by ${result.statedBy}, not approved` : "", result.text ? `Assumes: ${result.text}` : "",
+    `${result.title}: ${scenarioTotal(result)}`, result.approval === "suggested" ? `Suggested by ${result.statedBy}, not approved` : result.approvalVerified ? "" : "Marked as approved, not verified here", result.text ? `Assumes: ${result.text}` : "",
     ...result.lines.map(line => `${line.title}: ${line.amount}. ${line.how}. Source: ${line.source}`), ...result.leftOut.map(item => `Not counted: ${item.title}, because ${item.why}`), ...result.notes, mattersLine(result)
   ].filter(Boolean);
 }
@@ -203,6 +207,8 @@ export function scenarioProblems(value: unknown): string[] {
   if (value.text !== undefined && !filled(value.text)) problems.push("text must be a non-empty string");
   if (value.people !== undefined && (typeof value.people !== "string" || !/^\d{1,12}$/.test(value.people))) problems.push("people must be a whole number in quotes, such as \"500\"");
   if (value.without !== undefined && (!Array.isArray(value.without) || value.without.some(id => typeof id !== "string"))) problems.push("without must contain cost ids");
+  const unsigned = signatureProblem(value.signature);
+  if (unsigned) problems.push(unsigned);
   if (!Array.isArray(value.uses)) return [...problems, "uses must be an array"];
   if (value.uses.length > MAX_USES) problems.push(`uses has more than ${MAX_USES} items`);
   const seen = new Set<unknown>();

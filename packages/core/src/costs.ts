@@ -1,5 +1,6 @@
 // What the project costs. Every amount carries its source and date; Revim never looks up a price, and adds only amounts that really add up.
 import { redact } from "./redact.js";
+import { isCostSigned, signatureProblem, type RevimSignature } from "./approvals.js";
 import type { GraphIndex } from "./graph.js";
 import type { RevimDocument } from "./index.js";
 import { concerns, type RevimApproval } from "./vision.js";
@@ -37,6 +38,7 @@ export interface RevimCost {
   statedBy: string;
   /** Parts of the map this pays for. */
   nodeIds?: string[];
+  signature?: RevimSignature;
 }
 /** Fields that only make sense next to an amount. */
 export const AMOUNT_FIELDS = ["amount", "currency", "per", "region", "allowance", "minimum", "workedOut", "source", "checkedAt"] as const;
@@ -57,6 +59,8 @@ export function costProblems(value: unknown): string[] {
   if (typeof cost.statedBy !== "string") problems.push("statedBy must be a string");
   for (const key of ["provider", ...AMOUNT_FIELDS]) if (cost[key] !== undefined && !filled(cost[key])) problems.push(`${key} must be a non-empty string`);
   if (cost.nodeIds !== undefined && (!Array.isArray(cost.nodeIds) || cost.nodeIds.some(id => typeof id !== "string"))) problems.push("nodeIds must contain strings");
+  const unsigned = signatureProblem(cost.signature);
+  if (unsigned) problems.push(unsigned);
   if (cost.kind === "unknown") {
     if (cost.amount !== undefined) problems.push("an unknown cost has no amount. Choose another kind, or leave the amount out");
   } else {
@@ -97,11 +101,11 @@ const outdatedText = (facts: CostFacts) => `May be out of date: checked ${facts.
 
 const clip = (text: string) => { const flat = text.replace(/\s+/g, " ").trim(); return flat.length > 300 ? `${flat.slice(0, 299)}…` : flat; };
 /** One line for a terminal or an agent. Without a `now` it says nothing about age, so the same record always gives the same text. The source and date come right after the amount, so shortening cannot separate them. */
-export function costLine(cost: RevimCost, now?: Date): string {
+export function costLine(document: Pick<RevimDocument, "project">, cost: RevimCost, now?: Date): string {
   const facts = costFacts(cost, now);
   return [
     `${cost.title}${cost.provider ? ` (${cost.provider})` : ""}: ${facts.amount}`, facts.label, facts.origin ? `Source: ${facts.origin}` : "",
-    now && facts.outdated ? outdatedText(facts) : "", cost.approval === "suggested" ? `Suggested by ${cost.statedBy}, not approved` : "",
+    now && facts.outdated ? outdatedText(facts) : "", cost.approval === "suggested" ? `Suggested by ${cost.statedBy}, not approved` : isCostSigned(document, cost) ? "" : "Marked as approved, not verified here",
     cost.region ? `Region: ${cost.region}` : "", cost.allowance ? `Free allowance: ${cost.allowance}` : "", cost.minimum ? `Minimum charge: ${cost.minimum}` : "", cost.workedOut ? `Worked out: ${clip(cost.workedOut)}` : ""
   ].filter(Boolean).join(". ");
 }
@@ -112,12 +116,12 @@ const PERIODS: Record<string, "month" | "year" | "once"> = { month: "month", mon
 const SCALE = 8;
 const exact = (amount: string) => { const [whole, part = ""] = amount.split("."); return BigInt(whole + part.padEnd(SCALE, "0")); };
 const written = (value: bigint) => { const text = value.toString().padStart(SCALE + 1, "0"), part = text.slice(-SCALE).replace(/0+$/, ""); return `${text.slice(0, -SCALE)}.${part.padEnd(2, "0")}`; };
-/** Adds approved amounts of one currency, one period and one certainty, exactly. Everything else is named with its reason. */
-export function summarizeCosts(document: Pick<RevimDocument, "costs">, now = new Date()): CostSummary {
+/** Adds amounts whose approval is verified here, in one currency, one period and one certainty, exactly. Everything else is named with its reason. */
+export function summarizeCosts(document: Pick<RevimDocument, "project" | "costs">, now = new Date()): CostSummary {
   const costs = document.costs ?? [], sums = new Map<string, { total: Pick<CostTotal, "currency" | "basis" | "from">; month: bigint; year: bigint; once: bigint; seen: Set<string> }>(), leftOut: CostSummary["leftOut"] = [], advice: string[] = [], known = new Map<string, string>();
   for (const cost of costs) {
     const period = PERIODS[(cost.per ?? "").trim().toLowerCase().replace(/^(?:a|per|each) /, "")];
-    const why = cost.approval !== "approved" ? "nobody has approved it" : cost.kind === "unknown" ? "the amount is not known" : cost.kind === "price" ? "a price for one unit is not what you spend" : cost.kind === "allocated" ? "it is a share of another cost, which would count twice" : !period ? `"${cost.per}" is not a month, a year or once` : undefined;
+    const why = cost.approval !== "approved" ? "nobody has approved it" : !isCostSigned(document, cost) ? "its approval is not verified here" : cost.kind === "unknown" ? "the amount is not known" : cost.kind === "price" ? "a price for one unit is not what you spend" : cost.kind === "allocated" ? "it is a share of another cost, which would count twice" : !period ? `"${cost.per}" is not a month, a year or once` : undefined;
     if (why || costProblems(cost).length) { leftOut.push({ id: cost.id, title: cost.title, why: why ?? "the record is not complete" }); continue; }
     const same = `${cost.kind} ${cost.title} ${cost.provider ?? ""} ${cost.per}`.toLowerCase(), twin = known.get(same);
     if (twin !== undefined) advice.push(`"${cost.title}" is recorded twice for the same period, and both are in the total. Remove one if it is the same bill.`);
@@ -146,5 +150,5 @@ export const costsFor = (document: RevimDocument, index: GraphIndex, nodeId: str
 
 /** Everything recorded about costs, for an agent. */
 export function describeCosts(document: RevimDocument, now = new Date()) {
-  return (document.costs ?? []).map(cost => { const facts = costFacts(cost, now); return { ...cost, meaning: facts.detail, ...(facts.outdated ? { warning: `${outdatedText(facts)}. Look again before relying on it` } : {}) }; });
+  return (document.costs ?? []).map(cost => { const facts = costFacts(cost, now), { signature: _, ...told } = cost; return { ...told, ...(cost.approval === "approved" ? { approvalVerified: isCostSigned(document, cost) } : {}), meaning: facts.detail, ...(facts.outdated ? { warning: `${outdatedText(facts)}. Look again before relying on it` } : {}) }; });
 }
