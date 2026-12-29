@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { explainProject, validateExplanation, compareMaps, describeChangeset } from "@revim/core";
+import { explainProject, isMainCode, startsIn, validateExplanation, compareMaps, describeChangeset } from "@revim/core";
 import { analyzeSources } from "../out/index.js";
 
 const read = (files, configs = {}) => { const list = items => Object.entries(items).map(([path, content]) => ({ path, content })); return analyzeSources("shop", list(files), list(configs)); };
@@ -38,6 +38,7 @@ test("the explanation leaves examples, tests, settings and styles out of what th
   assert.match(text, /It has 3 code files, 1 test file and 3 files of settings/); assert.match(text, /It starts in one place:\n• src\/main\.ts/);
   assert.doesNotMatch(text, /demo|toys/); assert.match(text, /src\/b\.ts, because the start uses it/); assert.match(text, /Tests were found for 1 of 3 code files/);
   assert.equal(said(map), text, "the same map gives the same words");
+  assert.deepEqual(startsIn(map.nodes.filter(isMainCode)).map(start => start.node.id), ["file:src/main.ts"], "the list beside the canvas names the same start");
 });
 test("package names of Java are not taken for folders of examples", () => assert.match(said(read({ "src/main/java/org/springframework/samples/Clinic.java": "package org.springframework.samples;\npublic class Clinic {\n  public static void main(String[] args) {}\n}\n" })), /1 code file[\s\S]*starts in one place/));
 test("an empty map, and one drawn by hand, are explained without invention", () => {

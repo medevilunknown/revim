@@ -1,5 +1,5 @@
 // Inspector panels: overview, node, connection and history.
-import { CELL, QUESTIONS, explainProject, costsFor, coverageSummary, coverageWarning, connectionsOf, follow, insideOf, memoryFor, memoryStatus, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
+import { CELL, QUESTIONS, explainProject, isMainCode, startsIn, costsFor, coverageSummary, coverageWarning, connectionsOf, follow, insideOf, memoryFor, memoryStatus, unconnectedReason, requirementStatus, requirementsFor, type GraphEdit, type GraphIndex, type RevimExplanation, type Question, type RevimDocument, type RevimEvidence, type RevimNode, type RevimTone, type SourceReference } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
 import { CERTAINTY, PLANES, kindLabel, nodeIcon, nodeStatus, nodeSummary, nodeTitle, nodeTone, relation } from "./grammar.js";
 import { describeDiff, type History } from "./history.js";
@@ -224,6 +224,8 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
     const nodes = index.children(scopeId);
     const inside = new Set(nodes.map(node => node.id));
     const entries = nodes.filter(node => node.kind !== "external" && node.id !== "group:external" && node.kind !== "software:test" && node.kind !== CELL && !index.incoming(node.id).some(edge => inside.has(edge.source))).slice(0, 5);
+    // What the project states comes before a guess from the wires, so this list and the explanation agree.
+    const starts = [...new Set(startsIn(scopeId ? nodes : document.nodes.filter(isMainCode)).map(start => start.node))].slice(0, 5);
     const shown = document.relationships.filter(edge => inside.has(edge.source) || inside.has(edge.target));
     const kinds = [...new Set(shown.map(edge => edge.kind))];
     const views = document.views ?? [];
@@ -244,7 +246,8 @@ export function createInspector(root: HTMLElement, ctx: InspectorContext) {
       !scopeId && (document.coverage || coverageSummary(document).length) ? section("coverage", "What this map covers", document.coverage?.notRead.length ? "Incomplete" : undefined,
         coverageWarning(document.coverage) ? el("div", { class: "claim" }, icon("problem"), paragraph(coverageWarning(document.coverage)!)) : null,
         ...coverageSummary(document).map(text => paragraph(text, "quiet"))) : "",
-      entries.length ? section("start", "Where to start", undefined, paragraph("Nothing else in this view depends on these, so they are usually entry points.", "quiet"), el("div", { class: "rows" }, ...entries.map(node => nodeRow(node, node.id)))) : "",
+      starts.length ? section("start", "Where to start", undefined, paragraph("The project's own files say that it starts here.", "quiet"), el("div", { class: "rows" }, ...starts.map(node => nodeRow(node, node.id))))
+        : entries.length ? section("start", "Where to start", undefined, paragraph("Nothing else in this view depends on these, so they may be entry points.", "quiet"), el("div", { class: "rows" }, ...entries.map(node => nodeRow(node, node.id)))) : "",
       kinds.length ? section("legend", "Reading the wires", undefined, el("dl", { class: "legend" }, ...kinds.flatMap(kind => [el("dt", { class: `tone-${relation(kind).tone}` }, relation(kind).out), el("dd", {}, relation(kind).meaning)])),
         el("dl", { class: "legend" }, ...([["confirmed", "solid", "Solid"], ["inferred", "dashed", "Dashed"], ["proposed", "dotted", "Dotted"], ["unknown", "dashdot", "Dash-dot"]] as const)
           .filter(([certainty]) => shown.some(edge => (edge.certainty ?? "unknown") === certainty))

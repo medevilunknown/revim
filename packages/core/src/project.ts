@@ -25,13 +25,15 @@ const isBuiltIn = (node: RevimNode) => /standard library|runtime module|platform
 export const isMainCode = (node: RevimNode): boolean => isFile(node) && node.kind !== "software:test" && node.kind !== "software:config" && !NOT_CODE.test(pathOf(node) ?? "") && !isAside(pathOf(node) ?? "");
 
 const WAYS = ["command", "app", "library", "script"] as const;
-interface Start { node: RevimNode; text: string; refs: string[]; way: number }
-/** Where the project says that it starts, commands first. */
-function startsIn(nodes: RevimNode[]): Start[] {
-  return nodes.flatMap(node => (node.claims ?? []).flatMap(claim => {
+export interface Start { node: RevimNode; text: string; refs: string[]; way: number }
+/** Where the project says that it starts, commands first. A file that can be run by itself is a start only where nothing else is one. */
+export function startsIn(nodes: RevimNode[]): Start[] {
+  const declared = nodes.flatMap(node => (node.claims ?? []).flatMap(claim => {
     const way = claim.evidenceRefs.map(id => /^start-site:(\w+):/.exec(id)?.[1]).find(Boolean);
     return way ? [{ node, text: claim.text, refs: claim.evidenceRefs, way: WAYS.indexOf(way as typeof WAYS[number]) + (HELPER.test(pathOf(node) ?? "") ? WAYS.length : 0) }] : [];
   })).sort((a, b) => a.way - b.way || (pathOf(a.node) ?? "").localeCompare(pathOf(b.node) ?? ""));
+  const chosen = declared.filter(item => item.way % WAYS.length < 3);
+  return chosen.length ? chosen : declared;
 }
 
 /** The same map always gives the same explanation. What the map does not know is said, not filled in. */
@@ -71,8 +73,7 @@ export function explainProject(document: RevimDocument): RevimExplanation {
   step([saying, size, warning].filter(Boolean).join("\n"), own ? "inferred" : purpose ? "confirmed" : "unknown", purpose && !own ? [purpose.id] : [], [], purpose ? [{ title: "In its own words", items: [{ text: purpose.summary, ...at(purpose.id) }] }] : []);
 
   // 2. Where it starts.
-  // A file that can be run by itself is a start only where nothing else is one.
-  const declared = startsIn(code), chosen = declared.filter(item => item.way % WAYS.length < 3), entries = chosen.length ? chosen : declared;
+  const entries = startsIn(code);
   const reachOf = (node: RevimNode) => [...follow(index, node.id, "out").keys()].filter(id => main.has(id)).length;
   let first: RevimNode | undefined;
   if (entries.length) {
@@ -153,7 +154,7 @@ export function explainProject(document: RevimDocument): RevimExplanation {
 
   // 8. Where to begin reading.
   if (first || central.length) {
-    const route: Array<{ node: RevimNode; why: string }> = first ? [{ node: first, why: entries.length ? entries === chosen ? "it starts here" : "it can be run by itself" : "no other code uses it, and it leads to others" }] : [];
+    const route: Array<{ node: RevimNode; why: string }> = first ? [{ node: first, why: entries.length ? entries.some(item => item.way % WAYS.length < 3) ? "it starts here" : "it can be run by itself" : "no other code uses it, and it leads to others" }] : [];
     const brings = (id: string) => [...(needs.get(id) ?? [])].filter(other => main.has(other)).length;
     const near = [...(first && needs.get(first.id) || [])].flatMap(id => main.has(id) ? [index.nodes.get(id)!] : []).sort((a, b) => brings(b.id) - brings(a.id) || usersOf(b.id) - usersOf(a.id) || placeOf(a).localeCompare(placeOf(b)));
     for (const node of near.slice(0, 2)) route.push({ node, why: brings(node.id) ? `the start uses it, and it uses ${count(brings(node.id), "other file")}` : "the start uses it" });

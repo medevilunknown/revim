@@ -325,3 +325,17 @@ With a map open in VS Code, two agents, live updates and a person worked at the 
 A check on GitHub failed once: Revim reported ordinary work as changed outside Revim. Before a record is written, its receipt is noted, so that a stopped process leaves no false alarm. The next agent then took that note as written, although the record never was. Starting, finishing and removing a record could all end this way.
 
 Now the next process compares such a note with the records, while it holds their lock. A note that fits becomes the receipt. One that does not is dropped, and the last confirmed receipt counts. `revim records` also looks a second time under the lock before it reports anything. **Limit:** when Revim is stopped while it creates or removes a record, and somebody deletes that same record before the next write, this is not noticed.
+
+## 60. A project is explained from its map, and starts are quoted, not guessed (2026-12-29)
+
+**Explain this project** answers what a newcomer needs before they know which part to ask about. It is made from the map alone, so the canvas, `revim explain` and `revim_explain` say the same, without an AI and without the code itself.
+
+**Quoted.** What the project is comes from its own manifest or README. Where it starts comes from `package.json`, `pyproject.toml`, `Cargo.toml`, a main function or a web application that is made. Each has its line. When nothing says it, Revim says so. It may then name files that no other code uses, marked as inferred.
+
+**What counts as its code.** Tests, settings, styles, examples and documentation are left out and counted apart. This goes by names of files and folders, so an unusual layout can be misjudged. Folders below a Java source folder are package names and do not count for this.
+
+**Order of reading** is a suggestion: the start, the files it uses that use most others, then the files that most others use. No study with people has tested whether it helps. **Alternative:** a text written by a language model. It would read better and could say why, but it costs money, needs a network, and its statements would each need checking. A connected agent can still add one with `revim_show`.
+
+**Found on the way.** Reading the explanations of real projects showed four faults in the map itself. A Go fixture with the project's own module name took all its links, a Rust crate was not recognised when a list stood before its name, `require("..")` did not reach the top `index.js`, and Rust files with their own tests were listed under "No test found". All are fixed.
+
+The list "Where to start" beside the canvas uses the same starts. It used to name whatever nothing else depends on, and for `fd` that was the documentation and the build settings, while the explanation named `src/main.rs`. That guess remains only where the project states no start, and its words now say that it is one.

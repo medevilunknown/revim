@@ -236,6 +236,20 @@ Measured on 28 December 2026 with `npm run benchmark:inspect` on the same five p
 - Repeated code, found 12 times in hono and zod, was not judged by anything independent.
 - TypeScript only. Security problems are not looked for.
 
+## Where a project starts
+
+Measured on 29 December 2026 with `npm run benchmark:starts` on 24 public projects in JavaScript, Python, Rust, Go and Java. Revim's starts are compared with `cargo metadata`, `go list`, Python's module finder and Node's own resolution. None of them runs the project.
+
+| | Starts |
+|---|---:|
+| Found by both | 196 of 196 |
+| Named by Revim and not confirmed | 0 |
+
+- These numbers come after repairs. All 24 projects informed them, so they do not predict the result on others. Faults found on the way: a command in a folder of `src/bin`, a sample program inside a Go text, and Python packages that are only a library.
+- 65 of the starts are from ruff and 61 from axum, which have many small crates.
+- For `package.json`, only the main file of a package is compared, not each extra one it offers. Main functions in Java, Kotlin, C#, C and Swift, and web applications, have no such tool here and were only tested with small samples.
+- Whether the explanation built on this helps a person was not measured.
+
 ## Agents with and without Revim
 
 **Prepared, not run (RB-10).** Nothing here says yet that Revim makes an agent better. `npm run benchmark:agents -- <TypeScript projects>` lists the questions and the highest price. With `--pay <USD>` it runs them with Claude Code, and stops before that amount could be passed.
@@ -311,6 +325,7 @@ npm run benchmark:inspect -- path/to/project another/project
 npm run benchmark:python -- path/to/package
 npm run benchmark:changes -- path/to/project
 npm run benchmark:memory -- path/to/project
+npm run benchmark:starts -- path/to/project another/project   # after revim scan
 ```
 
 For the comparison, install the other tools yourself, read their licences, and use a separate folder:

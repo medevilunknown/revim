@@ -346,6 +346,11 @@ exports.run = async () => {
     checks.push('A note about a part stops counting when its code changes, until a person says that it still holds');
     }
     async function askChecks() {
+    // A newcomer has the project explained before they know which part to ask about. No AI is involved.
+    await canvas(tools => pressText(tools, '.inspector', 'Explain this project'));
+    await eventually(() => canvas(({ evaluate }) => evaluate(`const player = document.querySelector('.player'); return !player.hidden && /code files?/.test(player.textContent)`)), 'the project is explained');
+    await canvas(({ evaluate }) => evaluate(`document.querySelector('.player [aria-label^="Close"], .player [aria-label^="Stop"], .player [aria-label^="Dismiss"]').click()`));
+    checks.push('A project is explained from its map with one button');
     // A stand-in for an AI service. It answers in order and keeps what it was sent.
     const asked = [], step = (text, certainty) => ({ text, certainty, evidenceRefs: [], nodeIds: ['file:src/main.ts'], relationshipIds: [] });
     const rename = title => [{ op: 'update_node', id: 'file:src/main.ts', title }];

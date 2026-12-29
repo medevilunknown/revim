@@ -21,6 +21,7 @@
     "benchmark:classes": "npm run build && node scripts/bench/classes.mjs",
     "benchmark:agents": "npm run build && node scripts/bench/agents.mjs",
     "benchmark:changes": "npm run build && node scripts/bench/mutations.mjs",
+    "benchmark:starts": "python3 scripts/bench/starts.py",
     "benchmark:memory": "npm run build && node scripts/bench/memory.mjs",
     "benchmark:inspect": "npm run build && node scripts/bench/inspect.mjs",
     "test:host": "node apps/vscode-extension/test-host/launch.cjs",
