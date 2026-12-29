@@ -1,0 +1,283 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-29T14:29:46.125Z",
+  "revision": "e74a218-dirty",
+  "environment": {
+    "os": "Darwin 25.5.0",
+    "hardware": "Apple M2",
+    "node": "v22.13.1"
+  },
+  "results": [
+    {
+      "id": "A01",
+      "area": "agents",
+      "severity": "P0",
+      "expected": "Tasks started at the same moment are all recorded",
+      "state": "holds",
+      "seconds": 2.1,
+      "rounds": 1
+    },
+    {
+      "id": "A02",
+      "area": "agents",
+      "severity": "P0",
+      "expected": "Finishing without an id finishes the agent's own task",
+      "state": "holds",
+      "seconds": 2.7,
+      "rounds": 1
+    },
+    {
+      "id": "A03",
+      "area": "agents",
+      "severity": "P0",
+      "expected": "Two sessions of the same product stay apart",
+      "state": "holds",
+      "seconds": 2.4,
+      "rounds": 1
+    },
+    {
+      "id": "A04",
+      "area": "agents",
+      "severity": "P1",
+      "expected": "Work of an agent that crashed stays on record and can be finished",
+      "state": "holds",
+      "seconds": 2.5,
+      "rounds": 1
+    },
+    {
+      "id": "A05",
+      "area": "agents",
+      "severity": "P0",
+      "expected": "An agent cannot close another session's task without that being recorded",
+      "state": "holds",
+      "seconds": 2.8,
+      "rounds": 1
+    },
+    {
+      "id": "A06",
+      "area": "agents",
+      "severity": "P0",
+      "expected": "Map edits that were acknowledged are not lost",
+      "state": "holds",
+      "seconds": 2.7,
+      "rounds": 1
+    },
+    {
+      "id": "A07",
+      "area": "agents",
+      "severity": "P0",
+      "expected": "What an agent did is observed, not taken from its report",
+      "state": "holds",
+      "seconds": 2.3,
+      "rounds": 1
+    },
+    {
+      "id": "A08",
+      "area": "agents",
+      "severity": "P0",
+      "expected": "A test that was made weaker is pointed out",
+      "state": "holds",
+      "seconds": 2.5,
+      "rounds": 1
+    },
+    {
+      "id": "C01",
+      "area": "records",
+      "severity": "P0",
+      "expected": "A damaged task record is kept aside, not overwritten",
+      "state": "holds",
+      "seconds": 1.1,
+      "rounds": 1
+    },
+    {
+      "id": "C02",
+      "area": "documents",
+      "severity": "P0",
+      "expected": "A half-written map is refused and left as it is",
+      "state": "holds",
+      "seconds": 1.9,
+      "rounds": 1
+    },
+    {
+      "id": "C03",
+      "area": "documents",
+      "severity": "P0",
+      "expected": "A damaged document does not stop the others",
+      "state": "holds",
+      "seconds": 1.8,
+      "rounds": 1
+    },
+    {
+      "id": "C04",
+      "area": "documents",
+      "severity": "P1",
+      "expected": "A map of another format version is refused with the reason and left as it is",
+      "state": "holds",
+      "seconds": 1.5,
+      "rounds": 1
+    },
+    {
+      "id": "C05",
+      "area": "documents",
+      "severity": "P1",
+      "expected": "A renamed file keeps its name, place, requirement and notes",
+      "state": "holds",
+      "seconds": 1.6,
+      "rounds": 1
+    },
+    {
+      "id": "C06",
+      "area": "documents",
+      "severity": "P1",
+      "expected": "A requirement whose code was deleted says so",
+      "state": "holds",
+      "seconds": 1.7,
+      "rounds": 1
+    },
+    {
+      "id": "C07",
+      "area": "documents",
+      "severity": "P0",
+      "expected": "Damaged input gives a clear refusal, never a crash or a changed file",
+      "state": "holds",
+      "seconds": 2.2,
+      "rounds": 1
+    },
+    {
+      "id": "R01",
+      "area": "recovery",
+      "severity": "P0",
+      "expected": "Stopping Revim by force never leaves a half-written map",
+      "state": "holds",
+      "seconds": 10.7,
+      "rounds": 1
+    },
+    {
+      "id": "R02",
+      "area": "recovery",
+      "severity": "P0",
+      "expected": "What a stopped process left behind does not block the next one",
+      "state": "holds",
+      "seconds": 1.6,
+      "rounds": 1
+    },
+    {
+      "id": "R03",
+      "area": "recovery",
+      "severity": "P0",
+      "expected": "A process that died while saving does not lock the others out",
+      "state": "holds",
+      "seconds": 2.2,
+      "rounds": 1
+    },
+    {
+      "id": "R04",
+      "area": "recovery",
+      "severity": "P1",
+      "expected": "A map that the editor is just saving is not taken for a damaged one",
+      "state": "breaks",
+      "observed": "1 of 120 readings failed, such as: Invalid JSON: Unterminated string in JSON at position 2165 (line 56 column 20)",
+      "seconds": 3.1,
+      "rounds": 1
+    },
+    {
+      "id": "S01",
+      "area": "trust",
+      "severity": "P0",
+      "expected": "Through Revim, an agent cannot approve or confirm",
+      "state": "holds",
+      "seconds": 1,
+      "rounds": 1
+    },
+    {
+      "id": "S02",
+      "area": "trust",
+      "severity": "P0",
+      "expected": "A confirmation written straight into the file is not taken for a person's",
+      "state": "holds",
+      "seconds": 2.7,
+      "rounds": 1
+    },
+    {
+      "id": "S06",
+      "area": "trust",
+      "severity": "P0",
+      "expected": "A real approval cannot be copied or reworded",
+      "state": "holds",
+      "seconds": 4.4,
+      "rounds": 1
+    },
+    {
+      "id": "S07",
+      "area": "trust",
+      "severity": "P1",
+      "expected": "A real approval still counts after agents have worked on the map",
+      "state": "holds",
+      "seconds": 2.7,
+      "rounds": 1
+    },
+    {
+      "id": "S08",
+      "area": "trust",
+      "severity": "P0",
+      "expected": "A forged note, price or scenario is not passed on as approved",
+      "state": "holds",
+      "seconds": 1.4,
+      "rounds": 1
+    },
+    {
+      "id": "S03",
+      "area": "trust",
+      "severity": "P0",
+      "expected": "Changing, adding or removing a record of work is noticed",
+      "state": "holds",
+      "seconds": 8.8,
+      "rounds": 1
+    },
+    {
+      "id": "S09",
+      "area": "trust",
+      "severity": "P1",
+      "expected": "Agents working at once, crashing or without a home folder cause no false alarm",
+      "state": "holds",
+      "seconds": 10.6,
+      "rounds": 1
+    },
+    {
+      "id": "S04",
+      "area": "trust",
+      "severity": "P0",
+      "expected": "A dependency an agent made up is not shown as confirmed",
+      "state": "holds",
+      "seconds": 2.6,
+      "rounds": 1
+    },
+    {
+      "id": "S05",
+      "area": "trust",
+      "severity": "P0",
+      "expected": "A linked test is not a result",
+      "state": "holds",
+      "seconds": 1.2,
+      "rounds": 1
+    },
+    {
+      "id": "L01",
+      "area": "limits",
+      "severity": "P1",
+      "expected": "Beyond the file limit, Revim says that the map is incomplete",
+      "state": "holds",
+      "seconds": 4,
+      "rounds": 1
+    },
+    {
+      "id": "L02",
+      "area": "limits",
+      "severity": "P1",
+      "expected": "Language features that cannot be read are listed as not read",
+      "state": "holds",
+      "seconds": 0.5,
+      "rounds": 1
+    }
+  ]
+}
