@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>REVIM · Illustrated lessons</title>
+<style>
+*{box-sizing:border-box}body{background:#faf7ef;color:#222225;font:17px/1.5 system-ui;margin:0}main{max-width:890px;margin:auto;padding:4vw 5vw}header,nav,.route{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+b,small,button{font:bold 14px/1.5 ui-monospace,monospace}small{letter-spacing:.08em;color:#8a3816}
+h1{font: bold clamp(32px,5vw,48px)/1.08 Georgia;margin:.5em 0}button,summary{cursor:pointer}button{padding:.6rem 1rem;background:#222225;color:white;border-radius:30px;border:0}button:disabled{opacity:.45;cursor:default}
+article{background:white;border:2px solid;border-radius:18px;padding:clamp(14px,3vw,32px);box-shadow:4px 5px #242323;margin:1rem 5px 1.7rem 0;overflow-wrap:anywhere}
+.route{margin:1rem 0;flex-wrap:nowrap;text-align:center}.node{flex:1;background:#fcf0d9;border-radius:14px;padding:1rem;min-width:0;font-weight:600}.node:last-child{background:#ddf1ec}
+svg{display:block;margin:auto;width:76px;height:60px;stroke:#212126;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#verb{color:#9b380f}#verb:after{content:" ⟶";display:block;font-size:27px}
+summary{font-weight:650}details{border-top:1px solid #ccc;padding:.7rem 0}label{display:block;margin:1rem 0}input{max-width:100%}#error{color:#922516}#progress{font-size:14px}
+@media(max-width:570px){.route{flex-direction:column;gap:.3rem}.node{width:100%}#verb:after{content:" ↓";display:inline}}
+</style>
+<main>
+<header><b>REVIM / FIELD NOTES</b><small>READ ONLY · OFFLINE</small></header>
+<h1 id="title"></h1>
+<p id="context"></p>
+<article aria-live="polite">
+<small id="progress"></small>
+<div class="route">
+<div class="node"><svg aria-hidden="true" viewBox="0 0 80 64"><path d="M19 8h36l8 9v38l-7-4-6 4-7-4-7 4-7-4-10 4Z M28 20h19m-19 9h26m-26 9h14"/><path stroke="#ac4218" d="m48 39 4 4 9-12"/></svg><span id="from"></span></div>
+<b id="verb"></b>
+<div class="node"><svg aria-hidden="true" viewBox="0 0 80 64"><circle cx="33" cy="26" r="19"/><path d="m47 40 16 16m-11-20 16 16-5 4"/><path stroke="#116552" d="M24 26h18m-13-7h8m-8 14h8"/></svg><span id="to"></span></div>
+</div>
+<p id="claim"></p>
+<details id="proof"><summary>Check the source</summary><p id="citation"></p><ul id="anchors"></ul></details>
+<details id="challenge"><summary id="question"></summary><p id="answer"></p></details>
+</article>
+<nav><button id="prev">← Back</button><span id="count"></span><button id="next">Next →</button></nav>
+<p role="alert" id="error"></p>
+<details><summary>Open a local map and TOMO lesson</summary>
+<label>REVIM 1.0 map <input type="file" id="mapFile"></label>
+<label>tomo.lesson/1 JSON <input type="file" id="lessonFile"></label>
+<button id="open">Read pair</button> <button id="reset">Restore demo</button>
+<p>Files stay in this browser. Review the source citations yourself. The fingerprint detects different map bytes, not dishonest claims.</p>
+</details>
+<details><summary>Preview REVIM playback JSON</summary>
+<p>Review the claims first. A REVIM host must validate the payload against the same current document before playback.</p>
+<pre id="native" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const demo = {"map": "{\"schema\": \"https://revim.dev/schemas/revim.schema.json\", \"formatVersion\": \"1.0\", \"project\": {\"name\": \"TOMO\"}, \"nodes\": [{\"id\": \"cli\", \"title\": \"Check command\", \"kind\": \"logic\", \"position\": {\"x\": 0, \"y\": 0}}, {\"id\": \"checker\", \"title\": \"Evidence checker\", \"kind\": \"logic\", \"position\": {\"x\": 240, \"y\": 0}}, {\"id\": \"report\", \"title\": \"Reported results\", \"kind\": \"logic\", \"position\": {\"x\": 480, \"y\": 0}}], \"relationships\": [{\"id\": \"r0\", \"source\": \"cli\", \"target\": \"checker\", \"kind\": \"calls\", \"certainty\": \"confirmed\", \"evidenceRefs\": [\"e0\"]}, {\"id\": \"r1\", \"source\": \"checker\", \"target\": \"report\", \"kind\": \"reads\", \"certainty\": \"confirmed\", \"evidenceRefs\": [\"e1\"]}], \"evidence\": [{\"id\": \"e0\", \"kind\": \"source\", \"summary\": \"TOMO @ 20c1b0fd \\u00b7 src/tomo/cli.py:263\\u2013271\"}, {\"id\": \"e1\", \"kind\": \"source\", \"summary\": \"TOMO @ 20c1b0fd \\u00b7 src/tomo/harness.py:358\\u2013375\"}]}", "lesson": {"format": "tomo.lesson/1", "project": "TOMO", "steps": [{"edge": "r0", "source": "cli", "target": "checker", "kind": "calls", "claim": "The command reads two files. It hands planned checks and the submitted results to a Python function.", "question": "What if the evidence file is missing a planned ID?", "answer": "The checker leaves that row open. The next step explains what a pass requires.", "citation": "Static inspection \u00b7 TOMO @ 20c1b0fd \u00b7 src/tomo/cli.py:263\u2013271"}, {"edge": "r1", "source": "checker", "target": "report", "kind": "reads", "claim": "The checker reads the pass flag and counts the characters in the trimmed evidence. A short success report stays open.", "question": "Would eight made-up characters certify a real test?", "answer": "No. With passed set to true they meet this length rule, but only the run record can show what actually happened.", "citation": "Static inspection \u00b7 TOMO @ 20c1b0fd \u00b7 src/tomo/harness.py:358\u2013375"}], "mapSha256": "9542e64207a03c94cf78d9aea28e1de59d622ca90e5da9bd1ba1979f1ea7a9b7"}};
+const text = value => typeof value === 'string' && value.trim().length > 0;
+function unique(items) {
+  if (!Array.isArray(items)) throw Error('Missing map records.');
+  const byId = new Map();
+  for (const item of items) {
+    if (!text(item.id) || byId.has(item.id)) throw Error('Missing or duplicate record ID.');
+    byId.set(item.id,item);
+  }
+  return byId;
+}
+function resolveSteps(map,lesson,digest) {
+  if (map.formatVersion !== '1.0' || lesson.format !== 'tomo.lesson/1' ||
+      !text(map.project?.name) || lesson.project !== map.project.name ||
+      lesson.mapSha256 !== digest || !/^[a-f0-9]{64}$/.test(digest))
+    throw Error('Map version, project or fingerprint mismatch. Recheck the original map.');
+  const nodes=unique(map.nodes), edges=unique(map.relationships), evidence=unique(map.evidence ?? []);
+  if (!Array.isArray(lesson.steps) || !lesson.steps.length || lesson.steps.length>100)
+    throw Error('Choose a lesson with 1–100 steps.');
+  return lesson.steps.map(step=>{
+    const edge=edges.get(step.edge);
+    if (!edge || edge.certainty!=='confirmed' || !['source','target','kind'].every(k=>text(step[k]) && step[k]===edge[k]))
+      throw Error('Unconfirmed or mismatched relationship. Check its ID, direction and kind.');
+    const from=nodes.get(edge.source)?.title, to=nodes.get(edge.target)?.title;
+    if (![from,to,step.claim,step.question,step.answer,step.citation].every(text)) throw Error('Incomplete lesson or missing node.');
+    const anchors=(edge.evidenceRefs ?? []).map(id=>{
+      const item=evidence.get(id);
+      if (!text(item?.summary) || !text(item.kind)) throw Error('Unresolved evidence.');
+      return item.kind+' · '+item.summary+(item.source?.path?' · '+item.source.path+':'+(item.source.line??'?'):'');
+    }).concat(edge.evidence ?? []);
+    if (!anchors.length || !anchors.every(text)) throw Error('Evidence is required.');
+    return {from,to,verb:edge.kind,anchors,claim:step.claim,citation:step.citation,question:step.question,answer:step.answer};
+  });
+}
+// Only use IDs checked by resolveSteps. Never forward actions from the lesson.
+function playback(map,lesson) {
+  const edges=unique(map.relationships);
+  const steps=[];
+  for (const step of lesson.steps) {
+    const evidenceRefs=edges.get(step.edge).evidenceRefs;
+    if (!evidenceRefs?.length || evidenceRefs.length>100 || step.claim.length>4000 || step.question.length>1000)
+      return null;
+    steps.push({
+      id:'lesson-'+(steps.length+1),text:step.claim,certainty:'confirmed',evidenceRefs,
+      actions:[
+        {type:'focus',nodeIds:[...new Set([step.source,step.target])]},
+        {type:'highlight-relationships',relationshipIds:[step.edge]},
+        {type:'show-evidence',evidenceIds:evidenceRefs},
+        {type:'annotate',nodeId:step.target,text:step.question}
+      ]
+    });
+  }
+  return {protocolVersion:'1.0',title:'Illustrated walkthrough',steps};
+}
+let steps=[], current=0;
+function render(index) {
+  current=index;
+  const item=steps[index];
+  for (const key of ['from','to','verb','claim','citation','question','answer']) el(key).textContent=item[key];
+  el('anchors').replaceChildren(...item.anchors.map(value=>{
+    const li=document.createElement('li'); li.textContent=value; return li;
+  }));
+  el('proof').open=el('challenge').open=false;
+  el('progress').textContent='MAP RELATIONSHIP · CONFIRMED IN MAP';
+  el('count').textContent=(index+1)+' / '+steps.length;
+  el('prev').disabled=!index; el('next').disabled=index===steps.length-1;
+}
+async function load(bytes, lesson, sample=false) {
+  const hash=await crypto.subtle.digest('SHA-256',bytes);
+  const digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+  const map=JSON.parse(new TextDecoder().decode(bytes));
+  const nextSteps=resolveSteps(map,lesson,digest);
+  const payload=playback(map,lesson);
+  el('native').textContent=payload?JSON.stringify(payload,null,2):'Preview needs evidence IDs and shorter labels within REVIM limits.';
+  steps=nextSteps;
+  el('title').textContent=sample?'Did the tests actually run?':lesson.project;
+  el('context').textContent=(sample?'TOMO demo · ':'')+'Follow one connection at a time. The map alone cannot prove a live execution.';
+  el('error').textContent=''; render(0);
+}
+function reset(){return load(new TextEncoder().encode(demo.map),demo.lesson,true)}
+el('prev').onclick=()=>render(current-1);
+el('next').onclick=()=>render(current+1);
+el('reset').onclick=reset;
+el('open').onclick=async()=>{
+  try {
+    const map=el('mapFile').files[0], lesson=el('lessonFile').files[0];
+    if (!map || !lesson || map.size>20000000 || lesson.size>1000000) throw Error('Select a map up to 20 MB and a lesson up to 1 MB.');
+    await load(await map.arrayBuffer(),JSON.parse(await lesson.text()));
+  } catch (error) {el('error').textContent='Pair rejected. Previous lesson retained. '+error.message;}
+};
+reset().catch(()=>{el('error').textContent='Open the saved file locally in a browser with Web Crypto.'});
+</script>
+</html>

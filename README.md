@@ -110,6 +110,7 @@ Only a person can mark something as working in Revim. If the linked code later g
 
 - **Stay current.** Save a file and the map updates. Your layout, names and notes stay.
 - **Look back.** Visual history compares the architecture now with how it was.
+- **Teach.** [Try an illustrated lesson](docs/illustrated-lessons.md) with source notes and a prediction you can check offline.
 - **Share.** Export a map as one read-only web page that works offline.
 
 ## How it works
