@@ -64,7 +64,7 @@ for (const modern of [false, true]) test(`an agent using the ${modern ? "2026-07
   const hello = await start();
   assert.ok(hello.result, JSON.stringify(hello));
   const { result: { tools } } = await request("tools/list");
-  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_changes", "revim_context", "revim_costs", "revim_edit", "revim_explain", "revim_find", "revim_inspect", "revim_memory", "revim_node", "revim_outline", "revim_overview", "revim_problems", "revim_refresh", "revim_resources", "revim_selection", "revim_show", "revim_task", "revim_tools", "revim_undo", "revim_users", "revim_vision"]);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["revim_changes", "revim_context", "revim_costs", "revim_edit", "revim_explain", "revim_find", "revim_inspect", "revim_memory", "revim_node", "revim_outline", "revim_overview", "revim_problems", "revim_refresh", "revim_resources", "revim_review", "revim_selection", "revim_show", "revim_task", "revim_tools", "revim_undo", "revim_users", "revim_vision"]);
   assert.match((await call("revim_overview")).text, /revim_refresh/);
   assert.equal((await call("revim_refresh")).files, 2);
   assert.equal((await call("revim_refresh")).changed, false, "refreshing twice changes nothing");

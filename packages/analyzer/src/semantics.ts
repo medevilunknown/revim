@@ -1,10 +1,11 @@
 // Compares two versions of one file piece by piece: which value, condition or step is different. Nothing is executed.
-import { redact, type CodeByPath, type CodeChange, type CodeChangeKind } from "@revim/core";
+import { NOT_COMPARED, redact, type CodeByPath, type CodeChange, type CodeChangeKind } from "@revim/core";
 import ts from "typescript";
-import { weakerChecks } from "./checks.js";
-import { codeOnly, digest, type LanguageAdapter, type Masking, type SourceFacts, type SourceInput } from "./facts.js";
+import { countChecks, movedChecks, weakerChecks } from "./checks.js";
+import { codeOnly, digest, unlessTooDeep, type LanguageAdapter, type Masking, type SourceFacts, type SourceInput } from "./facts.js";
 import { isFormat, languageSet, type LanguageSet } from "./languages.js";
 import { MAX_ALIGN, MAX_CHANGES, MAX_FOUND, MAX_USERS_LISTED, SECRET_NAME, align, cut, flatten, focus, lastWord, numberNote, secretText, type Piece } from "./pieces.js";
+import { signalsOf, type SignalInput } from "./signals.js";
 import { compareSettings, isSettingsFile, readsAsSettings } from "./settings.js";
 import type { UseGraph } from "./uses.js";
 
@@ -281,6 +282,9 @@ function usersOfChange(file: string, change: Piece, uses: UseGraph | undefined):
   return users.length ? { users: users.slice(0, MAX_USERS_LISTED), ...(users.length > MAX_USERS_LISTED ? { moreUsers: users.length - MAX_USERS_LISTED } : {}) } : {};
 }
 export function codeChanges(file: string, before: string, after: string, uses?: UseGraph, languages: LanguageSet = DEFAULT_SET): CodeChange[] {
+  return unlessTooDeep(() => compareCode(file, before, after, uses, languages), () => [{ kind: "formula", note: NOT_COMPARED, line: 1, read: "text" }]);
+}
+function compareCode(file: string, before: string, after: string, uses: UseGraph | undefined, languages: LanguageSet): CodeChange[] {
   if (before === after) return [];
   const language = languages.of(file, after);
   if (readsAsSettings(file) && (language ? isFormat(language) : isSettingsFile(file))) {
@@ -304,6 +308,7 @@ export function codeChanges(file: string, before: string, after: string, uses?: 
 const WEIGHT: CodeChangeKind[] = ["condition", "value", "removed", "formula", "type", "added", "order"];
 const weightiest = (changes: Piece[]): Piece[] => [...changes].sort((a, b) => WEIGHT.indexOf(a.kind) - WEIGHT.indexOf(b.kind) || a.line - b.line).slice(0, MAX_CHANGES);
 const YAML: Masking = { line: ["#"], quotes: ["'", '"'] };
+const SCRIPT: Masking = { line: ["//"], block: ["/*", "*/"], quotes: ["'", '"', "`"] };
 const DEFAULT_STYLE: Record<string, Masking> = { sql: { line: ["--"], block: ["/*", "*/"], quotes: ["'", '"'] } };
 /** Python's and Java's own lists also name methods, as `Shop.open`. A constant of Python is a definition there, and holds no steps. */
 function symbolsOf(language: LanguageAdapter, file: string, content: string): SourceFacts["symbols"] {
@@ -325,6 +330,8 @@ export function settingsChanges(before: SourceInput[], after: SourceInput[]): Co
     if (earlier === undefined || changes.length) result[path] = { fingerprint: "", settings: earlier === undefined ? "added" : "changed", changes };
   }
   for (const { path } of before) if (!here.has(path)) result[path] = { fingerprint: "", settings: "removed", changes: [] };
+  const signals = signalsOf(after.map(({ path, content }) => ({ path, before: old.get(path), after: content, style: YAML })));
+  for (const [path, found] of signals) if (result[path]) result[path].signals = found;
   return result;
 }
 /** Differences in every file that is in both versions. `renames` leads from the earlier path to the later one. */
@@ -337,5 +344,16 @@ export function sourceChanges(before: SourceInput[], after: SourceInput[], finge
     const changes = codeChanges(path, earlier, content, options.uses, options.languages), weaker = weakerIn(path, earlier, content, options.languages);
     if (changes.length || weaker.length) result[path] = { fingerprint, changes, ...(weaker.length ? { weaker } : {}) };
   }
+  // Files that came or went take part too, so that code which only moved is not taken for new or removed.
+  const now = new Map(after.map(file => [file.path, file.content])), files: SignalInput[] = [], styleOf = (path: string, content: string) => { const language = options.languages?.of(path, content) ?? DEFAULT_SET.of(path, content); return language && (language.id === "typescript" ? SCRIPT : language.style ?? DEFAULT_STYLE[language.id]); };
+  const earlierPath = (path: string) => old.has(path) ? path : origin.get(path) ?? path, used = new Set(after.map(file => earlierPath(file.path)));
+  for (const { path, content } of after) { const earlier = old.get(earlierPath(path)), style = earlier === content ? undefined : styleOf(path, content); if (style) files.push({ path, before: earlier, after: content, style }); }
+  for (const { path, content } of before) if (!now.has(path) && !used.has(path)) { const style = styleOf(path, content); if (style) files.push({ path, before: content, style }); }
+  if (Object.values(result).some(item => item.weaker)) {
+    const holds = (text: string | undefined) => text !== undefined && /assert|expect|require|\btest|\bit\b/i.test(text), count = (text: string | undefined, style: Masking) => holds(text) ? countChecks(text!, style === SCRIPT ? undefined : style) : undefined;
+    const moved = movedChecks(files.filter(file => /test|spec/i.test(file.path)).map(({ path, before: earlier, after: later, style }) => ({ path, before: count(earlier, style), after: count(later, style) })));
+    for (const path of moved) if (result[path]?.weaker) { delete result[path].weaker; if (!result[path].changes.length) delete result[path]; }
+  }
+  for (const [path, signals] of signalsOf(files)) { const fingerprint = fingerprintOf(path); if (fingerprint !== undefined) result[path] = { ...result[path] ?? { fingerprint, changes: [] }, signals }; }
   return result;
 }

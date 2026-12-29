@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { checkWork, compareScenarios, scenarioLines, costLine, summarizeCosts, totalLine, GraphIndex, explainNode, explainProject, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, isVisionSigned, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
+import { REVIEW_LIMIT, describeReview, checkWork, compareScenarios, scenarioLines, costLine, summarizeCosts, totalLine, GraphIndex, explainNode, explainProject, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, isVisionSigned, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
@@ -48,6 +48,9 @@ const HELP = `Revim: see what your AI builds.
   revim memory [folder]                    List what was decided and learned, and which of it still counts
   revim changes [--since <commit>] [--until <commit>] [--json] [folder]
                                            Say what changed in the code since a commit (default: the last one)
+  revim review [--since <commit>] [--until <commit>] [--strict] [--json] [folder]
+                                           Say what in a change deserves a second look and why, by fixed rules.
+                                           --strict ends with an error when something should be looked at first
   revim explain [part] [--folder <folder>] Explain the whole project to a newcomer, or one part of it
   revim outline [part] [--folder <folder>] Print the whole map as short text: every file, what it is and what it uses
   revim context <part> [--do <text>] [--intent <name>] [folder]
@@ -259,6 +262,15 @@ async function main(args: string[]): Promise<void> {
     if (options.json) { console.log(JSON.stringify({ from, to, changeset }, null, 2)); return; }
     const titles = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.presentation?.title ?? node.title]));
     console.log(`Since ${from.commit.slice(0, 9)} (${from.subject})${to ? ` up to ${to.commit.slice(0, 9)} (${to.subject})` : ""}\n\n${describeChangeset(changeset, { nameOf: id => titles.get(id) ?? id })}`);
+    return;
+  }
+  if (command === "review") {
+    const { options, positional } = readOptions(rest, ["since", "until"], ["json", "strict"]);
+    if (positional.length > 1) throw new Error("Provide at most one project folder.");
+    const { from, to, changeset } = new MapStore(positional[0] ?? process.cwd()).changes({ since: options.since, until: options.until }), findings = changeset.review ?? [];
+    if (options.json) console.log(JSON.stringify({ from, to, findings, limits: [REVIEW_LIMIT, ...changeset.limits] }, null, 2));
+    else console.log(`Since ${from.commit.slice(0, 9)} (${from.subject})${to ? ` up to ${to.commit.slice(0, 9)} (${to.subject})` : ""}. ${changeset.headline}\n\n${describeReview(findings)}${changeset.limits.length ? `\n\n${changeset.limits.join("\n")}` : ""}`);
+    if (options.strict && findings.some(item => item.level === "error")) process.exitCode = 1;
     return;
   }
   if (command === "outline" || command === "explain") {

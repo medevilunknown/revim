@@ -339,3 +339,15 @@ Now the next process compares such a note with the records, while it holds their
 **Found on the way.** Reading the explanations of real projects showed four faults in the map itself. A Go fixture with the project's own module name took all its links, a Rust crate was not recognised when a list stood before its name, `require("..")` did not reach the top `index.js`, and Rust files with their own tests were listed under "No test found". All are fixed.
 
 The list "Where to start" beside the canvas uses the same starts. It used to name whatever nothing else depends on, and for `fd` that was the documentation and the build settings, while the explanation named `src/main.rs`. That guess remains only where the project states no start, and its words now say that it is one.
+
+## 61. A change is reviewed by fixed rules that never hear its author (2026-12-29)
+
+**Worth a second look** is part of every comparison, so the canvas, `revim review`, `revim_review` and the record of a finished task say the same. It reads both versions of the code. A task's title, a commit message, a comment and the map are not used, and no comment switches a rule off. One thing softens: a comment inside an empty `catch` makes that finding a note, because many are harmless and say why. It stays in the list.
+
+**Fact and effect apart.** What changed is stated with both versions, and marked as inferred where Revim read text and not structure. What may follow from it is always called possible. The order says how much would depend on a mistake, not how likely one is.
+
+**Quiet on purpose.** A list that is mostly noise is not read. A check that moved, was reformatted or went with its function is left out. So is a test that now stands in another file, if it asks for as much there. Tests and examples may do what a program should not.
+
+**Beside other tools.** Linters and scanners judge the code as it is. This looks only at what a change took away or loosened, which they mostly do not say. Their results can be imported next to it. **Alternative:** a review by a language model. It could see wrong logic, but it costs money, needs a network, and can be talked round by the text it reads. It may be added beside the rules, not instead of them.
+
+**Found on the way.** One file nested thousands deep, such as a long generated sum, stopped the mapping of the whole project. It is now marked as not read. Tests that were moved to other files were called weaker. Both are fixed.

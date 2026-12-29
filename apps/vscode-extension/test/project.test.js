@@ -42,6 +42,15 @@ test("changes show old and new values and who uses them, and an AI question gets
   const asked = spawnSync(process.execPath, [cli, "bridge", folder, "changes"], { encoding: "utf8", input: "{}" });
   assert.match(asked.stdout, /Code changed inside pay/); assert.doesNotMatch(asked.stdout, /1\.2|total/);
 });
+test("a review names what a change took away, and --strict ends with an error", t => {
+  const { folder, write, git } = project(t);
+  write("src/order.ts", 'export function cancel(user: { isAdmin: boolean }, order: { drop(): void }) {\n  if (!user.isAdmin) throw new Error("no");\n  order.drop();\n}\n'); git("add", "-A"); git("commit", "-qm", "Orders");
+  assert.match(run(folder, "review").stdout, /Nothing stood out\.[\s\S]*does not mean that the change is right/); assert.equal(run(folder, "review", "--strict").status, 0);
+  write("src/order.ts", "export function cancel(user: { isAdmin: boolean }, order: { drop(): void }) {\n  order.drop();\n}\n");
+  const found = run(folder, "review"); assert.equal(found.status, 0); assert.match(found.stdout, /Look at this first:[\s\S]*A check was taken out \(src\/order\.ts, line 2 before the change\)[\s\S]*Before: if \(!user\.isAdmin\)/);
+  assert.equal(run(folder, "review", "--strict").status, 1);
+  assert.deepEqual(JSON.parse(run(folder, "review", "--json").stdout).findings.map(item => [item.rule, item.nodeId]), [["guard-removed", "file:src/order.ts"]]);
+});
 test("a revision cannot smuggle in an option, and a project's Git settings cannot start a program", t => {
   const { folder, git } = project(t);
   assert.match(run(folder, "changes", "--since", "--output=stolen").all, /Not a revision name/);

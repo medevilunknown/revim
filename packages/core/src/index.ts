@@ -178,6 +178,7 @@ export function diffNodes(before: RevimDocument, after: RevimDocument): RevimGra
 }
 export * from "./explanation.js";
 export * from "./project.js";
+export * from "./review.js";
 export * from "./layout.js";
 export * from "./graph.js";
 export * from "./follow.js";

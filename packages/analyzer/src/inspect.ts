@@ -2,7 +2,7 @@
 // It parses again on request, so that a save never waits for it. Nothing is executed.
 import ts from "typescript";
 import type { Finding } from "@revim/core";
-import { digest, type SourceInput } from "./facts.js";
+import { digest, unlessTooDeep, type SourceInput } from "./facts.js";
 import type { UseGraph } from "./uses.js";
 
 export type InspectionFinding = Omit<Finding, "id" | "fingerprint">;
@@ -101,7 +101,10 @@ function shortest(start: string, edges: Map<string, Map<string, number>>, inside
 /** Everything found, in the order of the files. Each finding is something to look at, not a proven fault. */
 export function inspectCode(sources: SourceInput[], uses: UseGraph): InspectionFinding[] {
   const parsed = new Map(sources.filter(source => READ.test(source.path) && !/\.d\.[cm]?ts$/.test(source.path) && uses.follows(source.path)).sort((a, b) => a.path.localeCompare(b.path))
-    .map(({ path: file, content }) => [file, ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true)]));
+    .flatMap(({ path: file, content }): Array<[string, ts.SourceFile]> => unlessTooDeep(() => {
+      const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true), walk = (node: ts.Node): void => ts.forEachChild(node, child => walk(child));
+      walk(source); return [[file, source]];
+    }, () => [])));
   const locals = new Map([...parsed].map(([file, source]) => [file, definitionsOf(source)])), found: InspectionFinding[] = [];
   const lineOf = (file: string, node: ts.Node) => { const source = parsed.get(file)!; return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1; };
   const note = (name: string, file: string, line: number, text: string) => { found.push({ name, level: "note", path: file, line, text }); };

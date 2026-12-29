@@ -25,6 +25,8 @@ export interface CodeChange {
   /** Uses beyond those listed. */
   moreUsers?: number;
 }
+/** Said instead of a comparison when a parser cannot follow the code. */
+export const NOT_COMPARED = "Nested too deeply to compare";
 export const CODE_KINDS: Record<CodeChangeKind, string> = { condition: "Condition", value: "Value", formula: "Calculation", type: "Type", added: "Added", removed: "Removed", order: "Order" };
 
 export const userName = (user: CodeUser): string => `${user.symbol || "the code that runs on load"} in ${user.path}`;

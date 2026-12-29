@@ -1,7 +1,8 @@
 // Panels for working with an agent: what changed, a selection with its context, and the tools around the project.
 import {
   CHANGE_KINDS, CODE_KINDS, INTENTS, PROGRAM_FUNCTION, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, describeReport, formatReference, isKnownScan, ranText, rangesText, readHarness, requirementEffectText,
-  type CodeChange, type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type RevimStep, type ToolState, type ToolStatus
+  type CodeChange, type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type RevimStep, type ToolState, type ToolStatus,
+  REVIEW_LEVELS, REVIEW_LIMIT, REVIEW_RULES, type ReviewFinding
 } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
 import { nodeIcon, nodeTitle, nodeTone } from "./grammar.js";
@@ -80,6 +81,19 @@ usersRow("Used by", users.filter(user => !user.maybe), could ? 0 : more), usersR
     const was = item.secret ? "It changed, and looks secret, so its value is left out here." : `${item.before === undefined ? "It is new" : `It was: ${item.before}`}. ${item.after === undefined ? "It is gone now" : `It is now: ${item.after}`}.`;
     return `About ${name} (${where}). ${was}\nChange only this and leave other behaviour as it is. Afterwards say what its value or rule is, and which code that uses it you checked.\n\nWhat I want: `;
   }
+  /** One thing to look at again: what is different, what it could lead to, and how to find out. */
+  function findingBox(item: ReviewFinding): Node {
+    const rule = REVIEW_RULES[item.rule], node = item.nodeId ? ctx.index().nodes.get(item.nodeId) : undefined, users = [...new Set((item.users ?? []).map(user => user.path))].filter(path => ctx.index().nodes.has(`file:${path}`));
+    const reach = (label: string, ids: string[]) => ids.length ? el("div", { class: "code-users" }, el("small", {}, label), ...ids.slice(0, 4).map(id => el("button", { type: "button", class: "chip", title: id.replace(/^file:/, ""), onclick: () => ctx.reveal(id) }, id.slice(id.lastIndexOf("/") + 1).replace(/^file:/, ""))), ids.length > 4 ? el("small", {}, `and ${ids.length - 4} more`) : null) : null;
+    return el("div", { class: "code-change finding", role: "group", "aria-label": `${REVIEW_LEVELS[item.level]}: ${rule.title}` },
+      el("div", { class: "code-change-head" }, icon(item.level === "note" ? "evidence" : "problem"), el("b", {}, rule.title),
+        host.capabilities.source && item.path && item.line && !item.earlier ? el("button", { type: "button", class: "text-button", title: `Open ${item.path}, line ${item.line}`, onclick: () => host.post({ type: "openSource", source: { path: item.path!, line: item.line! } }) }, `Line ${item.line}`) : null),
+      node ? el("button", { type: "button", class: "chip", title: item.path ?? "", onclick: () => ctx.reveal(node.id) }, nodeTitle(node)) : item.path ? el("small", {}, item.path) : null,
+      text(`${item.text}${item.certainty === "confirmed" ? "" : ` (${item.certainty})`}`),
+      item.before === undefined && item.after === undefined ? null : el("div", { class: "before-after" }, item.before === undefined ? null : el("del", { "aria-label": `Before: ${item.before}` }, item.before), item.after === undefined ? null : el("ins", { "aria-label": `Now: ${item.after}` }, item.after)),
+      text(`Possible effect: ${rule.why}`, "quiet"), text(`To check: ${rule.check}`, "quiet"), text(`If it is wrong: ${rule.fix}`, "quiet"),
+      reach("Used by", users.map(path => `file:${path}`)), reach("Tests that reach it", item.tests.filter(id => ctx.index().nodes.has(id))));
+  }
   function areaBlock(area: ChangeArea, depth: number): Node | null {
     const parts = area.parts.filter(part => !kind || part.facts.some(fact => fact.kind === kind));
     const areas = area.areas.map(item => areaBlock(item, depth + 1)).filter((item): item is Node => item !== null);
@@ -105,6 +119,8 @@ usersRow("Used by", users.filter(user => !user.maybe), could ? 0 : more), usersR
       el("div", { class: "review-summary" }, text(changeset.headline, "vision-statement"),
         el("div", { class: "chips" }, chip("Changes only", () => ctx.setView({ only: !only }), { "aria-pressed": String(only) }), both ? chip("Side by side", () => ctx.setView({ split: !split }), { "aria-pressed": String(split) }) : null),
         kinds.length ? el("div", { class: "chips", role: "group", "aria-label": "Show one kind of change" }, ...kinds.map(item => el("button", { type: "button", class: "chip kind", title: CHANGE_KINDS[item].detail, "aria-pressed": String(kind === item), onclick: () => { kind = kind === item ? null : item; ctx.refresh(); } }, icon(KIND_ICONS[item]), `${CHANGE_KINDS[item].label} ${changeset.counts[item]}`))) : null),
+      changeset.review ? section("change-review", "Worth a second look", String(changeset.review.length), text(changeset.review.length ? "Found by comparing both versions with fixed rules. What an agent said about its work was not used." : "Nothing stood out.", "quiet"),
+        ...(["error", "warning", "note"] as const).flatMap(level => { const list = changeset.review!.filter(item => item.level === level); return list.length ? [el("h4", {}, REVIEW_LEVELS[level]), ...capped(list, 5, findingBox)] : []; }), text(REVIEW_LIMIT, "quiet")) : "",
       section("change-areas", "Where", areas.length ? plural(changeset.files, "file") : "Nowhere", ...(areas.length ? areas : [text("Nothing changed that Revim can see.", "quiet")])),
       changeset.requirements.length ? section("change-requirements", "Requirements to look at", String(changeset.requirements.length), ...changeset.requirements.map(item => el("div", { class: "claim" }, el("div", { class: "row static" }, icon("vision"), el("span", {}, item.title, el("small", {}, requirementEffectText(item)))), stateBadge(item.state)))) : "",
       changeset.affected.length ? section("change-affected", "Could be affected", String(changeset.affected.length), text("Unchanged parts that reach something changed. This is reachability, not proof of breakage.", "quiet"), el("div", { class: "rows" }, ...capped(changeset.affected, 6, id => nodeRow(ctx.index().nodes.get(id), id)))) : "",
