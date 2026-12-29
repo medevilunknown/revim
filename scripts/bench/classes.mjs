@@ -1,20 +1,29 @@
-// Does Revim know what uses what in Java or C#? Usage: node scripts/bench/classes.mjs <source folder>...   With --speed: how long an edit takes when the folder is repeated up to 2,000 files.  For Java it needs a JDK (17 or newer) as JAVA, and for C# the compiled judge CsharpTruth.cs as CSHARP. Never runs the project's code.
-import * as fs from "node:fs"; import * as path from "node:path"; import { execFileSync } from "node:child_process";
+// Does Revim know what uses what in Java, Kotlin, C# or Go? Usage: node scripts/bench/classes.mjs <source folder>...   With --speed: how long an edit takes when the folder is repeated up to 2,000 files.  For Java it needs a JDK (17 or newer) as JAVA, and for C# the compiled judge CsharpTruth.cs as CSHARP. Kotlin needs KOTLINC set to the compiler lib folder and optional JARS classpath entries. Never runs the project's code.
+import * as fs from "node:fs"; import * as path from "node:path"; import * as os from "node:os"; import { execFileSync } from "node:child_process";
 import { score } from "./truth.mjs"; import { analyzeSources } from "../../packages/analyzer/out/index.js";
-const LANGUAGES = { java: /\.java$/, cs: /\.cs$/, go: /\.go$/ }, OWN = /(?:^|\/)(?:(?:module|package)-info\.java$|(?:obj|bin|vendor|testdata)\/)/;
-const languageOf = root => fs.readdirSync(root, { recursive: true }).some(item => LANGUAGES.cs.test(item)) ? "cs" : fs.readdirSync(root, { recursive: true }).some(item => LANGUAGES.go.test(item)) ? "go" : "java";
+const LANGUAGES = { java: /\.java$/, kt: /\.(?:kt|java)$/, cs: /\.cs$/, go: /\.go$/ }, OWN = /(?:^|\/)(?:(?:module|package)-info\.java$|(?:obj|bin|vendor|testdata)\/)/;
+const languageOf = root => { const files = fs.readdirSync(root, { recursive: true }); return ["cs", "go"].find(name => files.some(item => LANGUAGES[name].test(item))) ?? (files.some(item => item.endsWith(".kt")) ? "kt" : "java"); };
+/** Builds the Kotlin judge once, with the compiler that it asks. */
+let judge;
+const kotlin = (root, paths) => {
+  const lib = process.env.KOTLINC, java = process.env.JAVA ?? "java"; if (!lib) throw new Error("Set KOTLINC to the lib folder of a Kotlin compiler.");
+  const jars = names => names.map(name => path.join(lib, `${name}.jar`)), own = jars(["kotlin-compiler", "kotlin-stdlib", "trove4j", "kotlin-reflect", "kotlinx-coroutines-core-jvm", "annotations-13.0"]).join(path.delimiter);
+  if (!judge) { judge = fs.mkdtempSync(path.join(os.tmpdir(), "revim-kotlin-")); execFileSync(java, ["-cp", own, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-nowarn", "-cp", jars(["kotlin-compiler", "kotlin-stdlib"]).join(path.delimiter), "-d", judge, path.join(import.meta.dirname, "KotlinTruth.kt")]); process.on("exit", () => fs.rmSync(judge, { recursive: true, force: true })); }
+  return [java, ["-cp", `${judge}${path.delimiter}${own}`, "KotlinTruthKt", root, [...jars(["kotlin-stdlib", "kotlin-reflect", "kotlinx-coroutines-core-jvm", "annotations-13.0"]), ...(process.env.JARS ?? "").split(path.delimiter).filter(Boolean)].join(path.delimiter)]];
+};
 /** Go says in these files how a folder is called when it is imported. */
 const settingsOf = root => fs.readdirSync(root, { recursive: true }).filter(item => /(?:^|[\\/])go\.mod$/.test(item)).map(item => ({ path: item.replaceAll("\\", "/"), content: fs.readFileSync(path.join(root, item), "utf8") }));
 export function compareClasses(root, saved) {
   const language = languageOf(root);
   const paths = fs.readdirSync(root, { recursive: true }).map(item => item.replaceAll("\\", "/")).filter(item => LANGUAGES[language].test(item) && !OWN.test(item)).sort();
-  const text = saved ? fs.readFileSync(saved, "utf8") : execFileSync(...(language === "go" ? [process.env.GO ?? "go", ["run", path.join(import.meta.dirname, "GoTruth.go"), root]] : language === "cs" ? [(process.env.CSHARP ?? "").split(" ")[0], [...(process.env.CSHARP ?? "").split(" ").slice(1), root, process.env.CSHARP_REFS ?? ""]] : [process.env.JAVA ?? "java", [path.join(import.meta.dirname, "JavaTruth.java"), root]]), { input: paths.join("\n"), maxBuffer: 1 << 30, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] });
+  const text = saved ? fs.readFileSync(saved, "utf8") : execFileSync(...(language === "kt" ? kotlin(root, paths) : language === "go" ? [process.env.GO ?? "go", ["run", path.join(import.meta.dirname, "GoTruth.go"), root]] : language === "cs" ? [(process.env.CSHARP ?? "").split(" ")[0], [...(process.env.CSHARP ?? "").split(" ").slice(1), root, process.env.CSHARP_REFS ?? ""]] : [process.env.JAVA ?? "java", [path.join(import.meta.dirname, "JavaTruth.java"), root]]), { input: paths.join("\n"), maxBuffer: 1 << 30, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] });
   let graph; const began = performance.now();
   analyzeSources("Benchmark", paths.map(item => ({ path: item, content: fs.readFileSync(path.join(root, item), "utf8") })), settingsOf(root), { uses: value => { graph = value; } });
   const milliseconds = Math.round(performance.now() - began), types = [new Set(), new Set()], parts = [new Set(), new Set()], between = [new Set(), new Set()];
   const lines = text.split("\n").filter(Boolean), read = new Set(lines.filter(line => line.startsWith("read\t")).map(line => line.slice(5)));
   const put = (at, fromFile, from, toFile, to) => {
-    if (read.size && !read.has(fromFile)) return;
+    // Next to Kotlin, Java counts where it uses Kotlin.
+    if (read.size && !read.has(fromFile) || language === "kt" && fromFile.endsWith(".java") && toFile.endsWith(".java")) return;
     const [a, b] = [from, to].map(name => name.split(".")[0]);
     if (fromFile + a !== toFile + b) { const use = `${fromFile}#${a} > ${toFile}#${b}`; types[at].add(use); if (fromFile !== toFile) between[at].add(use); }
     if (fromFile + from !== toFile + to && !(a === from && fromFile === toFile && to.startsWith(`${a}.`))) parts[at].add(`${fromFile}#${from} > ${toFile}#${to}`);

@@ -12,7 +12,7 @@ Specification deliverable 15. Results are in [DEVELOPMENT.md](DEVELOPMENT.md).
 | Documents | `npm run docs:check` | The master artifact matches its sources, and every relative link leads somewhere |
 | Accuracy | `npm run benchmark:accuracy -- <folders>` | Uses, changes and invalidation against the TypeScript checker |
 | Accuracy, Python | `npm run benchmark:python -- <packages>` | What uses what, against Python's own parser. Needs `python3` |
-| Accuracy, Java, C# and Go | `npm run benchmark:classes -- <source folders>` | What uses what, against the Java, C# or Go compiler. Java needs a JDK, 17 or newer. C# needs .NET 8 and the compiled `scripts/bench/CsharpTruth.cs`. Go needs Go 1.22 or newer. `--speed` measures edits in 2,000 files |
+| Accuracy, Java, Kotlin, C# and Go | `npm run benchmark:classes -- <source folders>` | What uses what, against the Java, Kotlin, C# or Go compiler. Java needs a JDK, 17 or newer. C# needs .NET 8 and the compiled `scripts/bench/CsharpTruth.cs`. Go needs Go 1.22 or newer. Kotlin uses `KOTLINC` (the compiler’s `lib` folder), `JAVA` (a JDK executable), and optional `JARS` (classpath entries); verified with Kotlin 2.1.10 and JDK 17. `--speed` measures edits in 2,000 files |
 | Agents with and without Revim | `npm run benchmark:agents -- <folders>` | Prepared, not run. Without `--pay` it only lists the questions and the highest price |
 | Which change was made | `npm run benchmark:changes -- <folders>` | Thousands of small random changes with a known answer |
 | Out-of-date notes | `npm run benchmark:memory -- <folders>` | Whether notes stop counting when their code changes |

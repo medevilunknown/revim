@@ -8,8 +8,8 @@ export interface Type { n: string; a?: Type[]; d?: number }
 interface Step { n: string; c: number; /** What a function that is handed over gives back, as in `map(x -> x.price)`. */ to?: Chain }
 /** Where a value comes from, and what is asked of it. */
 export interface Chain { /** The declared type around it, as `Outer.Inner`. */ in: string; k: "mention" | "typed" | "name" | "call" | "new" | "this" | "super"; t?: Type; n?: string; c?: number; s: Step[]; /** Types of the anonymous classes around it, innermost first. */ anon?: Type[]; /** What a `switch` looks at, for the name after `case`. */ of?: Chain }
-interface Member { c: number; many?: boolean; t?: Type }
-interface ClassType { path: string; params: Array<{ n: string; t?: Type }>; supers: Type[]; members: Map<string, Member[]>; nested: Set<string> }
+export interface Member { c: number; many?: boolean; t?: Type; /** The types of its parameters, whether it has no body and whether it is private: what Kotlin needs to know. */ p?: Type[]; bare?: true; hidden?: true }
+export interface ClassType { path: string; params: Array<{ n: string; t?: Type }>; supers: Type[]; members: Map<string, Member[]>; nested: Set<string>; /** An interface. */ face?: true; /** For a class written in Kotlin: which definition stands behind it, and behind the names that Java uses. */ ids?: { own?: string; of: Map<string, string> } }
 export interface ClassFacts { package: string; imports: Array<{ path: string; star: boolean; fixed: boolean }>; types: Map<string, ClassType>; chains: Map<string, Chain[]>; /** A digest of everything here that other files can notice. */ shape: string }
 
 type Kind = 0 | 1 | 2; // name, literal, operator
@@ -276,7 +276,7 @@ export function readJavaFlow(content: string): Flow | undefined {
   const typeDeclaration = (from: number, start: number, outer: string, depth: number): number => {
     const form = is(start, "@") ? "annotation" : text[start], named = start + (form === "annotation" ? 2 : 1), name = text[named];
     if (!word(named) || depth > MAX_DEPTH) return size;
-    const path = outer ? `${outer}.${name}` : name, [top, second] = path.split("."), info: ClassType = { path, params: [], supers: [], members: new Map(), nested: new Set() };
+    const path = outer ? `${outer}.${name}` : name, [top, second] = path.split("."), info: ClassType = { path, params: [], supers: [], members: new Map(), nested: new Set(), ...(form === "interface" ? { face: true } : {}) };
     if (facts.types.has(path)) return size;
     facts.types.set(path, info);
     // Everything in a type inside a type belongs to that type, as one part of the one at the top.
@@ -332,18 +332,19 @@ export function readJavaFlow(content: string): Flow | undefined {
         const taken = is(spot + 1, "(") ? parameters(spot + 1, one, path, generic) : { names: fields, types: [], many: false };
         at = is(spot + 1, "(") ? jump[spot + 1] + 1 : spot + 1;
         const back = type && generic.has(type.t.n) ? { ...generic.get(type.t.n) ?? { n: "?" }, ...(type.t.d ? { d: type.t.d } : {}) } : type?.t;
-        member(making ? "new" : n, { c: taken.names.length, ...(taken.many ? { many: true } : {}), ...(back ? { t: back } : {}) });
+        const kept: Member = { c: taken.names.length, ...(taken.many ? { many: true } : {}), ...(back ? { t: back } : {}), ...(taken.types.length ? { p: taken.types.map(item => item.t) } : {}) }; member(making ? "new" : n, kept);
         if (is(at, "throws")) { const types = typesAt(at + 1); types.list.forEach(item => mentionIn(one, path, item)); at = types.end; }
         const head = at; while (at < end && !is(at, "{") && !is(at, ";")) at = jump[at] > at ? jump[at] + 1 : at + 1;
+        if (is(at, ";")) kept.bare = true;
         if (is(head, "default")) { const stop = statementStop(head, end); scan(head + 1, stop, one, path, [], generic); at = stop; }
         if (is(at, "{")) { if (making && !is(at + 1, "this") && !is(at + 1, "super")) add(one, { in: path, k: "super", s: [{ n: "new", c: 0 }] }); scan(at, jump[at] + 1, one, path, taken.names, generic); at = jump[at]; }
         at += 1; close(one, at); continue;
       }
-      const stop = statementStop(spot, end), starts = [spot]; let angle = 0;
+      const stop = statementStop(spot, end), starts = [spot], hidden = text.slice(first, spot).includes("private"); let angle = 0;
       for (let next = spot; next < stop; next += 1) { if (jump[next] > next) next = jump[next]; else if (is(next, "<") && typeAt(next - 1)?.end! > next) angle = typeAt(next - 1)!.end; else if (is(next, ",") && next >= angle && word(next + 1) && [",", ";", "=", "["].some(after => is(next + 2, after))) starts.push(next + 1); }
       starts.forEach((begin, index) => {
         const one = part(text[begin], first, begin), t = is(begin + 1, "[") ? { ...type!.t, d: (type!.t.d ?? 0) + 1 } : type!.t;
-        scan(first, own_.end, one, path, [], NONE); mentionIn(one, path, type!.t); member(text[begin], { c: -1, t });
+        scan(first, own_.end, one, path, [], NONE); mentionIn(one, path, type!.t); member(text[begin], { c: -1, t, ...(hidden ? { hidden } : {}) });
         scan(begin + 1, starts[index + 1] ?? stop, one, path, [], NONE); close(one, starts[index + 1] ?? stop);
       });
       at = stop + 1;
@@ -366,7 +367,7 @@ export function readJavaFlow(content: string): Flow | undefined {
     at = Math.max(at, first) + 1;
   }
 
-  facts.shape = digest(JSON.stringify([facts.package, facts.imports, [...facts.types.values()].map(type => [type.path, type.params, type.supers, [...type.members], [...type.nested]])]));
+  facts.shape = digest(JSON.stringify([facts.package, facts.imports, [...facts.types.values()].map(type => [type.path, type.params, type.supers, [...type.members], [...type.nested], type.face])]));
   return flowFrom(parts, text, facts);
 }
 
@@ -459,7 +460,8 @@ export class ClassIndex {
   }
   private qualified(path: string, file: string): Known | undefined { const whole = this.named(path, file); if (whole) return whole; const cut = path.lastIndexOf("."), outer = cut > 0 ? this.qualified(path.slice(0, cut), file) : undefined; return outer && this.inside(outer, path.slice(cut + 1)); }
 
-  private id(known: Known, member?: string): string { const [top, second] = known.type.path.split("."); return `${known.file}\0${second ? `${top}.${second}` : member ? `${top}.${member}` : top}`; }
+  private put(into: Set<string>, id: string | undefined): void { if (id) into.add(id); }
+  private id(known: Known, member?: string): string | undefined { const { ids } = known.type; if (ids) { const name = member === undefined ? ids.own : ids.of.get(member) ?? ids.own; return name && `${known.file}\0${name}`; } const [top, second] = known.type.path.split("."); return `${known.file}\0${second ? `${top}.${second}` : member ? `${top}.${member}` : top}`; }
   private value(seen: Seen | undefined, depth = 0): Value {
     if (!seen || depth > MAX_DEPTH) return undefined;
     const { t, file, in: where, env } = seen, d = t.d ?? 0, held = env && this.values.get(env);
@@ -495,7 +497,7 @@ export class ClassIndex {
     if (depth > MAX_DEPTH) return;
     const names = seen.t.n.split(".");
     // `Outer.Inner` names both.
-    for (let length = 1; length <= names.length; length += 1) { const known = this.find(seen.file, seen.in, names.slice(0, length).join(".")); if (known && !this.isParam(seen, names[0])) into.add(this.id(known)); }
+    for (let length = 1; length <= names.length; length += 1) { const known = this.find(seen.file, seen.in, names.slice(0, length).join(".")); if (known && !this.isParam(seen, names[0])) this.put(into, this.id(known)); }
     for (const item of seen.t.a ?? []) this.mention({ ...seen, t: item }, into, depth + 1);
   }
   private isParam(seen: Seen, name: string): boolean { for (let path = seen.in; path; path = this.around(path)) if (this.files.get(seen.file)?.types.get(path)?.params.some(item => item.n === name)) return true; return false; }
@@ -509,7 +511,7 @@ export class ClassIndex {
     const ask = (from: NonNullable<Value>, step: { n: string; c: number }): Value | null => {
       if (!from.known) return null;
       const outside: Array<NonNullable<Value>> = [], result = this.member(from.known, from.args, step.n, step.c, new Set(), outside);
-      if (result) { into.add(this.id(result.owner, step.n === "new" ? "constructor" : step.n)); return step.n === "new" ? from : this.value(result.type); }
+      if (result) { this.put(into, this.id(result.owner, step.n === "new" ? "constructor" : step.n)); return step.n === "new" ? from : this.value(result.type); }
       for (const above of outside) { const inner = this.library(above, step); if (inner) return inner; }
       return null;
     };
@@ -538,7 +540,7 @@ export class ClassIndex {
         for (let length = 1; length <= names.length; length += 1) {
           const known = this.find(file, chain.in, names.slice(0, length).join("."));
           if (!known) continue;
-          into.add(this.id(known)); value = { d: 0, known, name: names[length - 1], args: [] }; steps = steps.slice(length - 1); break;
+          this.put(into, this.id(known)); value = { d: 0, known, name: names[length - 1], args: [] }; steps = steps.slice(length - 1); break;
         }
         if (!value) return undefined;
       }
@@ -550,7 +552,7 @@ export class ClassIndex {
       if (step.n === "this") continue;
       if (step.n === "super") { const from: NonNullable<Value> = value; value = from; continue; }
       if (step.n === "class") { value = undefined; continue; }
-      if (value.known && step.c === -1) { const inner = this.inside(value.known, step.n); if (inner && !value.known.type.members.has(step.n)) { into.add(this.id(inner)); value = { d: 0, known: inner, name: step.n, args: [] }; continue; } }
+      if (value.known && step.c === -1) { const inner = this.inside(value.known, step.n); if (inner && !value.known.type.members.has(step.n)) { this.put(into, this.id(inner)); value = { d: 0, known: inner, name: step.n, args: [] }; continue; } }
       const result: Value | null = ask(value, step);
       if (result !== null) { value = result; continue; }
       const to = step.to ? this.follow(file, step.to, into, depth + 1) : undefined;
