@@ -33,7 +33,7 @@ test("invalid or misleading maps never load", () => {
   for (const breakMap of [
     m=>m.nodes.pop(), m=>m.nodes.push(m.nodes[0]),
     m=>m.relationships[0].certainty="inferred", m=>m.relationships[0].kind="imports",
-    m=>m.relationships[0].source="report", m=>m.relationships[0].evidence=[],
+    m=>m.relationships[0].source="report", m=>m.relationships[0].evidenceRefs=[],
     m=>m.relationships[0].evidenceRefs=["missing"], m=>m.project.name="other"
   ]) {
     const map=JSON.parse(demo.map);
@@ -56,4 +56,14 @@ test("a rejected file leaves the previous view intact and text never becomes HTM
   await elements.open.onclick();
   assert.equal(elements.claim.textContent,"<img src=x>");
   assert.doesNotMatch(script,/innerHTML|insertAdjacentHTML/);
+});
+
+test("preview uses only built-in actions with the matched evidence IDs", async()=>{
+  await reset();
+  const preview=JSON.parse(elements.native.textContent);
+  assert.equal(preview.protocolVersion,"1.0");
+  assert.equal(preview.steps.length,2);
+  assert.deepEqual(preview.steps[0].evidenceRefs,["e0"]);
+  assert.deepEqual(preview.steps[0].actions.map(a=>a.type),["focus","highlight-relationships","show-evidence","annotate"]);
+  assert.deepEqual(preview.steps[1].actions[1].relationshipIds,["r1"]);
 });
