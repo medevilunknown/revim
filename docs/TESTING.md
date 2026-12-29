@@ -8,7 +8,7 @@ Specification deliverable 15. Results are in [DEVELOPMENT.md](DEVELOPMENT.md).
 |---|---|---|
 | Unit | `npm test` | Format, hostile input, analysis of each language, SQL, merge, renames, edits, who may approve, history, layout, icons |
 | Process | part of `npm test` | The terminal commands and the agent server as separate processes |
-| Editor host | `npm run test:host` | Five real VS Code windows with mouse and keyboard input |
+| Editor host | `npm run test:host` | Six real VS Code windows with mouse and keyboard input. In one, two agents and a person change the same map |
 | Breaking it | `npm run break` | RevimBreak: agents at the same time, damaged files, processes stopped by force, forged records, limits. See below |
 | Documents | `npm run docs:check` | The master artifact matches its sources, and every relative link leads somewhere |
 | Accuracy | `npm run benchmark:accuracy -- <folders>` | Uses, changes and invalidation against the TypeScript checker |
