@@ -84,12 +84,12 @@ function latest(tasks: Task[], limit = 50): Task[] {
   return extra <= 0 ? tasks : tasks.filter(task => !(task.finishedAt && extra-- > 0));
 }
 
-/** An editor empties a file before it fills it. A file that was changed a moment ago and stops before its end is therefore read again. */
+/** An editor empties a file before it fills it. A file that was changed a moment ago and stops before its end is therefore read again. Time alone does not end this, because a busy computer can use it up before the second look. */
 function whenSaved<T>(file: string, read: (text: string) => T): { text: string; value: T } {
-  for (const until = Date.now() + 400; ; pause(15)) {
+  for (let tries = 1, until = Date.now() + 400; ; tries += 1, pause(15)) {
     const text = fs.readFileSync(file, "utf8");
     try { return { text, value: read(text) }; }
-    catch (error) { if (text.trimEnd().endsWith("}") || Date.now() > until || Date.now() - fs.statSync(file).mtimeMs > 1000) throw error; }
+    catch (error) { if (text.trimEnd().endsWith("}") || tries >= 10 && Date.now() > until || Date.now() - fs.statSync(file).mtimeMs > 1000) throw error; }
   }
 }
 /** The only way agents reach the disk: `.revim` files inside one folder, validated on the way in and out. */
