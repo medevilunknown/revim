@@ -19,6 +19,7 @@ Last updated 2026-12-26.
 | What uses what in Java | Analyzer tests; compared with the Java compiler on five projects with 275 files |
 | What uses what in C# | Analyzer tests; compared with Microsoft's compiler on five projects with 364 files |
 | What uses what in Kotlin | Analyzer tests; compared with JetBrains’ compiler on six projects with 1,210 files, including Java alongside Kotlin |
+| What uses what in Rust | Analyzer tests; compared with rust-analyzer on 19 crates with 850 files, three of them unseen. 345 published crates (8,646 files) were read without a failure; one file, broken on purpose, is refused |
 | What uses what in Dart | Analyzer tests; compared with Dart's own analysis server on eleven packages with 1,221 files, three of them for Flutter |
 | What uses what in Go | Analyzer tests; compared with Go's own type checker on five projects with 463 files |
 | One agent writes, another session reviews and can send the work back | Harness tests with a stand-in agent; one small real run of Claude Code on 28 December 2026, which passed the review at the first try and stopped at the person's decision. Work sent back has only been tried with the stand-in |
@@ -110,7 +111,7 @@ Frame rate while dragging has not been measured.
 
 ## Known issues
 
-- TypeScript and JavaScript use the TypeScript compiler. Python has its own reader for statements and names, not for types. Go, Kotlin (.kt) and Dart have their own parsers and type indexes. Java and C# have readers for declarations, statements and types. The other languages are read as text, to the level in [LANGUAGES.md](LANGUAGES.md).
+- TypeScript and JavaScript use the TypeScript compiler. Python has its own reader for statements and names, not for types. Go, Kotlin (.kt), Dart and Rust have their own parsers and type indexes. Java and C# have readers for declarations, statements and types. The other languages are read as text, to the level in [LANGUAGES.md](LANGUAGES.md).
 - In Dart, table names are found when written in the call or in a constant of the same file, and nested `GoRoute` paths are listed without their parent.
 - PHP and Swift files that use each other within one package without an import are not connected. Go blank imports are skipped.
 - Tables and routes whose names are built at run time are not linked. SQL views, functions and triggers are not read.

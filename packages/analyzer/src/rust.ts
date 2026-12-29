@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import { readRustFlow } from "./rustflow.js";
 import { lineCounter, mask, statedPurpose, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference } from "./facts.js";
 
 // A single quote also starts a lifetime, so it cannot mark a string here.
@@ -44,7 +45,7 @@ export const rust: LanguageAdapter = {
       .filter(match => code[match.index] !== " ").map(match => { const [method, url] = match[0].startsWith("#") ? [match[1], match[2]] : [match[2], match[1]]; return { method: method.toUpperCase(), path: `/${url.replace(/^\/+/, "")}`, line: lineAt(match.index) }; });
     // `//!` describes the file itself.
     const documentation = statedPurpose(content.replace(/^([ \t]*\/\/)!/gm, "$1 "), /^\s*\/\/!/.test(content) ? undefined : symbols[0]?.line, /^\s*(?:\/\/|\/?\*)/, /^\s*#\[/);
-    return withFingerprints({ imports, symbols, reexports: [], routes, ...(documentation ? { documentation } : {}) }, content, STYLE);
+    return withFingerprints({ flow: readRustFlow(content), imports, symbols, reexports: [], routes, ...(documentation ? { documentation } : {}) }, content, STYLE);
   },
   prepare({ paths, configFiles }) {
     const crates = new Map(configFiles.filter(file => path.posix.basename(file.path) === "Cargo.toml").flatMap(file => {
@@ -55,7 +56,8 @@ export const rust: LanguageAdapter = {
     /** The folder that holds the modules inside this file's module. */
     const inside = (file: string) => isRoot(file) ? path.posix.dirname(file) : file.replace(/\.rs$/, "");
     const rootOf = (file: string) => { for (let folder = path.posix.dirname(file); ; folder = path.posix.dirname(folder)) { if (["lib.rs", "main.rs"].some(name => paths.has(path.posix.join(folder, name)))) return folder; if (folder === "." || folder === "/") return path.posix.dirname(file); } };
-    const moduleAt = (folder: string) => [`${folder}.rs`, path.posix.join(folder, "mod.rs"), path.posix.join(folder, "lib.rs"), path.posix.join(folder, "main.rs")].find(item => paths.has(item));
+    const known = new Map<string, string | undefined>();
+    const moduleAt = (folder: string) => { if (!known.has(folder)) known.set(folder, [`${folder}.rs`, path.posix.join(folder, "mod.rs"), path.posix.join(folder, "lib.rs"), path.posix.join(folder, "main.rs")].find(item => paths.has(item))); return known.get(folder); };
     /** The deepest module on the way is the file that defines the rest of the name. */
     const find = (base: string, segments: string[], whole = false) => {
       for (let count = segments.length; count > 0; count -= 1) { const file = moduleAt(path.posix.join(base, ...segments.slice(0, count))); if (file) return file; if (whole) return undefined; }

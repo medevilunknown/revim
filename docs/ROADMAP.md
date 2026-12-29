@@ -14,9 +14,9 @@ Status on 2026-12-26: **implemented.** A person can install Revim, open a reposi
 | # | Work | Why now | Done when |
 |---|---|---|---|
 | 1 | Watch five people use it on their own project | Every later choice depends on it | Notes on where each got stuck are in the repository |
-| 2 | Accuracy test on 20 public projects. Uses are [measured](../benchmarks/README.md#accuracy) on eight in TypeScript, four Python packages, five in Java, five in C#, five in Go, six in Kotlin and eleven in Dart | Trust in the map | Found, missed and wrong are published per relationship, also for imports, routes and tables |
+| 2 | Accuracy test on 20 public projects. Uses are [measured](../benchmarks/README.md#accuracy) on eight in TypeScript, four Python packages, five in Java, five in C#, five in Go, six in Kotlin, eleven in Dart and 19 in Rust | Trust in the map | Found, missed and wrong are published per relationship, also for imports, routes and tables |
 | 3 | Run a harness and the question box with real agents and models | Only stand-ins have been used | Runs with two agents are recorded with their versions. One small run is; larger work is left |
-| 4 | Real parsers for the most used languages. Uses in Python, Java, Kotlin, Dart, C# and Go are done; other widely used languages remain | Reading as text misses calls and use without an import | The accuracy test shows fewer missed links than today |
+| 4 | Real parsers for the most used languages. Uses in Python, Java, Kotlin, Dart, Rust, C# and Go are done; other widely used languages remain | Reading as text misses calls and use without an import | The accuracy test shows fewer missed links than today |
 | 5 | Marketplace package | Installing should not need a build | A stranger installs it in under two minutes |
 
 ## Phases

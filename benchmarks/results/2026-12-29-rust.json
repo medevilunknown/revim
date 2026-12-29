@@ -1,0 +1,582 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-29",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "v22.13.1",
+    "rustAnalyzer": "0.3.3170",
+    "rustSources": "1.100.1"
+  },
+  "command": "RUST_ANALYZER=<program> RUST_SRC=<library folder> npm run benchmark:classes -- <crate folder>=<saved truth>",
+  "truth": "rust-analyzer with all features on. Build scripts and procedural macros are off. Project code is read, never executed.",
+  "limits": "Only the src folder of each crate is compared. A use is left out of the comparison when rust-analyzer cannot follow the name, or when the code is not part of the build it looked at. 'fixing': mistakes in it were corrected. 'checking': measured with frozen rules, then measured again after tower had shown two missing rules; no rule was changed because of them. 'unseen': measured once, after the last change of a rule. In a first round rust-analyzer had no complete plan for many of the crates and silently dropped their features; those numbers were thrown away and the judge now refuses to answer without a complete plan.",
+  "projects": [
+    {
+      "project": "semver",
+      "version": "1.0.26",
+      "use": "fixing",
+      "files": 10,
+      "milliseconds": 95,
+      "types": {
+        "expected": 156,
+        "found": 156,
+        "right": 156,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 95,
+        "found": 95,
+        "right": 95,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 411,
+        "found": 411,
+        "right": 411,
+        "precision": 1,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "bytes",
+      "version": "1.12.2",
+      "use": "fixing",
+      "files": 19,
+      "milliseconds": 106,
+      "types": {
+        "expected": 280,
+        "found": 280,
+        "right": 280,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 80,
+        "found": 80,
+        "right": 80,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 1154,
+        "found": 1169,
+        "right": 1151,
+        "precision": 0.9846022241231822,
+        "recall": 0.9974003466204506
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "anyhow",
+      "version": "1.0.98",
+      "use": "fixing",
+      "files": 13,
+      "milliseconds": 56,
+      "types": {
+        "expected": 156,
+        "found": 149,
+        "right": 149,
+        "precision": 1,
+        "recall": 0.9551282051282052
+      },
+      "betweenFiles": {
+        "expected": 75,
+        "found": 69,
+        "right": 69,
+        "precision": 1,
+        "recall": 0.92
+      },
+      "parts": {
+        "expected": 453,
+        "found": 445,
+        "right": 445,
+        "precision": 1,
+        "recall": 0.9823399558498896
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "base64",
+      "version": "0.23.1",
+      "use": "fixing",
+      "files": 22,
+      "milliseconds": 113,
+      "types": {
+        "expected": 743,
+        "found": 744,
+        "right": 743,
+        "precision": 0.9986559139784946,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 446,
+        "found": 446,
+        "right": 446,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 1714,
+        "found": 1715,
+        "right": 1714,
+        "precision": 0.9994169096209913,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "toml_edit",
+      "version": "0.22.27",
+      "use": "fixing",
+      "files": 44,
+      "milliseconds": 119,
+      "types": {
+        "expected": 979,
+        "found": 958,
+        "right": 957,
+        "precision": 0.9989561586638831,
+        "recall": 0.9775280898876404
+      },
+      "betweenFiles": {
+        "expected": 645,
+        "found": 625,
+        "right": 624,
+        "precision": 0.9984,
+        "recall": 0.9674418604651163
+      },
+      "parts": {
+        "expected": 3237,
+        "found": 3150,
+        "right": 3149,
+        "precision": 0.9996825396825397,
+        "recall": 0.9728143342601174
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "axum",
+      "version": "0.8.9",
+      "use": "fixing",
+      "files": 58,
+      "milliseconds": 214,
+      "types": {
+        "expected": 1166,
+        "found": 1149,
+        "right": 1141,
+        "precision": 0.9930374238468234,
+        "recall": 0.9785591766723842
+      },
+      "betweenFiles": {
+        "expected": 705,
+        "found": 693,
+        "right": 686,
+        "precision": 0.98989898989899,
+        "recall": 0.9730496453900709
+      },
+      "parts": {
+        "expected": 3664,
+        "found": 3564,
+        "right": 3549,
+        "precision": 0.9957912457912458,
+        "recall": 0.9686135371179039
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "axum-core",
+      "version": "0.5.6",
+      "use": "fixing",
+      "files": 18,
+      "milliseconds": 26,
+      "types": {
+        "expected": 233,
+        "found": 229,
+        "right": 227,
+        "precision": 0.9912663755458515,
+        "recall": 0.9742489270386266
+      },
+      "betweenFiles": {
+        "expected": 128,
+        "found": 129,
+        "right": 128,
+        "precision": 0.9922480620155039,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 428,
+        "found": 422,
+        "right": 420,
+        "precision": 0.995260663507109,
+        "recall": 0.9813084112149533
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "tracing-subscriber",
+      "version": "0.3.23",
+      "use": "fixing",
+      "files": 40,
+      "milliseconds": 228,
+      "types": {
+        "expected": 1018,
+        "found": 1006,
+        "right": 1002,
+        "precision": 0.9960238568588469,
+        "recall": 0.9842829076620825
+      },
+      "betweenFiles": {
+        "expected": 549,
+        "found": 538,
+        "right": 534,
+        "precision": 0.9925650557620818,
+        "recall": 0.9726775956284153
+      },
+      "parts": {
+        "expected": 3901,
+        "found": 3799,
+        "right": 3776,
+        "precision": 0.9939457752040011,
+        "recall": 0.9679569341194566
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "regex-syntax",
+      "version": "0.8.11",
+      "use": "fixing",
+      "files": 33,
+      "milliseconds": 466,
+      "types": {
+        "expected": 2038,
+        "found": 2038,
+        "right": 2038,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 643,
+        "found": 643,
+        "right": 643,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 6517,
+        "found": 6515,
+        "right": 6515,
+        "precision": 1,
+        "recall": 0.9996931103268375
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "quinn-proto",
+      "version": "0.11.19",
+      "use": "fixing",
+      "files": 52,
+      "milliseconds": 361,
+      "types": {
+        "expected": 2804,
+        "found": 2783,
+        "right": 2772,
+        "precision": 0.9960474308300395,
+        "recall": 0.9885877318116976
+      },
+      "betweenFiles": {
+        "expected": 2004,
+        "found": 1985,
+        "right": 1974,
+        "precision": 0.9944584382871536,
+        "recall": 0.9850299401197605
+      },
+      "parts": {
+        "expected": 10621,
+        "found": 10521,
+        "right": 10510,
+        "precision": 0.9989544720083642,
+        "recall": 0.9895490066848696
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "tower",
+      "version": "0.5.3",
+      "use": "fixing",
+      "files": 101,
+      "milliseconds": 100,
+      "types": {
+        "expected": 364,
+        "found": 370,
+        "right": 362,
+        "precision": 0.9783783783783784,
+        "recall": 0.9945054945054945
+      },
+      "betweenFiles": {
+        "expected": 217,
+        "found": 220,
+        "right": 215,
+        "precision": 0.9772727272727273,
+        "recall": 0.9907834101382489
+      },
+      "parts": {
+        "expected": 1445,
+        "found": 1447,
+        "right": 1430,
+        "precision": 0.9882515549412578,
+        "recall": 0.9896193771626297
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "url",
+      "version": "2.5.8",
+      "use": "checking",
+      "files": 7,
+      "milliseconds": 63,
+      "types": {
+        "expected": 160,
+        "found": 159,
+        "right": 159,
+        "precision": 1,
+        "recall": 0.99375
+      },
+      "betweenFiles": {
+        "expected": 83,
+        "found": 83,
+        "right": 83,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 1078,
+        "found": 1077,
+        "right": 1077,
+        "precision": 1,
+        "recall": 0.9990723562152134
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "http",
+      "version": "1.5.0",
+      "use": "checking",
+      "files": 21,
+      "milliseconds": 110,
+      "types": {
+        "expected": 599,
+        "found": 597,
+        "right": 596,
+        "precision": 0.998324958123953,
+        "recall": 0.994991652754591
+      },
+      "betweenFiles": {
+        "expected": 180,
+        "found": 181,
+        "right": 180,
+        "precision": 0.994475138121547,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 2661,
+        "found": 2636,
+        "right": 2631,
+        "precision": 0.9981031866464339,
+        "recall": 0.9887260428410372
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "indexmap",
+      "version": "2.14.2",
+      "use": "checking",
+      "files": 27,
+      "milliseconds": 122,
+      "types": {
+        "expected": 573,
+        "found": 569,
+        "right": 568,
+        "precision": 0.9982425307557118,
+        "recall": 0.9912739965095986
+      },
+      "betweenFiles": {
+        "expected": 449,
+        "found": 445,
+        "right": 444,
+        "precision": 0.9977528089887641,
+        "recall": 0.9888641425389755
+      },
+      "parts": {
+        "expected": 2959,
+        "found": 2920,
+        "right": 2919,
+        "precision": 0.9996575342465753,
+        "recall": 0.9864819195674214
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "serde_json",
+      "version": "1.0.157",
+      "use": "checking",
+      "files": 38,
+      "milliseconds": 158,
+      "types": {
+        "expected": 745,
+        "found": 742,
+        "right": 742,
+        "precision": 1,
+        "recall": 0.9959731543624161
+      },
+      "betweenFiles": {
+        "expected": 389,
+        "found": 386,
+        "right": 386,
+        "precision": 1,
+        "recall": 0.9922879177377892
+      },
+      "parts": {
+        "expected": 3752,
+        "found": 3673,
+        "right": 3673,
+        "precision": 1,
+        "recall": 0.9789445628997868
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "clap_builder",
+      "version": "4.5.42",
+      "use": "checking",
+      "files": 56,
+      "milliseconds": 241,
+      "types": {
+        "expected": 915,
+        "found": 927,
+        "right": 912,
+        "precision": 0.9838187702265372,
+        "recall": 0.9967213114754099
+      },
+      "betweenFiles": {
+        "expected": 569,
+        "found": 579,
+        "right": 567,
+        "precision": 0.9792746113989638,
+        "recall": 0.9964850615114236
+      },
+      "parts": {
+        "expected": 6001,
+        "found": 5987,
+        "right": 5962,
+        "precision": 0.995824285952898,
+        "recall": 0.9935010831528078
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "hyper",
+      "version": "1.12.0",
+      "use": "unseen",
+      "files": 64,
+      "milliseconds": 214,
+      "types": {
+        "expected": 1351,
+        "found": 1337,
+        "right": 1335,
+        "precision": 0.9985041136873598,
+        "recall": 0.9881569207994079
+      },
+      "betweenFiles": {
+        "expected": 771,
+        "found": 762,
+        "right": 762,
+        "precision": 1,
+        "recall": 0.9883268482490273
+      },
+      "parts": {
+        "expected": 5039,
+        "found": 5001,
+        "right": 4993,
+        "precision": 0.9984003199360127,
+        "recall": 0.9908712046040881
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "rustls",
+      "version": "0.23.49",
+      "use": "unseen",
+      "files": 108,
+      "milliseconds": 467,
+      "types": {
+        "expected": 5869,
+        "found": 5804,
+        "right": 5796,
+        "precision": 0.9986216402481047,
+        "recall": 0.9875617652070199
+      },
+      "betweenFiles": {
+        "expected": 4328,
+        "found": 4266,
+        "right": 4264,
+        "precision": 0.9995311767463666,
+        "recall": 0.9852125693160814
+      },
+      "parts": {
+        "expected": 15708,
+        "found": 15613,
+        "right": 15598,
+        "precision": 0.9990392621533337,
+        "recall": 0.9929971988795518
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "time",
+      "version": "0.3.55",
+      "use": "unseen",
+      "files": 119,
+      "milliseconds": 311,
+      "types": {
+        "expected": 2024,
+        "found": 1987,
+        "right": 1984,
+        "precision": 0.9984901862103673,
+        "recall": 0.9802371541501976
+      },
+      "betweenFiles": {
+        "expected": 1480,
+        "found": 1468,
+        "right": 1465,
+        "precision": 0.9979564032697548,
+        "recall": 0.9898648648648649
+      },
+      "parts": {
+        "expected": 6880,
+        "found": 6633,
+        "right": 6617,
+        "precision": 0.9975878184833409,
+        "recall": 0.9617732558139535
+      },
+      "notFollowed": 0
+    }
+  ],
+  "speed": [
+    {
+      "project": "rustls",
+      "files": 2000,
+      "lines": 923298,
+      "firstMs": 9123,
+      "updateMs": 925
+    },
+    {
+      "project": "quinn-proto",
+      "files": 2000,
+      "lines": 1200644,
+      "firstMs": 14851,
+      "updateMs": 1056
+    }
+  ]
+}

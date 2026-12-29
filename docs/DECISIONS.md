@@ -257,3 +257,11 @@ JSON is read by TypeScript's parser. YAML has a small reader of its own for what
 **Why:** Read as text, Dart showed imports between files but not which method of which class is used, and a changed value left confirmations in other files standing. Dart's own analysis server supplies the reference answers for eleven public packages; only the benchmark uses it. See [Accuracy](../benchmarks/README.md#accuracy).
 
 **Cost:** About 1,300 lines to maintain, and new Dart syntax has to be added by hand. Only Dart's core libraries and Flutter's basic types are known; an extension on a type from another package can be missed. An edit takes 345 to 472 ms with 2,000 full-size files, which misses the target of 100 ms.
+
+## 52. Rust has its own parser and type index (2026-12-29)
+
+**Decision:** Read Rust completely without needing a Rust installation. Follow uses by the type of a value, as Rust does: own methods first, then those of traits in scope, then what stands behind a pointer. Every feature counts as switched on. A file that cannot be read within depth and work limits is not followed.
+
+**Why:** Read as text, Rust showed links between modules but not which method of which type is used, and a changed value left confirmations in other files standing. rust-analyzer supplies the reference answers for 19 public crates; only the benchmark uses it. See [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** About 1,500 lines to maintain, and new Rust syntax has to be added by hand. Macros are not expanded, because procedural macros are programs and Revim never runs project code. An edit takes about a second with 2,000 full-size files, which misses the target of 100 ms.

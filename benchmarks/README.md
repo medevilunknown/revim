@@ -159,6 +159,38 @@ To reproduce, check out the commits and copy the listed source files into a sour
 
 To reproduce, download the packages from pub.dev, fetch their dependencies, set `DART_SDK` to a Dart SDK folder (in Flutter it is `bin/cache/dart-sdk`) and run `npm run benchmark:classes -- <package folder>`.
 
+**What uses what in Rust (RB-04, RB-06).** Measured on 29 December 2026 against rust-analyzer 0.3.3170, with every feature switched on. [All numbers](results/2026-12-29-rust.json). The `src` folders of 19 public crates, 850 files. No project code is run: build scripts and procedural macros stay off.
+
+| Crate | Files | Between types and functions: precision / recall | With fields and methods: precision / recall |
+|---|---:|---:|---:|
+| semver 1.0.26 | 10 | 100.00 / 100.00 | 100.00 / 100.00 |
+| bytes 1.12.2 | 19 | 100.00 / 100.00 | 98.46 / 99.74 |
+| anyhow 1.0.98 | 13 | 100.00 / 95.51 | 100.00 / 98.23 |
+| base64 0.23.1 | 22 | 99.87 / 100.00 | 99.94 / 100.00 |
+| toml_edit 0.22.27 | 44 | 99.90 / 97.75 | 99.97 / 97.28 |
+| axum 0.8.9 | 58 | 99.30 / 97.86 | 99.58 / 96.86 |
+| axum-core 0.5.6 | 18 | 99.13 / 97.42 | 99.53 / 98.13 |
+| tracing-subscriber 0.3.23 | 40 | 99.60 / 98.43 | 99.39 / 96.80 |
+| regex-syntax 0.8.11 | 33 | 100.00 / 100.00 | 100.00 / 99.97 |
+| quinn-proto 0.11.19 | 52 | 99.60 / 98.86 | 99.90 / 98.95 |
+| tower 0.5.3 | 101 | 97.84 / 99.45 | 98.83 / 98.96 |
+| url 2.5.8 (checked) | 7 | 100.00 / 99.38 | 100.00 / 99.91 |
+| http 1.5.0 (checked) | 21 | 99.83 / 99.50 | 99.81 / 98.87 |
+| indexmap 2.14.2 (checked) | 27 | 99.82 / 99.13 | 99.97 / 98.65 |
+| serde_json 1.0.157 (checked) | 38 | 100.00 / 99.60 | 100.00 / 97.89 |
+| clap_builder 4.5.42 (checked) | 56 | 98.38 / 99.67 | 99.58 / 99.35 |
+| hyper 1.12.0 (unseen) | 64 | 99.85 / 98.82 | 99.84 / 99.09 |
+| rustls 0.23.49 (unseen) | 108 | 99.86 / 98.76 | 99.90 / 99.30 |
+| time 0.3.55 (unseen) | 119 | 99.85 / 98.02 | 99.76 / 96.18 |
+
+- Eleven were used to find and fix mistakes. The three marked as unseen were measured once, after the last change of a rule.
+- The five marked as checked were first measured with frozen rules, together with tower. Tower showed two missing rules: a method of a trait only counts where the trait is in scope, and only a type that says so can be called. After that fix the five were measured again. None of their own mistakes was corrected.
+- In the cases looked at, two things are missed most: code that a macro writes, and values that come back from other crates. Revim reads what is given to a macro, not what comes out of it, and reads the project, not the crates it depends on. In bytes, the wrong uses come from methods that a macro writes.
+- What rust-analyzer cannot follow itself, or leaves out of its build, is not counted for or against Revim.
+- **Speed misses the target.** Repeated up to 2,000 files, an edit takes 925 ms in rustls (923,000 lines) and 1,056 ms in quinn-proto (1,201,000). The target is 100 ms.
+
+To reproduce, download the crates from crates.io, run `cargo fetch` in each, set `RUST_ANALYZER` to the rust-analyzer program and `RUST_SRC` to the `library` folder of the Rust sources, and run `npm run benchmark:classes -- <crate folder>`.
+
 **Which change was made (RB-06).** A script made 6,528 small random changes in eight public projects, one at a time, so the right answer is known. A change counts as named when Revim shows the old and the new text together. Measured with `npm run benchmark:changes`. [All numbers](results/2026-12-28-changes.json).
 
 | Change | Tried | Named | Before this work |
