@@ -7,7 +7,7 @@ import { canonicalJson } from "@revim/core";
 import { homeFolder } from "./signing.js";
 
 /** `next` is set while a record is being written, so that a process stopped in between leaves no false alarm. */
-interface Receipt { digest?: string; next?: string; /** How the project was when the work started. */ before?: string }
+interface Receipt { digest?: string; next?: string; /** Being removed by Revim itself. */ gone?: true; /** How the project was when the work started. */ before?: string }
 interface Book { since: string; items: Record<string, Receipt> }
 interface Item { id: string; startedAt: string }
 /** `changed`: not what Revim wrote. `added`: Revim wrote no such record. `unchecked`: from before Revim kept receipts here. */
@@ -31,9 +31,23 @@ function save(root: string, book: Book): void {
 }
 const fits = (receipt: Receipt | undefined, item: object): boolean => { const own = receipt && digest(item); return Boolean(own) && (receipt!.digest === own || receipt!.next === own); };
 
+/** A process that was stopped left notes about records that it may or may not have written. The records say which. */
+function settle(book: Book, records: Item[]): void {
+  const present = new Map(records.map(item => [item.id, item]));
+  for (const [id, receipt] of Object.entries(book.items)) {
+    const record = present.get(id), { next, gone } = receipt;
+    delete receipt.next; delete receipt.gone;
+    if (record && next && digest(record) === next) receipt.digest = next;
+    else if (!record && (gone || !receipt.digest)) delete book.items[id];
+  }
+}
+
 /** Called before records are written, by the process that holds their lock. Returns what to do once they are. */
 export function prepareReceipts(root: string, before: Item[], after: Item[], started: Record<string, string> = {}): () => void {
   const book = load(root) ?? { since: new Date().toISOString(), items: Object.create(null) as Book["items"] }, earlier = new Map(before.map(item => [item.id, item]));
+  settle(book, before);
+  const kept = new Set(after.map(item => item.id));
+  for (const { id } of before) if (!kept.has(id) && book.items[id]) book.items[id]!.gone = true;
   for (const item of after) {
     const old = earlier.get(item.id), known = book.items[item.id];
     // Work on a record that somebody changed does not make it a good one.
@@ -42,9 +56,7 @@ export function prepareReceipts(root: string, before: Item[], after: Item[], sta
   }
   save(root, book);
   return () => {
-    const kept = new Set(after.map(item => item.id));
-    for (const { id } of before) if (!kept.has(id)) delete book.items[id];
-    for (const receipt of Object.values(book.items)) if (receipt.next) { receipt.digest = receipt.next; delete receipt.next; }
+    settle(book, after);
     save(root, book);
   };
 }
@@ -56,7 +68,7 @@ export function checkReceipts(root: string, items: Item[]): { states: Map<string
     if (receipt ? !fits(receipt, item) : book && !(item.startedAt < book.since)) states.set(item.id, receipt ? "changed" : "added");
     else if (!receipt) states.set(item.id, "unchecked");
   }
-  return { states, missing: Object.entries(book?.items ?? {}).filter(([id, receipt]) => receipt.digest && !present.has(id)).length };
+  return { states, missing: Object.entries(book?.items ?? {}).filter(([id, receipt]) => receipt.digest && !receipt.gone && !present.has(id)).length };
 }
 /** False when the starting point of this work is not the one Revim wrote. */
 export function startFits(root: string, id: string, text: string): boolean {

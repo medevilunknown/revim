@@ -319,3 +319,9 @@ With a map open in VS Code, two agents, live updates and a person worked at the 
 **The editor takes the same lock as agents, also while VS Code saves.** VS Code compares the file and writes it in two steps. A first repair gave the lock back before that and still lost an edit once in a full test. **An edit through the command line or MCP is tried again on the newer map.** Edits name parts by their id, so they are checked again there. An agent that names a revision is still told that the map changed.
 
 **Unsaved typing is never saved for a person.** While they edit the map as text, or with `revim.saveAutomatically` off, VS Code asks as usual. **Limit:** other programs, such as Git, do not take the lock. **Alternative:** writing the map only through one background program. It would remove the race, but every agent would depend on that program running.
+
+## 59. After a crash, the records decide what a receipt means (2026-12-29)
+
+A check on GitHub failed once: Revim reported ordinary work as changed outside Revim. Before a record is written, its receipt is noted, so that a stopped process leaves no false alarm. The next agent then took that note as written, although the record never was. Starting, finishing and removing a record could all end this way.
+
+Now the next process compares such a note with the records, while it holds their lock. A note that fits becomes the receipt. One that does not is dropped, and the last confirmed receipt counts. `revim records` also looks a second time under the lock before it reports anything. **Limit:** when Revim is stopped while it creates or removes a record, and somebody deletes that same record before the next write, this is not noticed.
