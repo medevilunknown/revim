@@ -101,11 +101,11 @@ const isOp = (token: Token | undefined, text: string) => token?.kind === "op" &&
 const isWord = (token: Token | undefined, text: string) => token?.kind === "name" && token.text === text;
 
 /** Where one of these stands outside every bracket, or -1. */
-function outside(tokens: Token[], from: number, wanted: (token: Token) => boolean): number {
+function outside(tokens: Token[], from: number, wanted: (token: Token, index: number) => boolean): number {
   let depth = 0;
   for (let index = from; index < tokens.length; index += 1) {
     const token = tokens[index];
-    if (depth === 0 && wanted(token)) return index;
+    if (depth === 0 && wanted(token, index)) return index;
     if (token.kind === "op") { if (OPEN.has(token.text)) depth += 1; else if (CLOSE.has(token.text)) depth -= 1; }
   }
   return -1;
@@ -182,7 +182,7 @@ function shapeOf({ head, body }: Statement): Shape {
   else if (!body && !KEYWORDS.has(word)) {
     const parts: number[] = [];
     let lambdas = 0;
-    outside(head, 0, token => { if (isWord(token, "lambda")) lambdas += 1; if (!lambdas && token.kind === "op" && COMPARES.has(token.text)) parts.push(head.indexOf(token)); return false; });
+    outside(head, 0, (token, index) => { if (isWord(token, "lambda")) lambdas += 1; if (!lambdas && token.kind === "op" && COMPARES.has(token.text)) parts.push(index); return false; });
     const colon = outside(head, 0, token => isOp(token, ":") || isWord(token, "lambda")), typed = colon > 0 && isOp(head[colon], ":") && (!parts.length || colon < parts[0]);
     if (typed) bound(head.slice(0, colon), names);
     else if (parts.length && isOp(head[parts[0]], "=")) { let from = 0; for (const end of parts) { bound(head.slice(from, end), names); from = end + 1; } }

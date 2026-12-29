@@ -106,7 +106,7 @@ export const isGeneratedCode = (file: string, content: string): boolean => isGen
 
 export const isConfigFile = (name: string): boolean => /^readme\.md$/i.test(name) || LANGUAGES.some(language => language.configFiles?.test(name));
 export const IGNORED_DIRECTORIES = ["node_modules", ".git", "dist", "build", "coverage", "out", "vendor", "target", ".next", ".nuxt", ".turbo", ".venv", "venv", "__pycache__", ".tox", ".gradle", ".revim", "site-packages",
-  ".dart_tool", "ephemeral", "Pods", "DerivedData", ".build", ".expo", ".svelte-kit", ".output", ".vercel", ".netlify", ".cache", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+  ".dart_tool", ".symlinks", ".plugin_symlinks", "ephemeral", "Pods", "DerivedData", ".build", ".expo", ".svelte-kit", ".output", ".vercel", ".netlify", ".cache", ".mypy_cache", ".pytest_cache", ".ruff_cache",
   ".nyc_output", "htmlcov", "test-results", "playwright-report", ".testsprite", "bower_components", "third_party", "third-party"];
 /** Glob forms of the same rules, for hosts that search with patterns. */
 export const SOURCE_GLOB = BUILT_IN.sourceGlob;
