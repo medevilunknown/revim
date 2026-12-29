@@ -20,3 +20,7 @@ This is a teaching companion. The editor, file format, analyzer, existing export
 Run `node --test scripts/illustrated-lessons.test.mjs` to exercise the inline logic with a minimal DOM.
 
 Editorial inspiration — [Ian Xiaohei Illustrations](https://github.com/helloianneo/ian-xiaohei-illustrations) by Ian, © 2026 Ian ([MIT and notice](https://github.com/helloianneo/ian-xiaohei-illustrations/blob/main/NOTICE.md)). The artwork, markup and examples here are original.
+
+## Native playback
+
+Open **Preview REVIM playback JSON** to inspect the [visual explanation protocol](../specifications/explanation-protocol-v1.md) projection. It focuses the endpoints, highlights the relationship, shows its evidence and annotates the target with the prediction. Answers remain in the study view. The projection uses existing evidence IDs and fixed actions. Legacy strings alone cannot support a confirmed protocol step. Validate with validateExplanation(payload, document) on the current map before using revim_show. Nothing is sent automatically.
