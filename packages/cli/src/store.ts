@@ -365,7 +365,11 @@ export class MapStore {
   tasks(): Task[] { const tasks = this.recall<Task[]>("tasks"); return Array.isArray(tasks) ? tasks : []; }
   /** The records as they are, each with a note when it is not what Revim wrote. */
   checkedTasks(): { tasks: Array<Task & { record?: RecordState }>; missing: number; warning?: string } {
-    const tasks = this.tasks(), found = checkReceipts(this.root, tasks), warning = recordsWarning(found);
+    const look = () => { const tasks = this.tasks(), found = checkReceipts(this.root, tasks); return { tasks, found, warning: recordsWarning(found) }; };
+    let seen = look();
+    // Records and receipts are two files. Before anything is reported, both are read while no agent is between them.
+    if (seen.warning) try { seen = exclusively(path.join(this.folder(), "tasks.lock"), look); } catch { /* The project may be read-only. */ }
+    const { tasks, found, warning } = seen;
     return { tasks: tasks.map(({ record: _own, ...task }: Task & { record?: unknown }) => { const record = found.states.get(task.id); return { ...task, ...(record ? { record } : {}) }; }), missing: found.missing, ...(warning ? { warning } : {}) };
   }
   /** Only for a person who looked at the records. */
