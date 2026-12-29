@@ -249,3 +249,11 @@ JSON is read by TypeScript's parser. YAML has a small reader of its own for what
 **Why:** Imports alone miss uses within a package and cannot distinguish members by the type of a value. JetBrains’ compiler supplies reference answers for six public projects; it is used only by the benchmark. See [Accuracy](../benchmarks/README.md#accuracy).
 
 **Cost:** The parser, index and small library model need maintenance as Kotlin changes. Generated code and arbitrary external library types are not known. All six projects were used to find mistakes. The first results of three of them, before any fix, are published too. An edit takes 331–386 ms with 2,000 full-size files, above the 100 ms target.
+
+## 51. Dart has its own parser and type index (2026-12-29)
+
+**Decision:** Read Dart completely, up to the short constructors of Dart 3.13, without needing a Dart or Flutter installation. Follow uses by the type of a value: classes, mixins, extensions, extension types, enums, records and patterns. A file that cannot be read within depth and work limits is not followed.
+
+**Why:** Read as text, Dart showed imports between files but not which method of which class is used, and a changed value left confirmations in other files standing. Dart's own analysis server supplies the reference answers for eleven public packages; only the benchmark uses it. See [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** About 1,300 lines to maintain, and new Dart syntax has to be added by hand. Only Dart's core libraries and Flutter's basic types are known; an extension on a type from another package can be missed. An edit takes 345 to 472 ms with 2,000 full-size files, which misses the target of 100 ms.

@@ -1,0 +1,360 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-29",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "v22.13.1",
+    "dart": "3.10.0, and 3.14.5 for xml"
+  },
+  "command": "DART_SDK=<Dart SDK folder> npm run benchmark:classes -- <package folder>=<saved truth>",
+  "truth": "Dart's own analysis server. Project code is read, never executed.",
+  "limits": "Only the lib folder of each package is compared. Generated files are left out, as in Revim. Seven packages were used to find mistakes. The other four were measured once with the rules frozen. After dart_style and livekit_client, the short constructor forms of Dart 3.13 were added because of the package xml; neither of the two uses them. In the first run 14 of the 172 files of xml could not be read; now all can.",
+  "projects": [
+    {
+      "project": "args",
+      "version": "2.7.0",
+      "usedWhileFixing": true,
+      "milliseconds": 73,
+      "types": {
+        "expected": 51,
+        "found": 51,
+        "right": 51,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 36,
+        "found": 36,
+        "right": 36,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 467,
+        "found": 468,
+        "right": 467,
+        "precision": 0.9978632478632479,
+        "recall": 1
+      },
+      "notFollowed": 0,
+      "filesCompared": 12,
+      "filesRead": 12
+    },
+    {
+      "project": "collection",
+      "version": "1.19.1",
+      "usedWhileFixing": true,
+      "milliseconds": 77,
+      "types": {
+        "expected": 160,
+        "found": 160,
+        "right": 160,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 49,
+        "found": 49,
+        "right": 49,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 876,
+        "found": 878,
+        "right": 875,
+        "precision": 0.9965831435079726,
+        "recall": 0.9988584474885844
+      },
+      "notFollowed": 0,
+      "filesCompared": 29,
+      "filesRead": 29
+    },
+    {
+      "project": "shelf",
+      "version": "1.4.3",
+      "usedWhileFixing": true,
+      "milliseconds": 23,
+      "types": {
+        "expected": 114,
+        "found": 114,
+        "right": 114,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 74,
+        "found": 74,
+        "right": 74,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 297,
+        "found": 299,
+        "right": 297,
+        "precision": 0.9933110367892977,
+        "recall": 1
+      },
+      "notFollowed": 0,
+      "filesCompared": 20,
+      "filesRead": 20
+    },
+    {
+      "project": "http",
+      "version": "1.6.0",
+      "usedWhileFixing": true,
+      "milliseconds": 28,
+      "types": {
+        "expected": 159,
+        "found": 159,
+        "right": 159,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 117,
+        "found": 117,
+        "right": 117,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 449,
+        "found": 449,
+        "right": 449,
+        "precision": 1,
+        "recall": 1
+      },
+      "notFollowed": 0,
+      "filesCompared": 27,
+      "filesRead": 27
+    },
+    {
+      "project": "riverpod",
+      "version": "3.3.2",
+      "usedWhileFixing": true,
+      "milliseconds": 135,
+      "types": {
+        "expected": 1333,
+        "found": 1332,
+        "right": 1332,
+        "precision": 1,
+        "recall": 0.9992498124531133
+      },
+      "betweenFiles": {
+        "expected": 918,
+        "found": 917,
+        "right": 917,
+        "precision": 1,
+        "recall": 0.9989106753812637
+      },
+      "parts": {
+        "expected": 3569,
+        "found": 3569,
+        "right": 3567,
+        "precision": 0.9994396189408798,
+        "recall": 0.9994396189408798
+      },
+      "notFollowed": 0,
+      "filesCompared": 54,
+      "filesRead": 54
+    },
+    {
+      "project": "go_router",
+      "version": "12.1.3",
+      "usedWhileFixing": true,
+      "milliseconds": 52,
+      "types": {
+        "expected": 279,
+        "found": 279,
+        "right": 279,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 159,
+        "found": 159,
+        "right": 159,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 1439,
+        "found": 1439,
+        "right": 1438,
+        "precision": 0.9993050729673384,
+        "recall": 0.9993050729673384
+      },
+      "notFollowed": 0,
+      "filesCompared": 20,
+      "filesRead": 20
+    },
+    {
+      "project": "xml",
+      "version": "7.1.0",
+      "usedWhileFixing": true,
+      "milliseconds": 541,
+      "types": {
+        "expected": 5040,
+        "found": 5026,
+        "right": 5025,
+        "precision": 0.9998010346199762,
+        "recall": 0.9970238095238095
+      },
+      "betweenFiles": {
+        "expected": 3991,
+        "found": 3978,
+        "right": 3977,
+        "precision": 0.9997486173956762,
+        "recall": 0.9964921072412929
+      },
+      "parts": {
+        "expected": 11608,
+        "found": 11587,
+        "right": 11567,
+        "precision": 0.9982739276775697,
+        "recall": 0.9964679531357684
+      },
+      "notFollowed": 0,
+      "filesCompared": 172,
+      "filesRead": 289
+    },
+    {
+      "project": "dart_style",
+      "version": "3.1.14",
+      "usedWhileFixing": false,
+      "milliseconds": 239,
+      "types": {
+        "expected": 790,
+        "found": 779,
+        "right": 779,
+        "precision": 1,
+        "recall": 0.9860759493670886
+      },
+      "betweenFiles": {
+        "expected": 588,
+        "found": 581,
+        "right": 581,
+        "precision": 1,
+        "recall": 0.9880952380952381
+      },
+      "parts": {
+        "expected": 6435,
+        "found": 6393,
+        "right": 6386,
+        "precision": 0.9989050524010636,
+        "recall": 0.9923853923853924
+      },
+      "notFollowed": 0,
+      "filesCompared": 82,
+      "filesRead": 112
+    },
+    {
+      "project": "livekit_client",
+      "version": "2.14.0",
+      "usedWhileFixing": false,
+      "milliseconds": 557,
+      "types": {
+        "expected": 2311,
+        "found": 2292,
+        "right": 2291,
+        "precision": 0.9995636998254799,
+        "recall": 0.9913457377758547
+      },
+      "betweenFiles": {
+        "expected": 1841,
+        "found": 1824,
+        "right": 1823,
+        "precision": 0.9994517543859649,
+        "recall": 0.9902227050516024
+      },
+      "parts": {
+        "expected": 9642,
+        "found": 9593,
+        "right": 9592,
+        "precision": 0.999895757323048,
+        "recall": 0.994814353868492
+      },
+      "notFollowed": 0,
+      "filesCompared": 159,
+      "filesRead": 257
+    },
+    {
+      "project": "image",
+      "version": "4.13.1",
+      "usedWhileFixing": false,
+      "milliseconds": 661,
+      "types": {
+        "expected": 3692,
+        "found": 3692,
+        "right": 3692,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 3010,
+        "found": 3010,
+        "right": 3010,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 19639,
+        "found": 19641,
+        "right": 19625,
+        "precision": 0.9991853775266025,
+        "recall": 0.9992871327460665
+      },
+      "notFollowed": 0,
+      "filesCompared": 398,
+      "filesRead": 400
+    },
+    {
+      "project": "pointycastle",
+      "version": "4.0.0",
+      "usedWhileFixing": false,
+      "milliseconds": 540,
+      "types": {
+        "expected": 1763,
+        "found": 1763,
+        "right": 1763,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 1529,
+        "found": 1529,
+        "right": 1529,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 7400,
+        "found": 7459,
+        "right": 7399,
+        "precision": 0.9919560262769809,
+        "recall": 0.9998648648648648
+      },
+      "notFollowed": 0,
+      "filesCompared": 248,
+      "filesRead": 413
+    }
+  ],
+  "speed": [
+    {
+      "project": "riverpod",
+      "files": 2000,
+      "lines": 496508,
+      "firstMs": 3585,
+      "updateMs": 472
+    },
+    {
+      "project": "livekit_client",
+      "files": 2000,
+      "lines": 430455,
+      "firstMs": 3361,
+      "updateMs": 345
+    }
+  ]
+}

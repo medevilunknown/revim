@@ -1,3 +1,4 @@
+import { readDartFlow } from "./dartflow.js";
 import * as path from "node:path";
 import { lineCounter, mask, purposeSentence, tableCalls, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference } from "./facts.js";
 import { isGeneratedName } from "./languages.js";
@@ -21,7 +22,7 @@ function routesIn(content: string, code: string, lineAt: (offset: number) => num
   return routes;
 }
 
-/** Dart and Flutter, read as text. */
+/** Dart and Flutter declarations and typed uses, with routes and data access. */
 export const dart: LanguageAdapter = {
   id: "dart", name: "Dart", style: STYLE, extensions: [".dart"], configFiles: /^pubspec\.yaml$/,
   inspect(_file, content) {
@@ -41,7 +42,7 @@ export const dart: LanguageAdapter = {
     const names = new Map([...content.matchAll(/\bconst\s+(?:String\s+)?(\w+)\s*=\s*(['"])([\w.]+)\2/g)].map(match => [match[1], match[3]]));
     const dataAccess = tableCalls(content, code, lineAt, names), routes = routesIn(content, code, lineAt);
     return withFingerprints({
-      imports, reexports, symbols: [...types.map(({ name, line }) => ({ name, line })), ...others], routes, ...(dataAccess.length ? { dataAccess } : {}),
+      flow: readDartFlow(content), imports, reexports, symbols: [...types.map(({ name, line }) => ({ name, line })), ...others], routes, ...(dataAccess.length ? { dataAccess } : {}),
       ...(text ? { documentation: { text, line: lineAt(comment!.index + comment![0].search(/\S/)) } } : {})
     }, content, STYLE);
   },

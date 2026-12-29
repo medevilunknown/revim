@@ -135,6 +135,30 @@ Measured on 28 December 2026 with `npm run benchmark:accuracy`. [All numbers and
 
 To reproduce, check out the commits and copy the listed source files into a source folder for each project, preserving paths. Set `KOTLINC` to the Kotlin compiler’s `lib` folder, `JAVA` to a JDK 17 executable, and `JARS` to the listed external jars separated by the platform’s classpath delimiter. Run `npm run benchmark:classes -- <source folder>` to build the judge and compare its output, or pass `<source folder>=<saved truth.tsv>` to reuse a saved reference result.
 
+**What uses what in Dart and Flutter (RB-04, RB-06).** Measured on 29 December 2026 against Dart's own analysis server (Dart 3.10, and 3.14 for xml). [All numbers](results/2026-12-29-dart.json). The `lib` folders of eleven public packages, 1,221 files. riverpod, go_router and livekit_client are used in Flutter apps. No project code is run.
+
+| Package | Files | Between types and functions: precision / recall | With fields and methods: precision / recall |
+|---|---:|---:|---:|
+| args 2.7.0 | 12 | 100.00 / 100.00 | 99.79 / 100.00 |
+| collection 1.19.1 | 29 | 100.00 / 100.00 | 99.66 / 99.89 |
+| shelf 1.4.3 | 20 | 100.00 / 100.00 | 99.33 / 100.00 |
+| http 1.6.0 | 27 | 100.00 / 100.00 | 100.00 / 100.00 |
+| riverpod 3.3.2 | 54 | 100.00 / 99.92 | 99.94 / 99.94 |
+| go_router 12.1.3 | 20 | 100.00 / 100.00 | 99.93 / 99.93 |
+| xml 7.1.0 | 172 | 99.98 / 99.70 | 99.83 / 99.65 |
+| dart_style 3.1.14 (unseen) | 82 | 100.00 / 98.61 | 99.89 / 99.24 |
+| livekit_client 2.14.0 (unseen) | 159 | 99.96 / 99.13 | 99.99 / 99.48 |
+| image 4.13.1 (unseen) | 398 | 100.00 / 100.00 | 99.92 / 99.93 |
+| pointycastle 4.0.0 (unseen) | 248 | 100.00 / 100.00 | 99.20 / 99.99 |
+
+- Seven were used to find and fix mistakes. The four marked as unseen were measured once, with the rules frozen.
+- xml was meant to be unseen as well, and showed a gap: it uses the short constructors of Dart 3.13 (`new name(…)`), and 14 of its files could not be read. That is fixed, so it counts as used for fixing.
+- Most of what is missed in dart_style and livekit_client is an extension on a type from another package. Revim reads the project, not the packages it depends on.
+- Generated files (`.g.dart`, `.freezed.dart`, `.pb.dart` and the like) are left out, as they are on the map.
+- **Speed misses the target.** Repeated up to 2,000 files, an edit takes 472 ms in riverpod (497,000 lines) and 345 ms in livekit_client (430,000). The target is 100 ms.
+
+To reproduce, download the packages from pub.dev, fetch their dependencies, set `DART_SDK` to a Dart SDK folder (in Flutter it is `bin/cache/dart-sdk`) and run `npm run benchmark:classes -- <package folder>`.
+
 **Which change was made (RB-06).** A script made 6,528 small random changes in eight public projects, one at a time, so the right answer is known. A change counts as named when Revim shows the old and the new text together. Measured with `npm run benchmark:changes`. [All numbers](results/2026-12-28-changes.json).
 
 | Change | Tried | Named | Before this work |
