@@ -20,6 +20,7 @@ export const REVIEW_RULES = {
   "money-value": { title: "A figure used for money changed", why: "Amounts that are worked out with it will be different from now on.", fix: "If this figure was not asked for, put the earlier one back.", check: "Work out one real example by hand and compare it." },
   "opposite": { title: "A condition now says the opposite", why: "What happened before in one case now happens in the other.", fix: "If the case was not meant to be turned around, put the condition back.", check: "Try both cases." },
   "new-package": { title: "A new package is used", why: "Code from outside the project now runs in it, with what it may do and the faults it has.", fix: "If the project can do without it, leave it out.", check: "Look at who publishes it, its license, and whether it has known faults." },
+  "document-behind": { title: "A document was left behind", why: "Whoever follows it, a person or an agent, will do or expect something that is no longer so.", fix: "Correct the document. If it was right, the change to the code is the mistake.", check: "Read the sentence next to the code as it is now." },
   "confirmed-before": { title: "Something that was confirmed needs another look", why: "It was confirmed for code that is different now.", fix: "Check it again and confirm it, or change the code.", check: "Go through its criteria with the new version." }
 } as const;
 export type ReviewRule = keyof typeof REVIEW_RULES;
@@ -39,6 +40,8 @@ export interface ReviewFinding {
   earlier?: true;
   before?: string;
   after?: string;
+  /** The line of a document that no longer fits the code. */
+  says?: string;
   /** Digest of both versions of the file, comments included, where the words above do not say everything about the change. */
   basis?: string;
   users?: CodeUser[];
@@ -49,8 +52,8 @@ export interface ReviewFinding {
  * Whether two different changes could be described with the same words: only the name of the test is given, only the empty
  * `catch`, or the text was cut or hidden. Setting one of them aside must not cover the other.
  */
-export const needsBasis = ({ rule, text, before, after }: Pick<ReviewFinding, "rule" | "text" | "before" | "after">): boolean =>
-  rule !== "new-package" && (["test-weaker", "error-hidden", "check-silenced", "protection-off"].includes(rule) || rule === "guard-removed" && !text.includes(" in ") || [text, before, after].some(item => item !== undefined && /…|\[(?:hidden|removed)\]| and \d+ more/.test(item)));
+export const needsBasis = ({ rule, text, before, after, says }: Pick<ReviewFinding, "rule" | "text" | "before" | "after" | "says">): boolean =>
+  rule !== "new-package" && (["test-weaker", "error-hidden", "check-silenced", "protection-off"].includes(rule) || rule === "guard-removed" && !text.includes(" in ") || [text, before, after, says].some(item => item !== undefined && /…|\[(?:hidden|removed)\]| and \d+ more/.test(item)));
 export const REVIEW_LEVELS: Record<FindingLevel, string> = { error: "Look at this first", warning: "Look at this", note: "Good to know" };
 const LEVELS: FindingLevel[] = ["error", "warning", "note"];
 const MAX_REVIEW = 200;
@@ -86,7 +89,7 @@ export function reviewChanges(changeset: Pick<Changeset, "areas" | "requirements
   };
   const add = (rule: ReviewRule, level: FindingLevel, certainty: RevimCertainty, text: string, part: Pick<PartChange, "nodeId" | "path"> | undefined, rest: Partial<ReviewFinding> = {}) => {
     // A package is the same decision whoever uses it.
-    const about = [rule, part?.path ?? part?.nodeId ?? null, ...(rule === "new-package" ? [] : [text, rest.before ?? null, rest.after ?? null])], key = JSON.stringify(about), again = taken.get(key) ?? 0; taken.set(key, again + 1);
+    const about = [rule, part?.path ?? part?.nodeId ?? null, ...(rule === "new-package" ? [] : [text, rest.before ?? null, rest.after ?? null]), ...(rest.says === undefined ? [] : [rest.says])], key = JSON.stringify(about), again = taken.get(key) ?? 0; taken.set(key, again + 1);
     const basis = part?.path !== undefined && needsBasis({ rule, text, ...rest }) && Object.hasOwn(code, part.path) ? code[part.path].version : undefined;
     found.push({ id: `review-${sha256(JSON.stringify([...about, again]))}`, rule, level, certainty, text, ...(part?.path ? { path: part.path } : {}), ...(part && index.nodes.has(part.nodeId) ? { nodeId: part.nodeId } : {}), ...rest, ...(basis === undefined ? {} : { basis }), tests: part && index.nodes.has(part.nodeId) ? testsOf(part.nodeId) : [] });
   };
@@ -125,6 +128,12 @@ export function reviewChanges(changeset: Pick<Changeset, "areas" | "requirements
       else add(signal.rule, signal.rule === "protection-off" ? "error" : signal.rule === "check-silenced" || signal.reason ? "note" : "warning", "inferred", signal.rule === "protection-off" ? `Protection switched off${place}` : signal.rule === "error-hidden" ? `A failure is dropped${place}${signal.reason ? ", with a reason beside it" : ""}` : `Silenced${place}`, part, { line: signal.line, after: signal.text });
     }
   }
+  // Read from documents, which are not on the map.
+  const GONE = { name: "", route: "The route ", option: "The option ", file: "The file ", command: "The command ", value: "" };
+  for (const [path, { stale }] of Object.entries(code)) for (const item of stale ?? []) {
+    const place = `${item.path}${item.codeLine ? `, line ${item.codeLine}` : ""}`, again = item.more ? `. ${item.more} more line${item.more === 1 ? " says" : "s say"} the same` : "";
+    add("document-behind", item.loose ? "note" : "warning", "inferred", item.what === "value" ? `Says ${item.before}${item.loose ? ", which may be about" : " for"} ${item.name}. In the code it is ${item.after} now (${place})${again}` : `${GONE[item.what]}${item.name} is no longer in the ${item.what === "file" ? "project" : `code. It was in ${place}`}${again}`, { nodeId: `file:${path}`, path }, { line: item.line, says: item.text });
+  }
   for (const item of changeset.requirements) if (item.effect === "check-again" || item.effect === "link-lost") add("confirmed-before", "warning", "confirmed", `${item.title}: ${item.effect === "link-lost" ? "the part it was linked to is gone" : "confirmed for an earlier version"}`, undefined);
   return found.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || (a.path ?? "").localeCompare(b.path ?? "") || (a.line ?? 0) - (b.line ?? 0)).slice(0, MAX_REVIEW);
 }
@@ -142,6 +151,7 @@ export function describeReview(all: ReviewFinding[], options: { limit?: number; 
     for (const item of list) {
       const rule = REVIEW_RULES[item.rule], where = item.path ? `${item.path}${item.line ? `, line ${item.line}${item.earlier ? " before the change" : ""}` : ""}` : "";
       lines.push("", `  ${rule.title}${where ? ` (${where})` : ""}`, `    ${item.text}${item.certainty === "inferred" ? " (read from the text)" : ""}.`);
+      if (item.says !== undefined) lines.push(`    It says: ${item.says}`);
       if (item.before !== undefined) lines.push(`    Before: ${item.before}`);
       if (item.after !== undefined) lines.push(`    Now:    ${item.after}`);
       lines.push(`    Possible effect: ${rule.why}`);

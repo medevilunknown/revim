@@ -49,7 +49,26 @@ export interface PartChange {
   code?: CodeChange[];
 }
 /** Differences inside files, by path. `fingerprint` is the version of the file they lead to, so that they are not shown for a later one. */
-export type CodeByPath = Record<string, { fingerprint: string; /** Digest of both whole texts, comments included. */ version?: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[]; /** What an imported coverage report says about its changed lines. */ ran?: ChangedLines; /** A settings file, which is not on the map, and what happened to it. */ settings?: PartChange["state"]; /** Where the later version refuses less, hides more or checks less. */ signals?: CodeSignal[] }>;
+/** A sentence in a document that a change to the code left behind. */
+export interface StaleStatement {
+  /** What the sentence is about: something that is gone from the code, or a value that is different now. */
+  what: "name" | "route" | "option" | "file" | "command" | "value";
+  name: string;
+  line: number;
+  /** The line of the document, without anything that looks secret. */
+  text: string;
+  /** For a value: how the document states it, and what the code says now. */
+  before?: string;
+  after?: string;
+  /** Where the code had it, or has the new value. */
+  path: string;
+  codeLine?: number;
+  /** The document does not name the value as the code does. It only uses the same words. */
+  loose?: true;
+  /** Further lines of the document that say the same. */
+  more?: number;
+}
+export type CodeByPath = Record<string, { fingerprint: string; /** What a document still says about the earlier version. */ stale?: StaleStatement[]; /** Digest of both whole texts, comments included. */ version?: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[]; /** What an imported coverage report says about its changed lines. */ ran?: ChangedLines; /** A settings file, which is not on the map, and what happened to it. */ settings?: PartChange["state"]; /** Where the later version refuses less, hides more or checks less. */ signals?: CodeSignal[] }>;
 /** A group on the map with changes in it. Groups nest the way the map does. */
 export interface ChangeArea { nodeId: string | null; title: string; kinds: ChangeKind[]; files: number; parts: PartChange[]; areas: ChangeArea[] }
 export interface RequirementEffect { id: string; title: string; state: RequirementState; effect: "check-again" | "link-lost" | "code-changed" | "relies-on-changed" }
@@ -298,6 +317,7 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     ...(parts.some(part => part.code?.some(item => item.note === NOT_COMPARED)) ? [`${some(parts.filter(part => part.code?.some(item => item.note === NOT_COMPARED)).map(part => part.path ?? part.title))}: nested too deeply to be read, so nothing is known about what changed inside.`] : []),
     ...(parts.some(part => part.code?.some(item => item.users?.length)) ? ["Uses were followed by name through functions, methods and imports. A value passed along at run time, or chosen by a name built in code, is not followed. \"Could\" means that a whole file was handed on as one value, or that a name was not found."] : []),
     ...(settings.length ? ["Settings and data files are not on the map. Revim does not know which code reads them, and compared them once, when you asked."] : []),
+    ...(Object.values(options.code ?? {}).some(item => item.stale?.length) ? ["Documents were compared once, when you asked. Revim looks in them for names, routes, options, files, commands and plain values that this change took away. It does not understand their sentences."] : []),
     ...(ran?.files.length ? [`Which lines ran comes from a coverage report imported on ${ran.importedAt.slice(0, 10)}. These files are as they were then; others may have changed. That a line ran does not mean that a test checks it.`] : []),
     ...(tests.length ? ["Tests were found by following imports. Revim has not run them."] : [])
   ];

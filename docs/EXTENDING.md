@@ -9,7 +9,7 @@
 | `revim_overview` | One level of the map, and its revision |
 | `revim_outline` | Every file in short text, with what it uses and which code is missing |
 | `revim_find`, `revim_node` | Find parts; read everything about one |
-| `revim_review` | What in a change deserves a second look: access rules, removed checks, protections, ignored errors, silenced warnings, weaker tests, money figures, new packages. Findings that a person set aside are listed apart, with the reason. Agents cannot set any aside |
+| `revim_review` | What in a change deserves a second look: access rules, removed checks, protections, ignored errors, silenced warnings, weaker tests, money figures, new packages, documents left behind. Findings that a person set aside are listed apart, with the reason. Agents cannot set any aside |
 | `revim_explain` | Without an id, the whole project for someone new to it. With one, built-in answers about that part, such as what a change could affect |
 | `revim_edit` | Up to 200 edits, applied together or not at all. `dryRun` only checks them |
 | `revim_vision` | The goal, each requirement, and what nobody has confirmed |

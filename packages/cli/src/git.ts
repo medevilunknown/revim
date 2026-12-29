@@ -1,7 +1,7 @@
 // Reads an earlier version of the project out of Git. Nothing is checked out, and no hook or filter runs.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SETTINGS_BYTES, MAX_SETTINGS_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, isConfigFile, isFormat, isIgnoredPath, isLanguageFile, isSettingsFile, languageSet, type LanguageSet, type SourceInput } from "@revim/analyzer";
+import { MAX_CONFIG_FILES, MAX_DOCUMENTS, MAX_DOCUMENT_BYTES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SETTINGS_BYTES, MAX_SETTINGS_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, isConfigFile, isDocument, isFormat, isIgnoredPath, isLanguageFile, isSettingsFile, languageSet, type LanguageSet, type SourceInput } from "@revim/analyzer";
 
 /** Settings in a project's own Git configuration can name programs to run, so the ones that could apply are switched off. */
 export const SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "--no-pager", "--no-optional-locks"];
@@ -49,8 +49,8 @@ export function ignoredFiles(root: string, paths: string[]): Set<string> {
 }
 
 /** Source files as they were in a commit, with the same limits as a normal scan. */
-export function sourcesAt(root: string, commit: string): { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; languages: LanguageSet; settings: Blob[] } {
-  const settings: Blob[] = [];
+export function sourcesAt(root: string, commit: string): { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; languages: LanguageSet; settings: Blob[]; /** Texts for people. They are read only when something is compared. */ documents: Blob[]; /** Every file of the commit, also those that Revim does not read. */ files: Set<string> } {
+  const settings: Blob[] = [], documents: Blob[] = [], files = new Set<string>();
   const wanted: Array<{ path: string; id: string; config: boolean }> = [];
   let sourceCount = 0, formatCount = 0, configCount = 0, truncated = false;
   const entries = git(root, ["ls-tree", "-r", "-l", "-z", commit]).toString().split("\0");
@@ -58,10 +58,12 @@ export function sourcesAt(root: string, commit: string): { sources: SourceInput[
   const languages = languageSet(described.map(({ path, id }) => ({ path, content: git(root, ["cat-file", "blob", id]).toString("utf8") })));
   for (const entry of entries) {
     const match = /^(\d+) blob ([\da-f]+)\s+(\d+)\t([\s\S]+)$/.exec(entry);
+    if (match) files.add(match[4]);
     // 120000 is a symbolic link: its text is a path, not source.
     if (!match || match[1] === "120000" || Number(match[3]) > MAX_SOURCE_BYTES) continue;
     const path = match[4], config = isConfigFile(path.slice(path.lastIndexOf("/") + 1));
     if (isIgnoredPath(path)) continue;
+    if (documents.length < MAX_DOCUMENTS && Number(match[3]) <= MAX_DOCUMENT_BYTES && isDocument(path)) documents.push({ path, id: match[2] });
     const language = config ? undefined : languages.of(path);
     if (!language && settings.length < MAX_SETTINGS_FILES && Number(match[3]) <= MAX_SETTINGS_BYTES && isSettingsFile(path)) settings.push({ path, id: match[2] });
     if (!config && !language) continue;
@@ -69,6 +71,6 @@ export function sourcesAt(root: string, commit: string): { sources: SourceInput[
     if (config ? ++configCount > MAX_CONFIG_FILES : ++sourceCount > MAX_SOURCE_FILES) { truncated ||= !config; continue; }
     wanted.push({ path, id: match[2], config });
   }
-  const files = readBlobs(root, wanted), of = (config: boolean) => files.filter((_, at) => wanted[at].config === config);
-  return { sources: of(false), configFiles: of(true), truncated, languages, settings };
+  const read = readBlobs(root, wanted), of = (config: boolean) => read.filter((_, at) => wanted[at].config === config);
+  return { sources: of(false), configFiles: of(true), truncated, languages, settings, documents, files };
 }
