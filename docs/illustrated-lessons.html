@@ -38,11 +38,14 @@ summary{font-weight:650}details{border-top:1px solid #ccc;padding:.7rem 0}label{
 <button id="open">Read pair</button> <button id="reset">Restore demo</button>
 <p>Files stay in this browser. Review the source citations yourself. The fingerprint detects different map bytes, not dishonest claims.</p>
 </details>
+<details><summary>Preview REVIM playback JSON</summary>
+<p>Review the claims first. A REVIM host must validate the payload against the same current document before playback.</p>
+<pre id="native" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
 </main>
 <script>
 'use strict';
 const el = id => document.getElementById(id);
-const demo = {"map": "{\"schema\": \"https://revim.dev/schemas/revim.schema.json\", \"formatVersion\": \"1.0\", \"project\": {\"name\": \"TOMO\"}, \"nodes\": [{\"id\": \"cli\", \"title\": \"Check command\", \"kind\": \"logic\", \"position\": {\"x\": 0, \"y\": 0}}, {\"id\": \"checker\", \"title\": \"Evidence checker\", \"kind\": \"logic\", \"position\": {\"x\": 240, \"y\": 0}}, {\"id\": \"report\", \"title\": \"Reported results\", \"kind\": \"logic\", \"position\": {\"x\": 480, \"y\": 0}}], \"relationships\": [{\"id\": \"r0\", \"source\": \"cli\", \"target\": \"checker\", \"kind\": \"calls\", \"certainty\": \"confirmed\", \"evidence\": [\"TOMO @ 20c1b0fd \\u00b7 src/tomo/cli.py:263\\u2013271\"]}, {\"id\": \"r1\", \"source\": \"checker\", \"target\": \"report\", \"kind\": \"reads\", \"certainty\": \"confirmed\", \"evidence\": [\"TOMO @ 20c1b0fd \\u00b7 src/tomo/harness.py:358\\u2013375\"]}]}", "lesson": {"format": "tomo.lesson/1", "project": "TOMO", "steps": [{"edge": "r0", "source": "cli", "target": "checker", "kind": "calls", "claim": "The command reads two files. It hands planned checks and the submitted results to a Python function.", "question": "What if the evidence file is missing a planned ID?", "answer": "The checker leaves that row open. The next step explains what a pass requires.", "citation": "Static inspection \u00b7 TOMO @ 20c1b0fd \u00b7 src/tomo/cli.py:263\u2013271"}, {"edge": "r1", "source": "checker", "target": "report", "kind": "reads", "claim": "The checker reads the pass flag and counts the characters in the trimmed evidence. A short success report stays open.", "question": "Would eight made-up characters certify a real test?", "answer": "No. With passed set to true they meet this length rule, but only the run record can show what actually happened.", "citation": "Static inspection \u00b7 TOMO @ 20c1b0fd \u00b7 src/tomo/harness.py:358\u2013375"}], "mapSha256": "ec3506d6a13197e15b23bae43386ab1fe7af3adaf8682f76d1b203afa0cd6044"}};
+const demo = {"map": "{\"schema\": \"https://revim.dev/schemas/revim.schema.json\", \"formatVersion\": \"1.0\", \"project\": {\"name\": \"TOMO\"}, \"nodes\": [{\"id\": \"cli\", \"title\": \"Check command\", \"kind\": \"logic\", \"position\": {\"x\": 0, \"y\": 0}}, {\"id\": \"checker\", \"title\": \"Evidence checker\", \"kind\": \"logic\", \"position\": {\"x\": 240, \"y\": 0}}, {\"id\": \"report\", \"title\": \"Reported results\", \"kind\": \"logic\", \"position\": {\"x\": 480, \"y\": 0}}], \"relationships\": [{\"id\": \"r0\", \"source\": \"cli\", \"target\": \"checker\", \"kind\": \"calls\", \"certainty\": \"confirmed\", \"evidenceRefs\": [\"e0\"]}, {\"id\": \"r1\", \"source\": \"checker\", \"target\": \"report\", \"kind\": \"reads\", \"certainty\": \"confirmed\", \"evidenceRefs\": [\"e1\"]}], \"evidence\": [{\"id\": \"e0\", \"kind\": \"source\", \"summary\": \"TOMO @ 20c1b0fd \\u00b7 src/tomo/cli.py:263\\u2013271\"}, {\"id\": \"e1\", \"kind\": \"source\", \"summary\": \"TOMO @ 20c1b0fd \\u00b7 src/tomo/harness.py:358\\u2013375\"}]}", "lesson": {"format": "tomo.lesson/1", "project": "TOMO", "steps": [{"edge": "r0", "source": "cli", "target": "checker", "kind": "calls", "claim": "The command reads two files. It hands planned checks and the submitted results to a Python function.", "question": "What if the evidence file is missing a planned ID?", "answer": "The checker leaves that row open. The next step explains what a pass requires.", "citation": "Static inspection \u00b7 TOMO @ 20c1b0fd \u00b7 src/tomo/cli.py:263\u2013271"}, {"edge": "r1", "source": "checker", "target": "report", "kind": "reads", "claim": "The checker reads the pass flag and counts the characters in the trimmed evidence. A short success report stays open.", "question": "Would eight made-up characters certify a real test?", "answer": "No. With passed set to true they meet this length rule, but only the run record can show what actually happened.", "citation": "Static inspection \u00b7 TOMO @ 20c1b0fd \u00b7 src/tomo/harness.py:358\u2013375"}], "mapSha256": "9542e64207a03c94cf78d9aea28e1de59d622ca90e5da9bd1ba1979f1ea7a9b7"}};
 const text = value => typeof value === 'string' && value.trim().length > 0;
 function unique(items) {
   if (!Array.isArray(items)) throw Error('Missing map records.');
@@ -76,6 +79,26 @@ function resolveSteps(map,lesson,digest) {
     return {from,to,verb:edge.kind,anchors,claim:step.claim,citation:step.citation,question:step.question,answer:step.answer};
   });
 }
+// Only use IDs checked by resolveSteps. Never forward actions from the lesson.
+function playback(map,lesson) {
+  const edges=unique(map.relationships);
+  const steps=[];
+  for (const step of lesson.steps) {
+    const evidenceRefs=edges.get(step.edge).evidenceRefs;
+    if (!evidenceRefs?.length || evidenceRefs.length>100 || step.claim.length>4000 || step.question.length>1000)
+      return null;
+    steps.push({
+      id:'lesson-'+(steps.length+1),text:step.claim,certainty:'confirmed',evidenceRefs,
+      actions:[
+        {type:'focus',nodeIds:[...new Set([step.source,step.target])]},
+        {type:'highlight-relationships',relationshipIds:[step.edge]},
+        {type:'show-evidence',evidenceIds:evidenceRefs},
+        {type:'annotate',nodeId:step.target,text:step.question}
+      ]
+    });
+  }
+  return {protocolVersion:'1.0',title:'Illustrated walkthrough',steps};
+}
 let steps=[], current=0;
 function render(index) {
   current=index;
@@ -92,7 +115,11 @@ function render(index) {
 async function load(bytes, lesson, sample=false) {
   const hash=await crypto.subtle.digest('SHA-256',bytes);
   const digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
-  steps=resolveSteps(JSON.parse(new TextDecoder().decode(bytes)),lesson,digest);
+  const map=JSON.parse(new TextDecoder().decode(bytes));
+  const nextSteps=resolveSteps(map,lesson,digest);
+  const payload=playback(map,lesson);
+  el('native').textContent=payload?JSON.stringify(payload,null,2):'Preview needs evidence IDs and shorter labels within REVIM limits.';
+  steps=nextSteps;
   el('title').textContent=sample?'Did the tests actually run?':lesson.project;
   el('context').textContent=(sample?'TOMO demo · ':'')+'Follow one connection at a time. The map alone cannot prove a live execution.';
   el('error').textContent=''; render(0);
