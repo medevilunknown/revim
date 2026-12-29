@@ -73,6 +73,11 @@ test("the id of a finding stays when lines above it move, and secrets are not sh
 });
 test("finding nothing is not called correct", () => { const text = describeReview([]); assert.ok(text.includes(REVIEW_LIMIT)); assert.match(text, /does not mean that the change is right/); });
 test("a file made to be slow is read in good time", () => {
-  const hostile = [`if (${"(".repeat(200_000)}`, `return ${"err ".repeat(60_000)}`, `x${" catch (".repeat(40_000)}`, `@Test ${"void ".repeat(40_000)}`, `${"a = ".repeat(60_000)}`, "// eslint-disable ".repeat(15_000), `${"if (a) {\n".repeat(8_000)}`, `except ${" ".repeat(200_000)}`, `${"test('".repeat(40_000)}`];
-  for (const text of hostile) for (const file of ["a.ts", "a.py", "test/a.test.ts"]) { const start = performance.now(); sourceChanges([{ path: file, content: `expect(1);\n${text}` }], [{ path: file, content: `x;\n${text}y` }], () => "x"); const took = performance.now() - start; assert.ok(took < 3000, `${file} ${text.slice(0, 20)} took ${Math.round(took)} ms`); }
+  const hostile = [`if (${"(".repeat(200_000)}`, `return ${"err ".repeat(60_000)}`, `x${" catch (".repeat(40_000)}`, `@Test ${"void ".repeat(40_000)}`, `${"a = ".repeat(240_000)}`, "// eslint-disable ".repeat(15_000), `${"if (a) {\n".repeat(8_000)}`, `except ${" ".repeat(200_000)}`, `${"test('".repeat(40_000)}`];
+  const time = (file, text) => { const start = performance.now(); sourceChanges([{ path: file, content: `expect(1);\n${text}` }], [{ path: file, content: `x;\n${text}y` }], () => "x"); return performance.now() - start; };
+  // Four times the text may take about four times as long, on any computer. Sixteen times would mean that a larger file stops Revim.
+  for (const text of hostile) for (const file of ["a.ts", "a.py", "test/a.test.ts"]) {
+    const part = time(file, text.slice(0, text.length / 4)), whole = time(file, text);
+    assert.ok(whole < 10_000 && (whole < 500 || whole < part * 9), `${file} ${text.slice(0, 20)} took ${Math.round(whole)} ms, and a quarter of it ${Math.round(part)} ms`);
+  }
 });
