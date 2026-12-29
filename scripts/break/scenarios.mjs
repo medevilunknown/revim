@@ -2,6 +2,7 @@
 // `gap` marks a weakness that is known and not repaired yet. It must keep failing: once it holds, the mark has to go.
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { GraphIndex, requirementBasis } from "../../packages/core/out/index.js";
@@ -261,10 +262,13 @@ export const SCENARIOS = [
     lab.scan();
     const agent = await lab.agent(), text = lab.read("architecture.revim"), failed = [];
     // VS Code empties the file and then fills it. Someone who reads in between sees nothing, or half of it.
-    let saving = true;
-    const editor = (async () => { while (saving) { for (const part of ["", text.slice(0, text.length / 2)]) { lab.write("architecture.revim", part); await sleep(10); } lab.write("architecture.revim", text); await sleep(25); } })();
+    // It gets its own process: other scenarios stop this one for longer than any editor needs to save.
+    const editor = spawn(process.execPath, ["-e", `const fs = require("node:fs"), [file] = process.argv.slice(1), text = fs.readFileSync(file, "utf8"), wait = ms => new Promise(done => setTimeout(done, ms));
+      let saving = true; process.stdin.on("end", () => { saving = false; }).resume();
+      (async () => { while (saving) { for (const part of ["", text.slice(0, text.length / 2)]) { fs.writeFileSync(file, part); await wait(10); } fs.writeFileSync(file, text); await wait(25); } })();`, lab.file("architecture.revim")], { stdio: ["pipe", "ignore", "inherit"] });
+    const closed = new Promise(resolve => editor.on("exit", resolve)); lab.children.push(editor);
     try { for (let at = 0; at < 60; at += 1) for (const tool of ["overview", "refresh"]) { const answer = await agent.call(tool); if (answer.failed) failed.push(answer.text); } }
-    finally { saving = false; await editor; }
+    finally { editor.stdin.end(); assert.equal(await closed, 0, "the editor failed"); }
     assert.equal(failed.length, 0, `${failed.length} of 120 readings failed, such as: ${failed[0]}`);
     // One that stays damaged is still refused, and soon.
     lab.write("architecture.revim", text.slice(0, 100)); const began = Date.now();
