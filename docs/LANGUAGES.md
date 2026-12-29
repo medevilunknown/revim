@@ -12,7 +12,7 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 | 1 Syntax | A real parser reads the file | TypeScript and JavaScript only, also inside Vue, Svelte and Astro. All others are read as text, with comments and strings set aside |
 | 2 Definitions | Functions, classes, modules and the like | Partly: mostly those at the top of a file |
 | 3 Links between files | An import leads to the file it names | Partly: see each language |
-| 4 Control and data flow | What calls what, and where values go | Partly, for TypeScript and JavaScript: which function, method or constant uses which other one, by name and across files. The order of steps and the way of a value at run time are not followed |
+| 4 Control and data flow | What calls what, and where values go | Partly, for TypeScript, JavaScript, Python, Java, Kotlin, Dart, Rust, C# and Go: which function, method or constant uses which other one, across files. Java, Kotlin, Dart, Rust, C# and Go also by the type of a value. The order of steps and the way of a value at run time are not followed |
 | 5 Frameworks | Addresses that code serves | Partly, for common web frameworks |
 | 6 Particular concepts | Ownership, goroutines, GPU kernels, clocks and so on | Partly: recognised by keywords and marked as inferred. Never checked |
 | 7 Links to other languages | A page calls a server in another language, or code uses a table | Partly, and marked as inferred |
@@ -169,7 +169,7 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 - **Assembly:** Instructions are not interpreted, and calls to labels in other files are not linked.
 - **Astro:** The part between the dashes is read in full. The template is not.
 - **C:** Code produced by macros is not seen. Headers are matched by name and folder, not by the paths a build sets. Two that fit equally well are left out.
-- **C#:** Files of one namespace that use each other without importing are not linked.
+- **C#:** Uses are followed through classes, members and types, also inside one namespace. Operators, implicit conversions and code that a generator writes are not followed. Injected services lead to the declared type, not to the class that is chosen when the program starts.
 - **C++:** Templates and macros are not expanded. Headers are matched by name and folder, not by the paths a build sets. Two that fit equally well are left out.
 - **Carbon:** Carbon is experimental and its syntax still changes. Links between its files are not drawn.
 - **Cedar:** Whether the policy is right was not checked.
@@ -178,18 +178,18 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 - **CSS:** Custom properties, animations and layers are listed. Which rule applies to which element is not worked out.
 - **CUE:** Imports written as a list, and packages of the project, are not linked.
 - **Dafny:** Revim does not check proofs.
-- **Dart:** The tree of widgets is not drawn.
+- **Dart:** In Dart, uses are followed through classes, mixins, extensions, enums, functions, methods, fields and types, by the type of a value. Types that come from other packages are not known, so what an extension adds to them can be missed. Generated files are left out. The tree of widgets is not drawn.
 - **Datalog:** Only the Soufflé form is read.
 - **Docker Compose:** Networks, volumes and settings are not drawn.
 - **Dockerfile:** Commands inside the image are not followed.
 - **Fortran:** OpenMP directives are comments in Fortran and are not reported.
 - **GitHub Actions:** When a workflow starts and what it may access are not drawn.
-- **Go:** Which types meet an interface, and what travels through a channel, are not worked out.
+- **Go:** Uses are followed through functions, methods, fields and types, also inside one package and for each system a file is built for. A call through an interface leads to the interface, not to the types that meet it.
 - **GraphQL:** The code that answers a field is not linked.
 - **HTML:** Scripts inside a page are noted but not read.
 - **HTML templates:** Partials named by a helper are not linked.
 - **Idris:** Revim does not check proofs.
-- **Java and Kotlin:** Injected services, and files of one package that use each other, are not linked.
+- **Java and Kotlin:** In Java and Kotlin (.kt), uses are followed through classes, functions, methods, fields and types, also inside one package and between the two languages. Kotlin extensions, receiver lambdas, operators and delegated properties are followed. Scripts (.kts) are still read as text. Injected services lead to the declared type, not to the class chosen when the program starts. Generated code and arbitrary external library types are not known.
 - **Jupyter notebooks:** Cells written in Python are read. They are never run, and their outputs are never opened. The order in which someone ran them is not known. Cells are linked by the names they share, so a table changed by a method such as `append` is not seen as changed.
 - **Kubernetes and Helm:** Only files in folders named k8s, kubernetes, manifests, helm or charts are recognised. Values of secrets are never copied.
 - **Lean:** Revim does not check proofs.
@@ -203,12 +203,12 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 - **Prisma:** Models are listed, not drawn as tables.
 - **Prolog:** The search that answers a question is not simulated.
 - **Protocol Buffers:** Code generated from these files is not linked to them.
-- **Python:** Calls between functions, types and names built while running are not followed.
+- **Python:** Uses are followed by name. Types, and names built while running, are not followed.
 - **Rego:** Whether the policy is right was not checked.
 - **Roc:** Roc is at version 0.1 and its syntax may change.
 - **Rocq:** Revim does not check proofs.
 - **RPG:** Only free-form code is read, not the older fixed columns.
-- **Rust:** Ownership, lifetimes and traits are recognised by their keywords, not checked. Macros are not expanded.
+- **Rust:** In Rust, uses are followed through modules, structs, enums, traits, functions, methods, fields and constants, by the type of a value. What is given to a macro is read, but what a macro writes is not, so parts made by a macro can be missed. Types from other crates are known by name only. Every feature counts as switched on. Ownership and lifetimes are not checked.
 - **Scala:** Hardware written with Chisel is recognised, but its circuit is not built.
 - **Shell:** Commands and paths built from variables are not followed.
 - **Solidity:** Gas and storage layout are not calculated. This is not a security review.

@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import { readPythonFlow } from "./pyflow.js";
 import { lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type ImportTarget, type LanguageAdapter, type Masking, type RouteReference, type SymbolReference } from "./facts.js";
 
 const STANDARD = new Set("abc argparse array ast asyncio base64 bisect builtins calendar cmath cmd codecs collections concurrent configparser contextlib contextvars copy copyreg csv ctypes curses dataclasses datetime decimal difflib dis email enum errno faulthandler filecmp fileinput fnmatch fractions ftplib functools gc getopt getpass gettext glob graphlib grp gzip hashlib heapq hmac html http imaplib importlib inspect io ipaddress itertools json keyword linecache locale logging lzma mailbox marshal math mimetypes mmap multiprocessing netrc numbers operator os pathlib pdb pickle pkgutil platform plistlib poplib posixpath pprint profile pstats pty pwd py_compile queue random re readline reprlib resource runpy sched secrets select selectors shelve shlex shutil signal site smtplib socket socketserver sqlite3 ssl stat statistics string struct subprocess symtable sys sysconfig syslog tarfile tempfile textwrap threading time timeit tkinter token tokenize tomllib trace traceback tracemalloc tty turtle types typing unicodedata unittest urllib uuid venv warnings wave weakref webbrowser winreg wsgiref xml xmlrpc zipapp zipfile zipimport zlib zoneinfo __future__".split(" "));
@@ -25,7 +26,8 @@ export const python: LanguageAdapter = {
     // Each step takes one whole line and in one way only. With two ways to read a blank line, the many blank lines of a notebook never end.
     const docstring = /^(?:[^\S\n]*(?:#[^\n]*)?\n)*[^\S\n]*[rRuU]?("""|''')([\s\S]*?)\1/.exec(content);
     const text = docstring && purposeSentence(docstring[2]);
-    return withFingerprints({ imports, symbols, reexports: [], routes, ...(text ? { documentation: { text, line: lineAt(docstring!.index + docstring![0].indexOf(docstring![1])) } } : {}) }, content, STYLE);
+    const flow = readPythonFlow(content);
+    return withFingerprints({ imports, symbols, reexports: [], routes, ...(flow ? { flow } : {}), ...(text ? { documentation: { text, line: lineAt(docstring!.index + docstring![0].indexOf(docstring![1])) } } : {}) }, content, STYLE);
   },
   prepare({ paths }) {
     const module = (base: string): string | undefined => [`${base}.py`, `${base}/__init__.py`, `${base}.pyi`, `${base}/__init__.pyi`].find(item => paths.has(item));

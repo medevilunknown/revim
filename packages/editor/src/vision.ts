@@ -1,6 +1,7 @@
 // The Vision panel: what the product should become, and what nobody has shown to work yet.
 import { REQUIREMENT_STATES, explainVision, isInCode, isVisionSigned, requirementPrompt, visionReport, type CriterionState, type GraphEdit, type GraphIndex, type RequirementState, type RequirementStatus, type RevimDocument, type RevimNode, type RevimRequirement } from "@revim/core";
 import { createCostPanel } from "./costs.js";
+import { createMemoryPanel } from "./memory.js";
 import { el, icon, iconButton } from "./dom.js";
 import { nodeTitle } from "./grammar.js";
 import type { EditorHost } from "./host.js";
@@ -26,7 +27,7 @@ export const openCount = (document: RevimDocument): number => { const { counts }
 
 export function createVisionPanel(parts: PanelParts, { ctx, host, index, document }: VisionActions) {
   const opened = new Set<string>();
-  const costs = createCostPanel(parts, ctx, document, index);
+  const costs = createCostPanel(parts, ctx, document, index), memory = createMemoryPanel(parts, ctx, document, index);
   const problem = el("p", { class: "form-error", role: "alert" });
   const apply = (...edits: GraphEdit[]): boolean => { const error = ctx.change(edits); problem.textContent = error ?? ""; return !error; };
 
@@ -139,6 +140,7 @@ export function createVisionPanel(parts: PanelParts, { ctx, host, index, documen
         el("button", { type: "button", class: "text-button", onclick: () => ctx.play(explainVision(document())) }, icon("explain"), "Walk me through what is missing")) : "",
       total ? el("div", { class: "requirements" }, ...requirements.map(({ requirement, status }) => requirementRow(requirement, status))) : "",
       editable ? parts.section("vision-add", target ? "Edit requirement" : "Add a requirement", undefined, requirementForm) : "",
+      memory.section(),
       costs.section(),
       unexplained.length ? parts.section("vision-unexplained", "Parts without a requirement", String(unexplained.length), el("p", { class: "quiet" }, "Found in the code, but no approved requirement mentions them. That may be fine."), el("div", { class: "rows" }, ...parts.capped(unexplained, 6, id => parts.nodeRow(index().nodes.get(id), id)))) : ""
     );

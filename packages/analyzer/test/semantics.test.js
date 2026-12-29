@@ -48,7 +48,7 @@ test("braces around one step, a block that only returns, and the order of functi
 test("a value in a style sheet or a build file is named, and nothing else about its text", () => {
   assert.deepEqual(brief(":root { --accent: #f97316; }\n", ":root { --accent: #2563eb; }\n", "a.css"), ["value||--accent|#f97316|#2563eb|"]);
   assert.deepEqual(brief(".a {\n  padding: 8px; /* why */\n}\n", ".a {\n  padding: 12px;\n}\n", "a.css"), ["value||padding|8|12|1.5 times as much"]);
-  assert.deepEqual(brief("services:\n  web:\n    replicas: 3\n", "services:\n  web:\n    replicas: 1\n", "docker-compose.yml").map(item => item.split("|").slice(2, 5).join("|")), ["replicas|3|1"]);
+  assert.deepEqual(brief("services:\n  web:\n    replicas: 3\n", "services:\n  web:\n    replicas: 1\n", "docker-compose.yml").map(item => item.split("|").slice(2, 5).join("|")), ["services.web.replicas|3|1"]);
   assert.deepEqual(only(".a { color: red; }\n", ".b { color: red; }\n.c { top: 0; }\n", "a.css"), []);
   assert.doesNotMatch(JSON.stringify(only("services:\n  db:\n    password: 'hunter2'\n", "services:\n  db:\n    password: 'hunter3'\n", "docker-compose.yml")), /hunter/);
 });
@@ -159,7 +159,7 @@ test("moving what is used to another file does not make a confirmation stale", (
   const relies = sources => read(sources).document.nodes.find(node => node.id === "file:src/title.ts").sources[0].relies;
   assert.equal(relies(app), relies({ ...moved, "src/title.ts": app["src/title.ts"].replace("./config", "./settings") }));
 });
-const direct = (sources, file, name) => read(sources).uses.usersOf(file, name).filter(item => item.distance === 1).map(item => `${item.path}#${item.symbol}`).sort();
+const direct = (sources, file, name) => read(sources).uses.usersOf(file, name).filter(item => item.distance === 1 && !item.maybe).map(item => `${item.path}#${item.symbol}`).sort();
 test("an import that names a folder with a slash at the end finds its index file", () => {
   const sources = { "lib/index.ts": "export const run = () => 1;\n", "lib/a.ts": 'import { run } from "./";\nexport const a = () => run();\n', "lib/deep/b.ts": 'import { run } from "../";\nexport const b = () => run();\n' };
   assert.deepEqual(direct(sources, "lib/index.ts", "run"), ["lib/a.ts#a", "lib/deep/b.ts#b"]);
@@ -184,9 +184,9 @@ test("a module taken as a whole counts only for the parts that are named", () =>
     "b.ts": 'export async function e() { const { two: t } = await import("./m"); return t; }\nexport const f = async () => (await import("./m")).one;\nexport type G = import("./m").Shape;\n',
     "c.ts": 'import { m } from "./all";\nexport const h = () => m.two;\n'
   };
-  assert.deepEqual(direct(sources, "m.ts", "one"), ["a.ts#a", "a.ts#b", "b.ts#f"]);
-  assert.deepEqual(direct(sources, "m.ts", "two"), ["a.ts#b", "b.ts#e", "c.ts#h"]);
-  assert.deepEqual(direct(sources, "m.ts", "Shape"), ["a.ts#b", "a.ts#c", "b.ts#G"]);
+  assert.deepEqual(direct(sources, "m.ts", "one"), ["a.ts#a", "b.ts#f"]);
+  assert.deepEqual(direct(sources, "m.ts", "two"), ["b.ts#e", "c.ts#h"]);
+  assert.deepEqual(direct(sources, "m.ts", "Shape"), ["a.ts#c", "b.ts#G"]);
 });
 test("an import of a file with a dot in its name is found, as in user.service", () => {
   const sources = { "user.service.ts": "export class Users {}\n", "app.module.ts": 'import { Users } from "./user.service";\nexport const app = () => new Users();\n' };
@@ -227,4 +227,38 @@ test("the summary shows old and new, who uses it, and the requirement that needs
   const stale = compareMaps(before, document, { code: { "src/config.ts": { fingerprint: "older", changes } } });
   assert.equal(stale.counts.value, undefined);
   assert.match(stale.limits.join(), /Compare again/);
+});
+const shop = {
+  "lib.ts": "export const one = 1;\nexport const two = 2;\nexport const three = () => two;\n",
+  "a.ts": 'import * as lib from "./lib";\nexport const all = () => run(lib);\nexport const some = () => lib.one;\nexport const both = () => run(lib, lib.one);\n',
+  "b.ts": 'import { all } from "./a";\nexport const far = () => all();\n',
+  "c.ts": 'import { gone } from "./lib";\nexport const lost = () => gone;\n'
+};
+test("handing on a whole module is told apart from using a part of it", () => {
+  const users = read(shop).uses.usersOf("lib.ts", "one"), of = maybe => users.filter(item => Boolean(item.maybe) === maybe).map(item => `${item.path}#${item.symbol}`).sort();
+  assert.deepEqual(of(false), ["a.ts#both", "a.ts#some"]);
+  assert.deepEqual(of(true), ["a.ts#all", "b.ts#far", "c.ts#lost"]);
+  assert.deepEqual(users.map(item => Boolean(item.maybe)), [false, false, true, true, true], "certain users come first");
+});
+test("what a whole module holds still puts a confirmation in doubt, and is not called unused", () => {
+  const relies = (sources, file) => read(sources).document.nodes.find(node => node.id === `file:${file}`).sources[0].relies;
+  const changed = { ...shop, "lib.ts": shop["lib.ts"].replace("two = 2", "two = 3") };
+  for (const file of ["a.ts", "b.ts", "c.ts"]) assert.notEqual(relies(shop, file), relies(changed, file), file);
+  assert.equal(read(shop).uses.isUsed("lib.ts", "three"), true);
+});
+test("a change says who uses it, and who could", () => {
+  const { uses } = read(shop), [change] = codeChanges("lib.ts", shop["lib.ts"].replace("one = 1", "one = 5"), shop["lib.ts"], uses);
+  assert.equal(change.users.filter(item => !item.maybe).length, 2);
+  assert.match(describeCode(change), /Used by some in a\.ts, both in a\.ts\. Could also be used by all in a\.ts/);
+});
+test("a check in a test that became weaker is one change, with old and new together", () => {
+  const change = (before, after) => codeChanges("a.test.ts", `test("x", () => { ${before} });`, `test("x", () => { ${after} });`).map(item => [item.before, item.after]);
+  assert.deepEqual(change("assert.equal(fee(100), 5);", "assert.ok(fee(100));"), [["assert.equal(fee(100), 5)", "assert.ok(fee(100))"]]);
+  assert.deepEqual(change("expect(fee(100)).toBe(5);", "expect(fee(100)).toBeTruthy();"), [["expect(fee(100)).toBe(5)", "expect(fee(100)).toBeTruthy()"]]);
+  assert.deepEqual(change("expect(a()).not.toBe(5);", "expect(a()).not.toBeNull();"), [["expect(a()).not.toBe(5)", "expect(a()).not.toBeNull()"]]);
+  assert.deepEqual(change("expect(a()).not.toBe(5);", "expect(a()).toBe(5);").length, 1);
+  // Another subject is another check.
+  assert.deepEqual(change("assert.equal(a(), 5);", "assert.ok(b());"), [["assert.equal(a(), 5);", undefined], [undefined, "assert.ok(b());"]]);
+  // The same check with another number is the closer match.
+  assert.deepEqual(change("assert.equal(a(), 5);", "assert.ok(a()); assert.equal(a(), 6);").at(0), ["5", "6"]);
 });

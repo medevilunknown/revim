@@ -30,7 +30,8 @@ function run(part) {
   // The runner uses this port to click inside the canvas. It listens on this computer only while the test runs.
   const port = 20000 + Math.floor(Math.random() * 20000);
   console.log(`Host test artifacts: ${root}`);
-  const child = spawn(code, [`--remote-debugging-port=${port}`, fixture, '--new-window', '--wait', '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--use-inmemory-secretstorage', `--user-data-dir=${path.join(root, 'user-data')}`, `--extensions-dir=${path.join(root, 'extensions')}`, `--extensionDevelopmentPath=${path.resolve(__dirname, '..')}`, `--extensionTestsPath=${path.join(__dirname, 'runner.cjs')}`], { stdio: 'inherit', shell: process.platform === 'win32', env: { ...process.env, PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`, REVIM_DEBUG_PORT: String(port), REVIM_HOST_PART: part, REVIM_HOME: path.join(root, 'revim-home') } });
+  // On macOS, a window behind others is not drawn without the next two, and every click waits five seconds. VS Code would take a folder after them as their value, hence "=true".
+  const child = spawn(code, [`--remote-debugging-port=${port}`, ...(process.platform === 'darwin' ? ['--disable-backgrounding-occluded-windows=true', '--disable-renderer-backgrounding=true'] : []), fixture, '--new-window', '--wait', '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--use-inmemory-secretstorage', `--user-data-dir=${path.join(root, 'user-data')}`, `--extensions-dir=${path.join(root, 'extensions')}`, `--extensionDevelopmentPath=${path.resolve(__dirname, '..')}`, `--extensionTestsPath=${path.join(__dirname, 'runner.cjs')}`], { stdio: 'inherit', shell: process.platform === 'win32', env: { ...process.env, PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`, REVIM_DEBUG_PORT: String(port), REVIM_HOST_PART: part, REVIM_HOME: path.join(root, 'revim-home') } });
   const progress = () => { try { return fs.readFileSync(path.join(fixture, 'host-progress.log'), 'utf8').trim().split('\n').slice(-8).join('\n'); } catch { return 'none'; } };
   const timeout = setTimeout(() => { child.kill('SIGTERM'); console.error(`${part}: timed out after 120 seconds. Last steps:\n${progress()}`); process.exitCode = 1; }, 120000);
   child.on('error', error => { clearTimeout(timeout); console.error(error); process.exitCode = 1; });
@@ -41,9 +42,10 @@ function run(part) {
     if (fs.existsSync(result)) {
       const report = JSON.parse(fs.readFileSync(result, 'utf8'));
       console.log(JSON.stringify(report, null, 2));
-      if (!report.passed || code !== 0) process.exitCode = 1;
+      if (!report.passed || code !== 0) { process.exitCode = 1; console.error(`${part}: last steps:\n${progress()}`); }
       // The folder made above is only worth keeping when something failed.
-      else fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      // VS Code may still be writing there, and a leftover folder must not stop the other parts.
+      else try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (error) { console.log(`${part}: its folder could not be removed: ${error.message}`); }
     } else {
       console.error(`VS Code exited (${code}) without running the host tests.`);
       process.exitCode = 1;

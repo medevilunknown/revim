@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeSources, mergeGeneratedDocument } from "../out/index.js";
+import { GraphIndex, applyEdits, memoryStatus, setApprovalCheck } from "@revim/core";
 
 const files = object => Object.entries(object).map(([path, content]) => ({ path, content }));
 const base = { "src/pay/card.ts": "export const charge = 1; export const refund = 2;", "src/pay/shop.ts": 'import { charge } from "./card"; import "react";', "src/pay/other.ts": "export const other = 1;" };
@@ -93,4 +94,27 @@ test("a cost survives reading the source again and follows a renamed file", () =
   const { "src/pay/card.ts": card, ...rest } = base;
   const after = analyzeSources("P", files({ ...rest, "src/pay/payment-card.ts": card, "src/pay/shop.ts": 'import { charge } from "./payment-card"; import "react";' }));
   assert.deepEqual(mergeGeneratedDocument(after, before).costs, [{ ...cost, nodeIds: ["file:src/pay/payment-card.ts"] }]);
+});
+
+test("a note about the code stops counting after a real change, also in a file that the code uses", t => {
+  const remember = document => applyEdits(document, [{ op: "add_memory", id: "m", kind: "fact", text: "A charge is final", nodeIds: ["file:src/pay.ts"] }], { author: "Ada", reason: "", actor: "person" }).document;
+  const read = files => analyzeSources("P", Object.entries(files).map(([path, content]) => ({ path, content })), [], {});
+  const sources = { "src/pay.ts": 'import { fee } from "./fee";\nexport function charge(n: number) { return n + fee(); }\n', "src/fee.ts": "export function fee() { return 2; }\nexport function other() { return 1; }\n" };
+  // The signature is accepted as it is. Whether the code changed is what counts here.
+  setApprovalCheck(() => true); t.after(() => setApprovalCheck(() => false));
+  const before = remember(read(sources)); before.memory[0].signature = { key: "k", at: "now", value: "v" };
+  const state = changes => { const document = mergeGeneratedDocument(read({ ...sources, ...changes }), structuredClone(before)); return memoryStatus(new GraphIndex(document), document.memory[0]).state; };
+  assert.equal(state({}), "current");
+  assert.equal(state({ "src/pay.ts": `// Pays.\n${sources["src/pay.ts"].replace("return n", "return  n")}` }), "current", "a comment and spacing");
+  assert.equal(state({ "src/fee.ts": sources["src/fee.ts"].replace("return 1", "return 9") }), "current", "a function that it does not use");
+  assert.equal(state({ "src/fee.ts": sources["src/fee.ts"].replace("return 2", "return 3") }), "recheck");
+  assert.equal(state({ "src/pay.ts": sources["src/pay.ts"].replace("n +", "n -") }), "recheck");
+});
+
+test("a note follows a renamed file", () => {
+  const before = customised();
+  before.memory = [{ id: "m", kind: "decision", text: "One provider", approval: "approved", statedBy: "Ada", statedAt: "2026-12-28T12:00:00.000Z", nodeIds: ["file:src/pay/card.ts"] }];
+  const { "src/pay/card.ts": card, ...rest } = base;
+  const after = analyzeSources("P", files({ ...rest, "src/pay/payment-card.ts": card, "src/pay/shop.ts": 'import { charge } from "./payment-card"; import "react";' }));
+  assert.deepEqual(mergeGeneratedDocument(after, before).memory[0].nodeIds, ["file:src/pay/payment-card.ts"]);
 });

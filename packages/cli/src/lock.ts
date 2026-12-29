@@ -7,7 +7,7 @@ const PATIENCE = 10_000;
 /** A process number may belong to another program by now, so age counts too. */
 const ABANDONED = 5 * 60_000, UNSIGNED = 2000;
 
-const pause = (milliseconds: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds); };
+export const pause = (milliseconds: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds); };
 export function isRunning(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code !== "ESRCH"; }
 }

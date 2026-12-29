@@ -22,6 +22,8 @@ export interface ImportReference {
   names?: string[];
   /** Which of a language pack's import rules matched. */
   rule?: number;
+  /** Only asks where a package is, whatever is taken from it. Any file of it will do. */
+  whole?: true;
   /** What the statement takes from the module, for a reader. */
   takes?: string[];
 }

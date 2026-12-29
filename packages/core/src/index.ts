@@ -1,6 +1,8 @@
 import type { RevimStep } from "./harness.js";
 import type { RevimRequirement, RevimVision } from "./vision.js";
 import type { RevimCost } from "./costs.js";
+import type { RevimScenario } from "./scenarios.js";
+import type { RevimMemory } from "./memory.js";
 
 export type RevimKind =
   | "product"
@@ -98,6 +100,10 @@ export interface RevimDocument {
   requirements?: RevimRequirement[];
   /** What the project costs. Each amount carries its source and date. */
   costs?: RevimCost[];
+  /** Quantities to try out against the recorded prices. */
+  scenarios?: RevimScenario[];
+  /** What people decided and learned. Each note carries its author, its date and what it rests on. */
+  memory?: RevimMemory[];
   nodes: RevimNode[];
   relationships: RevimRelationship[];
   evidence?: RevimEvidence[];
@@ -180,6 +186,8 @@ export * from "./patch.js";
 export * from "./approvals.js";
 export * from "./vision.js";
 export * from "./costs.js";
+export * from "./scenarios.js";
+export * from "./memory.js";
 export * from "./edit.js";
 export * from "./assistant.js";
 export * from "./renames.js";
@@ -187,6 +195,8 @@ export * from "./code.js";
 export * from "./changes.js";
 export * from "./references.js";
 export * from "./context.js";
+export * from "./redact.js";
+export * from "./trace.js";
 export * from "./findings.js";
 export * from "./tools.js";
 export * from "./harness.js";

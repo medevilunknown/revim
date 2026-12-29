@@ -3,11 +3,11 @@ import * as vscode from "vscode";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import type { EditorMessage, HostMessage, RunSummary, TaskRecord } from "@revim/editor";
-import type { CodeByPath } from "@revim/core";
+import type { AgentReport, CodeByPath } from "@revim/core";
 import { stableCommand } from "./agent";
 import { finishedWork } from "./conversation";
 
-type Action = "records" | "baseline" | "tools" | "tools-map" | "harness" | "select" | "import" | "changes";
+type Action = "records" | "baseline" | "tools" | "tools-map" | "harness" | "select" | "import" | "inspect" | "work-start" | "work-drop" | "work-finish" | "changes";
 const isList = (value: unknown): value is Array<Record<string, unknown>> => Array.isArray(value) && value.every(item => typeof item === "object" && item !== null);
 
 /** Only trusted folders on this computer have these abilities. */
@@ -37,9 +37,10 @@ export class Project {
     const { tasks, findings, runs } = await this.call<Record<string, unknown>>("records");
     const text = (item: Record<string, unknown>, ...keys: string[]) => keys.every(key => typeof item[key] === "string");
     const changeset = (value: unknown) => value === undefined || typeof value === "object" && value !== null && (["areas", "affected", "tests", "requirements", "limits"] as const).every(key => Array.isArray((value as Record<string, unknown>)[key])) && typeof (value as Record<string, unknown>).headline === "string" && typeof (value as Record<string, unknown>).counts === "object";
+    const reported = (value: unknown) => value === undefined || typeof value === "object" && value !== null && ["agent", "startedAt", "state"].every(key => typeof (value as Record<string, unknown>)[key] === "string") && typeof (value as Record<string, unknown>).seconds === "number" && ["models", "commands"].every(key => Array.isArray((value as Record<string, unknown>)[key])) && ["tools", "permissions"].every(key => { const item = (value as Record<string, unknown>)[key]; return typeof item === "object" && item !== null; });
     return {
       type: "records",
-      tasks: (isList(tasks) ? tasks : []).filter(item => text(item, "id", "title", "author", "startedAt") && changeset(item.changeset)) as unknown as TaskRecord[],
+      tasks: (isList(tasks) ? tasks : []).filter(item => text(item, "id", "title", "author", "startedAt") && changeset(item.changeset) && reported(item.report)) as unknown as TaskRecord[],
       findings: (isList(findings) ? findings : []).filter(item => text(item, "id", "tool", "kind", "importedAt") && isList(item.findings) && item.findings.every(finding => text(finding, "id", "name", "level", "text"))) as never,
       runs: (isList(runs) ? runs : []).filter(item => text(item, "id", "flowId", "startedAt", "objective", "state") && isList(item.steps) && item.steps.every(step => text(step, "nodeId", "title", "state"))) as unknown as RunSummary[]
     };
@@ -57,6 +58,15 @@ export class Project {
   async finished(): Promise<string> { try { return finishedWork((await this.records() as Extract<HostMessage, { type: "records" }>).tasks); } catch { return ""; } }
   /** Leaves a request where a connected agent reads it. */
   async share(references: string[], objective: string): Promise<void> { await this.call("select", { references, objective }); }
+
+  /** One at a time: a request that starts while the last one is still being compared must not lose its record. */
+  private recording: Promise<unknown> = Promise.resolve();
+  private record<T>(action: Action, input: Record<string, unknown>): Promise<T> { const next = this.recording.then(() => this.call<T>(action, input)); this.recording = next.catch(() => undefined); return next; }
+  /** Notes how the code is before Claude Code starts. Without a record the work still goes on. */
+  async startWork(request: string): Promise<string | undefined> { try { return (await this.record<{ id: string }>("work-start", { request })).id; } catch { return undefined; } }
+  async dropWork(id: string): Promise<void> { await this.record("work-drop", { id }).catch(() => undefined); }
+  /** Records what the work changed, and says it in lines. */
+  async finishWork(id: string, report: AgentReport, nodeId?: string): Promise<string[]> { return (await this.record<{ lines: string[] }>("work-finish", { id, report, nodeId })).lines; }
 
   /** Answers a message that concerns the project. Returns undefined when there is nothing to show. */
   async handle(message: EditorMessage): Promise<HostMessage | undefined> {
@@ -96,6 +106,11 @@ export class Project {
         terminal.sendText(`${await stableCommand(this.context, ["run", message.flowId.replace(/^flow:/, ""), ...isolated])} --do ""`, false);
         return undefined;
       }
+      case "inspectCode": {
+        const { found } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "Revim is reading the code" }, () => this.call<{ found: number }>("inspect"));
+        void vscode.window.showInformationMessage(found ? `${found === 1 ? "1 thing" : `${found} things`} to look at. Select a part on the map to see its known problems.` : "Nothing stood out. This looks for unused code, circular imports and repeated functions in TypeScript and JavaScript, not for security problems.");
+        return this.records();
+      }
       case "importReport": {
         const [file] = await vscode.window.showOpenDialog({ canSelectMany: false, title: "Choose a SARIF, JUnit XML or stack trace report" }) ?? [];
         if (!file) return undefined;
@@ -127,7 +142,7 @@ export class Project {
   }
 }
 
-export const PROJECT_MESSAGES: ReadonlySet<string> = new Set<EditorMessage["type"]>(["compareWithRevision", "loadTools", "openToolsMap", "addHarness", "shareSelection", "prepareRun", "importReport", "openLink"]);
+export const PROJECT_MESSAGES: ReadonlySet<string> = new Set<EditorMessage["type"]>(["compareWithRevision", "loadTools", "openToolsMap", "addHarness", "shareSelection", "prepareRun", "importReport", "inspectCode", "openLink"]);
 /** Messages come from a web view, so their fields are checked before use. */
 export function isProjectMessage(message: unknown): message is EditorMessage {
   const value = message as Record<string, unknown> | null;

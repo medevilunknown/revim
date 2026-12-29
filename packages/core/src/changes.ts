@@ -44,7 +44,7 @@ export interface PartChange {
   code?: CodeChange[];
 }
 /** Differences inside files, by path. `fingerprint` is the version of the file they lead to, so that they are not shown for a later one. */
-export type CodeByPath = Record<string, { fingerprint: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[] }>;
+export type CodeByPath = Record<string, { fingerprint: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[]; /** A settings file, which is not on the map, and what happened to it. */ settings?: PartChange["state"] }>;
 /** A group on the map with changes in it. Groups nest the way the map does. */
 export interface ChangeArea { nodeId: string | null; title: string; kinds: ChangeKind[]; files: number; parts: PartChange[]; areas: ChangeArea[] }
 export interface RequirementEffect { id: string; title: string; state: RequirementState; effect: "check-again" | "link-lost" | "code-changed" | "relies-on-changed" }
@@ -210,6 +210,11 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
   for (const node of now.nodes) visit(oldIndex.nodes.get(origin.get(node.id) ?? node.id), node);
   for (const node of old.nodes) if (!index.nodes.has(node.id) && !renames.has(node.id)) visit(node, undefined);
 
+  const settings: PartChange[] = Object.entries(options.code ?? {}).filter(([path, item]) => item.settings && !index.nodes.has(`file:${path}`)).map(([path, { settings: state, changes }]) => ({
+    nodeId: `file:${path}`, title: path.slice(path.lastIndexOf("/") + 1), path, state: state!, ...(changes.length ? { code: changes } : {}),
+    facts: [...codeFact(changes), ...(state === "changed" && changes.some(item => item.kind === "value") ? [] : [{ kind: "config" as const, text: state === "added" ? "New file" : state === "removed" ? "File removed" : "Entries changed", certainty: "confirmed" as const }])]
+  }));
+
   const area = (nodeId: string | null, own: Array<{ part: PartChange; trail: string[] }>, depth: number): ChangeArea => {
     const direct = own.filter(item => item.trail.length === depth).map(item => item.part);
     const below = new Map<string, typeof own>();
@@ -226,6 +231,8 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
   // One group holding everything says little, so start where the changes differ.
   while (root.areas.length === 1 && !root.parts.length && root.areas[0].areas.length) root = root.areas[0];
   const areas = [...root.areas, ...(root.parts.length ? [{ ...root, areas: [], kinds: kindsOf(root.parts), files: new Set(root.parts.flatMap(part => part.path ? [part.path] : [])).size }] : [])];
+
+  if (settings.length) areas.push({ nodeId: null, title: "Settings and data files", kinds: kindsOf(settings), files: settings.length, areas: [], parts: settings.sort((a, b) => weigh(kindsOf([b])) - weigh(kindsOf([a])) || a.nodeId.localeCompare(b.nodeId)) });
 
   const changed = new Set(parts.filter(part => part.state !== "removed").map(part => part.nodeId));
   const removedUsers = parts.filter(part => part.state === "removed").flatMap(part => oldIndex.incoming(part.nodeId).map(edge => renames.get(edge.source) ?? edge.source)).filter(id => index.nodes.has(id));
@@ -254,12 +261,14 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     return effect ? [{ id: requirement.id, title: requirement.title, state, effect }] : [];
   });
 
+  parts.push(...settings);
   const counts: Changeset["counts"] = {};
   for (const part of parts) for (const kind of new Set(part.facts.map(fact => fact.kind))) counts[kind] = (counts[kind] ?? 0) + 1;
   const limits = [
     ...(hasFingerprints(before) !== hasFingerprints(after) ? ["One of the two maps was written by an older Revim, so changes inside functions cannot be compared."] : []),
     ...(outdated ? [`${plural(outdated, "file")} changed again after this comparison was made. Compare again to see what is different inside.`] : []),
-    ...(parts.some(part => part.code?.some(item => item.users?.length)) ? ["Uses were followed by name through functions, methods and imports. A value passed along at run time, or chosen by a name built in code, is not followed."] : []),
+    ...(parts.some(part => part.code?.some(item => item.users?.length)) ? ["Uses were followed by name through functions, methods and imports. A value passed along at run time, or chosen by a name built in code, is not followed. \"Could\" means that a whole file was handed on as one value, or that a name was not found."] : []),
+    ...(settings.length ? ["Settings and data files are not on the map. Revim does not know which code reads them, and compared them once, when you asked."] : []),
     ...(tests.length ? ["Tests were found by following imports. Revim has not run them."] : [])
   ];
   const files = new Set(parts.flatMap(part => part.path ? [part.path] : [])).size;
@@ -281,7 +290,7 @@ const EFFECTS: Record<RequirementEffect["effect"], string> = {
 };
 export const requirementEffectText = (effect: RequirementEffect): string => EFFECTS[effect.effect];
 
-const sameUsers = (one: CodeChange, other: CodeChange): boolean => one.users?.length === other.users?.length && (one.users ?? []).every((user, at) => user.path === other.users![at].path && user.symbol === other.users![at].symbol);
+const sameUsers = (one: CodeChange, other: CodeChange): boolean => one.users?.length === other.users?.length && (one.users ?? []).every((user, at) => user.path === other.users![at].path && user.maybe === other.users![at].maybe && user.symbol === other.users![at].symbol);
 /** Plain text for a terminal, a pull request or an agent. `limit` caps the parts listed in each area. */
 export function describeChangeset(changeset: Changeset, options: { limit?: number; nameOf?: (id: string) => string; /** Leave out pieces of code, for a text that may hold none. */ code?: boolean } = {}): string {
   const { limit = 8, code = true, nameOf: name = id => id.replace(/^(?:file|function):/, "") } = options;

@@ -1,4 +1,4 @@
-import { costProblems, signatureProblem, type RevimDocument } from "@revim/core";
+import { costProblems, scenarioProblems, memoryProblems, signatureProblem, type RevimDocument } from "@revim/core";
 
 export interface ValidationResult {
   valid: boolean;
@@ -198,14 +198,14 @@ export function validateRevim(value: unknown): ValidationResult {
       });
     });
   }
-  if (value.costs !== undefined && !Array.isArray(value.costs)) errors.push("costs must be an array");
-  if (Array.isArray(value.costs)) {
-    const seen = new Set<unknown>();
-    value.costs.forEach((cost, index) => {
-      errors.push(...costProblems(cost).map(problem => `costs[${index}]: ${problem}`));
-      if (!isRecord(cost)) return;
-      if (typeof cost.id !== "string" || !cost.id || seen.has(cost.id)) errors.push(`costs[${index}].id must be non-empty and unique`);
-      seen.add(cost.id);
+  for (const [name, problemsOf] of [["costs", costProblems], ["scenarios", scenarioProblems], ["memory", memoryProblems]] as const) {
+    const records = value[name], seen = new Set<unknown>();
+    if (records !== undefined && !Array.isArray(records)) errors.push(`${name} must be an array`);
+    if (Array.isArray(records)) records.forEach((item: unknown, index) => {
+      errors.push(...problemsOf(item).map(problem => `${name}[${index}]: ${problem}`));
+      if (!isRecord(item)) return;
+      if (typeof item.id !== "string" || !item.id || seen.has(item.id)) errors.push(`${name}[${index}].id must be non-empty and unique`);
+      seen.add(item.id);
     });
   }
   if (value.views !== undefined && !Array.isArray(value.views)) errors.push("views must be an array");

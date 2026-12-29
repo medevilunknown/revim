@@ -127,9 +127,52 @@
       "items": {
         "$ref": "#/$defs/cost"
       }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scenario"
+      }
+    },
+    "memory": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/memory"
+      }
     }
   },
   "$defs": {
+    "scenario": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["id", "title", "uses", "approval", "statedBy"],
+      "description": "Quantities to try out against the recorded prices. It holds no amounts.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "text": { "type": "string", "minLength": 1 },
+        "people": { "type": "string", "pattern": "^\\d{1,12}$" },
+        "uses": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["costId", "units"],
+            "properties": {
+              "costId": { "type": "string", "minLength": 1, "description": "A cost of kind price." },
+              "units": { "type": "string", "pattern": "^\\d{1,12}(\\.\\d{1,8})?$", "description": "Units a month, in the unit of the price." },
+              "upTo": { "type": "string", "pattern": "^\\d{1,12}(\\.\\d{1,8})?$" },
+              "each": { "type": "boolean", "description": "The units are for each person." },
+              "why": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "without": { "type": "array", "items": { "type": "string" }, "description": "Costs that would not exist in this scenario." },
+        "approval": { "enum": ["approved", "suggested"] },
+        "statedBy": { "type": "string" },
+        "signature": { "$ref": "#/$defs/signature" }
+      }
+    },
     "languageCount": {
       "type": "object",
       "required": [
@@ -309,7 +352,11 @@
               "items": {
                 "type": "string"
               },
-              "description": "Program and arguments, started without a shell. {objective} stands for the request."
+              "description": "Program and arguments, started without a shell. {objective} stands for the request, {feedback} for what a later step found when it sent the work back."
+            },
+            "verdict": {
+              "const": true,
+              "description": "The agent only reads, and must end with VERDICT: PASS or VERDICT: CHANGES NEEDED."
             },
             "timeoutMinutes": {
               "type": "number"
@@ -826,6 +873,26 @@
         "signature": {
           "$ref": "#/$defs/signature"
         }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Something people decided or learned about the project.",
+      "required": ["id", "kind", "text", "approval", "statedBy", "statedAt"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["decision", "rule", "fact", "failed"] },
+        "text": { "type": "string", "minLength": 1 },
+        "why": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1, "description": "Where this was learned." },
+        "approval": { "enum": ["approved", "suggested"] },
+        "statedBy": { "type": "string" },
+        "statedAt": { "type": "string", "description": "When it was written, or when a person last said that it still holds." },
+        "nodeIds": { "type": "array", "items": { "type": "string" }, "description": "Parts this is about. Parts that have disappeared are kept, because that is news." },
+        "basis": { "type": "string", "minLength": 1, "description": "Fingerprint of those parts when this was written or last confirmed." },
+        "replaces": { "type": "array", "items": { "type": "string" }, "description": "Notes that this one takes the place of once it is approved." },
+        "signature": { "$ref": "#/$defs/signature" }
       }
     },
     "criterion": {

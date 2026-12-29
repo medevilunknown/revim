@@ -8,9 +8,17 @@ Specification deliverable 15. Results are in [DEVELOPMENT.md](DEVELOPMENT.md).
 |---|---|---|
 | Unit | `npm test` | Format, hostile input, analysis of each language, SQL, merge, renames, edits, who may approve, history, layout, icons |
 | Process | part of `npm test` | The terminal commands and the agent server as separate processes |
-| Editor host | `npm run test:host` | Two real VS Code windows with mouse and keyboard input |
+| Editor host | `npm run test:host` | Five real VS Code windows with mouse and keyboard input |
 | Breaking it | `npm run break` | RevimBreak: agents at the same time, damaged files, processes stopped by force, forged records, limits. See below |
 | Documents | `npm run docs:check` | The master artifact matches its sources, and every relative link leads somewhere |
+| Accuracy | `npm run benchmark:accuracy -- <folders>` | Uses, changes and invalidation against the TypeScript checker |
+| Accuracy, Python | `npm run benchmark:python -- <packages>` | What uses what, against Python's own parser. Needs `python3` |
+| Accuracy, Java, Kotlin, Dart, Rust, C# and Go | `npm run benchmark:classes -- <source folders>` | What uses what, against the Java, Kotlin, C# or Go compiler, Dart's analysis server, or rust-analyzer. Java needs a JDK, 17 or newer. C# needs .NET 8 and the compiled `scripts/bench/CsharpTruth.cs`. Go needs Go 1.22 or newer. Kotlin uses `KOTLINC` (the compiler’s `lib` folder), `JAVA` (a JDK executable), and optional `JARS` (classpath entries); verified with Kotlin 2.1.10 and JDK 17. Dart uses `DART_SDK` (a Dart SDK folder; in Flutter it is `bin/cache/dart-sdk`) and a project whose packages have been fetched. Rust uses `RUST_ANALYZER` (the rust-analyzer program), optional `RUST_SRC` (the `library` folder of the Rust sources) and a project where `cargo fetch` has run. `--speed` measures edits in 2,000 files |
+| Agents with and without Revim | `npm run benchmark:agents -- <folders>` | Prepared, not run. Without `--pay` it only lists the questions and the highest price |
+| Which change was made | `npm run benchmark:changes -- <folders>` | Thousands of small random changes with a known answer |
+| Out-of-date notes | `npm run benchmark:memory -- <folders>` | Whether notes stop counting when their code changes |
+| Comparison with other tools | `scripts/bench/others/` | Which files use a definition, for Revim, GitNexus and Serena. The other tools are installed by hand |
+| Inspection | `npm run benchmark:inspect -- <folders>` | Unused code and circular imports against the TypeScript compiler |
 | Speed | `npm run benchmark` | Generated projects of 100, 500 and 2,000 files |
 
 ## RevimBreak
@@ -30,7 +38,7 @@ npm run break -- --json result.json    # with revision and computer
 | breaks | A failure. The command and CI fail |
 | known gap | A weakness that is written down and not repaired. When it no longer fails, the mark has to be removed |
 
-A failure that someone finds becomes a scenario in [scenarios.mjs](../scripts/break/scenarios.mjs) before it is repaired. The first run, on 29 December 2026 against `c488017`, broke 10 of 24 scenarios and found two known gaps. [All results](../benchmarks/results/2026-12-29-break.json). Signed approvals later closed one of the two gaps, S02, and added S06 and S07 ([results](../benchmarks/results/2026-12-29-break-signed.json)). `REVIM_BREAK_SEED` changes the damage done to documents.
+A failure that someone finds becomes a scenario in [scenarios.mjs](../scripts/break/scenarios.mjs) before it is repaired. The first run, on 29 December 2026 against `c488017`, broke 10 of 24 scenarios and found two known gaps. [All results](../benchmarks/results/2026-12-29-break.json). Signed approvals later closed one of the two gaps, S02, and added S06 to S08 ([results](../benchmarks/results/2026-12-29-break-signed.json)). R04 came from a VS Code test that sometimes failed: a command read the map while the editor was saving it, and took it for damaged. Before the repair 118 of 120 such readings failed, and afterwards none. `REVIM_BREAK_SEED` changes the damage done to documents.
 
 Not covered: Windows, a full disk, a lost network, two computers, a document open in VS Code while agents write, and runs of many hours.
 

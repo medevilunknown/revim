@@ -113,6 +113,16 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         const request = [question, node && "This is about the part selected on the Revim map. Read it with the tool revim_selection.", files.length && `Look at: ${files.join(", ")}`, ...await project.notes(kinds),
           earlier && `Earlier in Revim, for background ("You" is the AI that answered there):\n${earlier}`].filter(Boolean).join("\n\n");
         if (signal.aborted) { show({ kind: "end", text: "Stopped." }); return; }
+        const record = await project.startWork(question);
+        if (signal.aborted) { if (record) await project.dropWork(record); show({ kind: "end", text: "Stopped." }); return; }
+        /** Compares the code itself, so that the reader does not have to take the agent's word for it. */
+        const compare = async (tell: boolean) => {
+          if (!record) return;
+          const report = current.report(), active = report.edited.length || report.commands.length || Object.keys(report.tools).some(name => !/^(?:Read|Grep|Glob|LS|ToolSearch|WebFetch|WebSearch|TodoWrite|AskUserQuestion|ExitPlanMode|mcp__revim__.*)$/.test(name));
+          if (tell && active) show({ kind: "step", text: "Compare the code with how it was", id: "revim-compare" });
+          try { const lines = await project.finishWork(record, report, node?.id); if (tell && active) { show({ kind: "stepDone", id: "revim-compare" }); show({ kind: "checked", text: lines.join("\n") }); } }
+          catch { if (tell && active) show({ kind: "stepDone", id: "revim-compare", failed: true }); }
+        };
         const current = await startWork(this.context, folder, request, { model: ai?.agent ? ai.model : "", effort: ai?.agent ? ai.effort : "", mode, resume }, {
           started: id => { session = id; },
           piece: (kind, text) => show({ kind, text }),
@@ -125,13 +135,14 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
             if (!closed && !webviewPanel.visible) void vscode.window.showInformationMessage("Claude Code needs your answer in Revim.", "Show").then(choice => { if (choice && !closed) webviewPanel.reveal(); });
           },
           withdrawn: id => show({ kind: "withdrawn", id })
-        });
+        }).catch(async error => { if (record) await project.dropWork(record); throw error; });
         work = mineWork = current;
         const stop = () => current.stop();
         if (signal.aborted) stop(); else signal.addEventListener("abort", stop, { once: true });
-        const { text } = await current.done;
+        const { text } = await current.done.catch(async error => { await compare(mine === talk); throw error; });
+        if (mine === talk && text && text !== said) show({ kind: "said", text });
+        await compare(mine === talk);
         if (mine !== talk) return;
-        if (text && text !== said) show({ kind: "said", text });
         // The code may just have changed, so the reply is only compared with itself.
         for (const item of findContradictions(parseRevim(document.getText()), [{ text }], { againstMap: false })) show({ kind: "warning", text: `Contradiction: ${item.text}` });
         await conversation.add({ id: randomUUID(), question, answer: signal.aborted ? `${text}\n(Stopped before it was finished.)`.trim() : text, outcome: "handed-over", source: true });

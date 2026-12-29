@@ -1,6 +1,6 @@
 // Panels for working with an agent: what changed, a selection with its context, and the tools around the project.
 import {
-  CHANGE_KINDS, CODE_KINDS, INTENTS, PROGRAM_FUNCTION, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, formatReference, isKnownScan, readHarness, requirementEffectText,
+  CHANGE_KINDS, CODE_KINDS, INTENTS, PROGRAM_FUNCTION, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, describeReport, formatReference, isKnownScan, readHarness, requirementEffectText,
   type CodeChange, type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type RevimStep, type ToolState, type ToolStatus
 } from "@revim/core";
 import { el, icon, iconButton } from "./dom.js";
@@ -61,13 +61,18 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
   /** One difference inside the code: what it was, what it is, and who uses it. */
   function codeBox(part: PartChange, item: CodeChange): Node {
     const place = item.name ?? item.in ?? "", users = item.users ?? [], more = item.moreUsers ?? 0, open = host.capabilities.source && part.path && part.state !== "removed" && item.kind !== "removed";
-    const files = [...new Map(users.map(user => [user.path, users.filter(other => other.path === user.path).map(other => other.symbol || "on load")])).entries()];
+    // Certain users come first in the list, so places that were left out belong to the last group.
+    const could = users.some(user => user.maybe);
+    const usersRow = (label: string, list: typeof users, left: number): Node | null => {
+      const files = [...new Map(list.map(user => [user.path, list.filter(other => other.path === user.path).map(other => other.symbol || "on load")])).entries()];
+      return files.length ? el("div", { class: "code-users" }, el("small", {}, label), ...files.slice(0, 4).map(([path, symbols]) => { const id = `file:${path}`, name = `${symbols.slice(0, 2).join(", ")}${symbols.length > 2 ? ` and ${symbols.length - 2} more` : ""}`; return ctx.index().nodes.has(id) ? el("button", { type: "button", class: "chip", title: path, onclick: () => ctx.reveal(id) }, name) : el("span", { class: "chip", title: path }, name); }), files.length > 4 || left ? el("small", {}, `and ${plural(files.slice(4).reduce((sum, [, symbols]) => sum + symbols.length, 0) + left, "more place")}`) : null) : null;
+    };
     return el("div", { class: `code-change ${item.kind}`, role: "group", "aria-label": `${CODE_KINDS[item.kind]} ${place}` },
       el("div", { class: "code-change-head" }, el("b", {}, place || CODE_KINDS[item.kind]), el("small", {}, [place ? CODE_KINDS[item.kind] : "", item.name && item.in ? `in ${item.in}` : ""].filter(Boolean).join(" ")),
         open ? el("button", { type: "button", class: "text-button", title: `Open ${part.path}, line ${item.line}`, onclick: () => host.post({ type: "openSource", source: { path: part.path!, line: item.line } }) }, `Line ${item.line}`) : null),
       item.secret ? text("Changed. It looks like a password or key, so it is not shown.", "quiet") : el("div", { class: "before-after" }, item.before === undefined ? null : el("del", { "aria-label": `Before: ${item.before}` }, item.before), item.after === undefined ? null : el("ins", { "aria-label": `Now: ${item.after}` }, item.after)),
       item.note ? text(item.note, "code-note") : null,
-      files.length ? el("div", { class: "code-users" }, el("small", {}, "Used by"), ...files.slice(0, 4).map(([path, symbols]) => { const id = `file:${path}`, name = `${symbols.slice(0, 2).join(", ")}${symbols.length > 2 ? ` and ${symbols.length - 2} more` : ""}`; return ctx.index().nodes.has(id) ? el("button", { type: "button", class: "chip", title: path, onclick: () => ctx.reveal(id) }, name) : el("span", { class: "chip", title: path }, name); }), files.length > 4 || more ? el("small", {}, `and ${plural(files.slice(4).reduce((sum, [, symbols]) => sum + symbols.length, 0) + more, "more place")}`) : null) : null,
+usersRow("Used by", users.filter(user => !user.maybe), could ? 0 : more), usersRow("Could also be used by", users.filter(user => user.maybe), more),
       part.state !== "removed" && ctx.index().nodes.has(part.nodeId) ? el("button", { type: "button", class: "text-button", onclick: () => ctx.workOnCode(part.nodeId, codeRequest(part, item)) }, icon("send"), "Change this with your agent") : null);
   }
   function codeRequest(part: PartChange, item: CodeChange): string {
@@ -119,11 +124,12 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
     const chips = compareChips();
     return [
       ...(chips.length ? [el("div", { class: "chips padded" }, ...chips)] : []),
-      ...(tasks.length ? [section("requests", "Requests", String(tasks.length), text("Reported by agents through Revim. What else changed at the same time is included.", "quiet"), el("ol", { class: "timeline inset" }, ...capped([...tasks].reverse(), 5, task => el("li", {}, when(task.finishedAt ?? task.startedAt), el("strong", {}, task.title),
-        task.request && task.request !== task.title ? el("span", {}, `"${task.request.slice(0, 300)}"`) : null, el("span", {}, task.finishedAt ? `Implemented by ${task.author}. ${task.changeset?.headline ?? ""}` : `Started by ${task.author}, not finished`),
+      ...(tasks.length ? [section("requests", "Requests", String(tasks.length), text("What agents did here. What else changed at the same time is included.", "quiet"), el("ol", { class: "timeline inset" }, ...capped([...tasks].reverse(), 5, task => el("li", {}, when(task.finishedAt ?? task.startedAt), el("strong", {}, task.title),
+        task.request && task.request !== task.title ? el("span", {}, `"${task.request.slice(0, 300)}"`) : null, el("span", {}, task.finishedAt ? `Finished by ${task.author}. ${task.changeset?.headline ?? ""}` : `Started by ${task.author}, not finished`),
         typeof task.finishedBy === "string" ? el("span", {}, `Closed by ${task.finishedBy} in another session.`) : null,
         task.overlaps?.length ? el("span", {}, "Another task was open at the same time, so some of this may belong to it.") : null,
-        task.changeset ? el("div", { class: "chips" }, chip("What changed", () => ctx.openReview({ label: task.title, changeset: task.changeset!, both: false }))) : null))))] : []),
+        task.report ? el("details", { class: "run-step" }, el("summary", {}, "How it went"), ...describeReport(task.report).map(line => el("span", {}, `${line}.`)), task.report.commands.length ? el("pre", {}, task.report.commands.join("\n")) : null) : null,
+        task.changeset?.areas.length ? el("div", { class: "chips" }, chip("What changed", () => ctx.openReview({ label: task.title, changeset: task.changeset!, both: false }))) : null))))] : []),
       ...(runs.length ? [section("runs", "Harness runs", String(runs.length), el("ol", { class: "timeline inset" }, ...capped([...runs].reverse(), 5, runItem)))] : [])
     ];
   }
@@ -223,7 +229,7 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
     if (!found.length) return null;
     const fresh = found.filter(item => !item.stale).length;
     return section("problems", "Known problems", fresh === found.length ? String(found.length) : `${fresh}, and ${found.length - fresh} out of date`,
-      text(ctx.index().nodes.get(id)?.kind === PROGRAM_FUNCTION ? "From the compiler. It followed every call, whatever the conditions on the way are." : "From reports you imported. A scan suspects a problem; a clean one does not prove safety.", "quiet"),
+      text(ctx.index().nodes.get(id)?.kind === PROGRAM_FUNCTION ? "From the compiler. It followed every call, whatever the conditions on the way are." : "From reports you imported and from Revim's own reading. A scan suspects a problem; a clean one does not prove safety.", "quiet"),
       el("div", { class: "rows" }, ...capped(found, 6, item => el(host.capabilities.source && item.path ? "button" : "div", { class: `row problem-${item.level}${item.stale ? " stale" : ""}`, ...(host.capabilities.source && item.path ? { type: "button", onclick: () => host.post({ type: "openSource", source: { path: item.path!, ...(item.line ? { line: item.line } : {}) } }) } : {}) },
         icon("problem"), el("span", {}, item.name, el("small", {}, `${{ error: "Error", warning: "Warning", note: "Note" }[item.level]} from ${item.run.tool}${item.stale ? ". The file changed since, so check again" : ""}`), el("small", {}, item.text))))));
   }

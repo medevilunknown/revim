@@ -18,6 +18,10 @@ The Revim icon in the Activity Bar lists the same parts as text.
 - Drag parts to arrange them, or press `A` to arrange the current view. Changes are saved for you, unless you turn off `revim.saveAutomatically`.
 - Press `/` to search, `F` to fit, `H` for history and `I` to hide the inspector.
 
+## See what changed and who uses it
+
+Open **More actions** and choose **What changed since the last commit**. For TypeScript and JavaScript, Revim shows which value, condition or calculation is different, old and new. Values in JSON and YAML settings are compared too. **Used by** lists code that names the changed part. **Could also be used by** lists code that hands on a whole library, so it may use it. Uses are followed in TypeScript, JavaScript, Python, Java, Kotlin, Dart, Rust, C# and Go. [How often this is right](https://github.com/medevilunknown/revim/blob/main/benchmarks/README.md#accuracy)
+
 ## Compare your goal with the code
 
 Press `V`. Write what the product should do, add requirements, and say how you will know each one works. Select a part of the map and link it. Revim shows what has no code, what nobody has confirmed, and what changed after you confirmed it. **Copy a task for your coding agent** hands over the gap.
@@ -43,9 +47,25 @@ Keys are kept in your system's secret storage. Your provider may charge you. **R
 
 With Claude Code installed, choose **Manual**, **Accept edits**, **Plan** or **Auto** beside the question box and describe the task. Claude Code then works on your code in the chat, not in a terminal. You see each step, and its questions, plans and permission requests have buttons there. Your next message continues the same session. Closing the map stops it.
 
+When it finishes, Revim compares the code itself and shows what changed, so you do not have to rely on the summary. **History** keeps which tools, files and commands were used, and the tokens and cost that Claude Code reported.
+
+## Remember what you decided
+
+Press `V` and choose **Remember something** to note a decision, a rule, a fact or an attempt that failed. Agents see the notes you approved. A fact stops counting when its code changes, until you say that it still holds.
+
+## Keep track of costs
+
+Press `V` and choose **Add a cost** to record an amount with its source and date. Revim adds up approved amounts of the same currency, period and certainty, and names what it left out. It looks up no prices.
+
+**Try quantities** shows what it would cost with, for example, 500 people who each watch 30 minutes. You can put several of these side by side.
+
+## Find unused and repeated code
+
+Open **More actions** and choose **Look for unused and repeated code**. Revim marks the parts with code nothing uses, circular imports and code that appears twice. This works for TypeScript and JavaScript, and nothing is removed.
+
 ## Run your checks in a sandbox
 
-With Docker running, Revim can test your last commit without giving the project's code your network, other files or settings. Open **More actions**, then **Parts library**, and add **Checks only** to the Engineering Map. Select it there and press **Prepare in the sandbox**. Press Enter in the terminal, read what would run, and agree. Agents and scans run outside the sandbox, and disk space is not limited. [What it does not stop](https://github.com/medevilunknown/revim/blob/main/docs/THREAT-MODEL.md#the-sandbox-for-checks)
+With Docker running, Revim can test your last commit without giving the project's code your network, other files or settings. Open **More actions**, then **Parts library**, and add **Checks only** to the Engineering Map. Select it there and press **Prepare in the sandbox**. Press Enter in the terminal, read what would run, and agree. Scans run outside the sandbox. Agents do too, unless you use `revim run --sandbox --agent-image` in a terminal. [What it does not stop](https://github.com/medevilunknown/revim/blob/main/docs/THREAT-MODEL.md#the-sandbox-for-checks)
 
 ## Live updates
 

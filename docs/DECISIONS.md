@@ -74,7 +74,7 @@ A browser call is linked to a route when the method and path match, and a query 
 
 ## 16. Only a person approves and confirms (2026-12-26)
 
-Code enforces this in the edit operations, not only in the prompt. An agent may record a failure, because a false alarm costs less than a false success. **Limit:** an agent that edits the file directly could get around it, until decision 37.
+Code enforces this in the edit operations, not only in the prompt. An agent may record a failure, because a false alarm costs less than a false success. **Limit:** an agent that edits the file directly could get around it, until decision 54.
 
 ## 15. No completion percentage (2026-12-26)
 
@@ -158,7 +158,115 @@ Revim agreed with the checker on every use in its own code, and that said little
 
 **Facts and guesses.** "24 times as much" follows from two numbers. "1 hour, now 24 hours" follows only from a name that ends in a unit, so it says so. Revim does not say what a change will cause. **Alternative:** the TypeScript type checker, which also knows the class of an object. It needs the whole project resolved and is slower. For names it agreed with this approach on all 2,516 uses in Revim's own code. Decision 35 has the results on other projects. **Revisit** when methods called on passed objects matter.
 
-## 36. Failures come first, and records are written by one process at a time (2026-12-29)
+## 36. A note counts only while a person has approved it and its code is unchanged (2026-12-28)
+
+Agents forget between sessions, and a wrong memory is worse than none. Revim keeps four kinds of note: decisions, rules, facts and failed attempts. Facts and failed attempts must name a part of the map. They stop counting when that part or code it uses changes, until a person says that they still hold. Decisions and rules keep counting, marked "code changed since", because a changed file does not undo a decision. A note that contradicts an older one replaces it only after a person approves it.
+
+The context handed to an agent holds the notes that count, and only the number of the others. `revim_memory` lists all of them, each with its state. **Alternative:** a store that finds notes by similar wording. It cannot tell that a note is out of date, and it needs a model. **Not measured:** whether notes make an agent better.
+
+## 37. The code is compared after the agent's work, whatever the agent says (2026-12-28)
+
+Revim notes how the code is before Claude Code starts and compares it afterwards. The chat shows the result as a separate step. What the agent used, ran and was allowed to do comes from Claude Code's own messages. A number it does not report is left out and never estimated. The record stays in `.revim` on this computer. Someone else's change during the work is included, because Revim cannot tell who saved a file.
+
+## 38. Unused code is reported only where the graph of uses can know it (2026-12-28)
+
+"Not used" and "Export not used here" are different statements, because a package may be used by projects Revim cannot see. Files whose uses cannot be followed are named as not judged. Nothing is removed automatically. **Limit:** TypeScript and JavaScript only.
+
+## 39. Python is read by Revim's own reader (2026-12-28)
+
+Asking an installed `python3` would be exact, but many people have none, and versions differ. A bundled Tree-sitter would add native or WebAssembly code. So Revim has a small reader for statements, scopes and names, in the same language as the rest. It never runs the project. Python's own parser is the judge in a benchmark, not a part of Revim. A confirmation made before this keeps its earlier form and stays valid until its own code changes. **Limit:** types, decorators that replace a function, and names built while running are not followed.
+
+## 40. A reviewer must give a verdict and may not touch the files (2026-12-28)
+
+The review step ends with `VERDICT: PASS` or `VERDICT: FAIL`. A failed review sends its text to the first agent, up to the retry limit. No verdict, or changed files, stops the run, because a guess in either direction would look like a review. Two sessions of the same agent are allowed and are only a second look, so a person still decides at the end.
+
+## 41. Totals add only what really adds up (2026-12-28)
+
+This replaces "no totals" in decision 32. The danger named there was adding a price to an invoice, or one bill twice. Now only approved amounts of the same currency, period and certainty are added, exactly, and every record left out is named with its reason. Two records that look like the same bill are pointed out, not merged. A year is twelve months; no other unit is converted.
+
+## 42. Tools are looked up only when someone asks (2026-12-28)
+
+`revim updates` asks GitHub about the tools found here that are in Revim's own list. A project's own tool descriptions are left out, because they could name any repository. There is no schedule and no agent tool for it, so opening a project never sends anything. Revim does not claim that an update is needed, because it does not know which version is installed.
+
+## 43. "Uses" and "could use" are two statements (2026-12-28)
+
+This changes a part of decision 35. When code hands on a whole library as one value, any part of it could be used there. Revim counted all of it as used, which made two of three stated uses in zod wrong. Now a use is stated only where the code names the definition. The rest is listed after it as "could also be used by".
+
+**"Check again" still follows both.** A confirmation that is doubted for nothing costs a look, and one that is wrongly kept hides a mistake. So earlier confirmations also keep their value. Unused code follows both as well, because something that could be used must not be called unused. **Limit:** in a library that is handed on as a whole, the second list can be long and mostly wrong.
+
+## 44. Settings files are compared, but not drawn (2026-12-28)
+
+A changed number in a JSON or YAML file can matter more than one in code, and Revim said nothing about it. Now "What changed" names the value by its path, such as `limits.retries`. Spacing and the order of keys do not count as a change. These files stay off the map, because a project can have hundreds and Revim does not know which code reads them.
+
+JSON is read by TypeScript's parser. YAML has a small reader of its own for what settings files usually contain. Templates and other rare forms are compared line by line instead. Lock files are left out. New files that Git ignores are left out too, because they are often private. Anything that looks like a password is reported as changed and never shown. **Alternative:** a YAML library, which would be one more dependency for a format that Revim only compares.
+
+**Random changes instead of chosen ones.** Written examples say little, because the same people wrote the analyzer. `npm run benchmark:changes` makes small random changes in real projects and knows the right answer. It showed that 76% were named where the examples said 91%.
+
+## 45. A scenario holds quantities, never amounts (2026-12-28)
+
+**Decision:** A scenario refers to recorded prices and says how much of each is used. Every amount in the result comes from a cost record with its source and date. A price, allowance or minimum that cannot be read for certain is left out or not applied, and the result says so.
+
+**Why:** A second place for prices would grow old unseen. A guessed unit can be wrong by a factor of a thousand, and nobody would notice it in a total.
+
+**Cost:** Prices in steps, and charges for full packages, are not supported. People have to write units in a form that Revim can read.
+
+## 46. An agent may leave its sandbox only through a gate (2026-12-28)
+
+**Decision:** An agent runs in a container on a network without a way out. A second container, the gate, connects to the host names a person approved. The result comes back as plain files, never as a Git folder.
+
+**Why:** A container with an ordinary network can send the whole project anywhere. A list of names is something a person can read and approve. Git runs programs that a Git folder names, so a folder from an agent must not reach the Git of this computer.
+
+**Cost:** Docker 28, an image the person builds, and a key in a variable. The approved service still sees everything the agent sends it.
+
+## 47. Java is read by its own small reader, with types (2026-12-28)
+
+**Decision:** Revim reads the declarations, scopes and types of Java itself. It follows `cart.item().price()` from type to type, and draws a link between two files of one package although no import says so. When a type is unknown, it says nothing instead of guessing by the name of the method.
+
+**Why:** In Java a name alone says little, because many classes have a `get` or a `close`. The Java compiler knows the answer, but needs a JDK and all libraries of the project. Many people who look at a map have neither. The compiler is used to check the reader instead: see [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** About 550 lines to maintain, and new Java syntax has to be added by hand. What a library gives back is only known for common collections. The found uses are kept as long as no declaration in the project changes. Even so, an edit takes about half a second in 600,000 lines, which is more than the target of 100 ms.
+
+## 48. C# is read by its own small reader too (2026-12-28)
+
+**Decision:** The same as decision 47, for C#. The reader also knows partial classes, extension methods, `using` aliases, code switched off by `#if`, and what common collection queries give back. When several projects in one repository have a class with the same full name, the one in the nearest folder counts.
+
+**Why:** Files of one C# namespace use each other without saying so, and Revim used to show them as unconnected. Microsoft's compiler needs .NET and all packages of the project. It is used to check the reader instead: see [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** About 860 lines to maintain. Operators, implicit conversions and generated code are not followed. An edit takes 170 to 320 ms with 2,000 full-size files, which misses the target of 100 ms.
+
+## 49. Go is parsed completely, with types (2026-12-28)
+
+**Decision:** Go gets a full parser and its own type rules, unlike the looser readers for Java and C# (decisions 47 and 48). It knows embedded types, type parameters and what a call gives back. A file that cannot be parsed is not followed at all. A definition that exists once for each system, as in `open_linux.go` and `open_windows.go`, is linked only from files that are built together with it.
+
+**Why:** The grammar of Go is small and changes rarely, so a full parser is no larger than a loose one and misses less. Go's own type checker needs Go installed. It is used to check the reader instead: see [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** About 880 lines to maintain, and new Go syntax has to be added by hand. What a library gives back is only known for a few common functions. An edit takes 280 to 400 ms with 2,000 full-size files, which misses the target of 100 ms.
+
+## 50. Kotlin has its own parser and type index (2026-12-28)
+
+**Decision:** Read Kotlin `.kt` declarations, statements and expressions without requiring a compiler on the user’s machine. Resolve uses across packages and between Kotlin and Java, including extension functions, receiver lambdas, smart casts, operators and delegated properties. A file that cannot be parsed within depth and work limits is not followed. Kotlin scripts remain lexical.
+
+**Why:** Imports alone miss uses within a package and cannot distinguish members by the type of a value. JetBrains’ compiler supplies reference answers for six public projects; it is used only by the benchmark. See [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** The parser, index and small library model need maintenance as Kotlin changes. Generated code and arbitrary external library types are not known. All six projects were used to find mistakes. The first results of three of them, before any fix, are published too. An edit takes 331–386 ms with 2,000 full-size files, above the 100 ms target.
+
+## 51. Dart has its own parser and type index (2026-12-29)
+
+**Decision:** Read Dart completely, up to the short constructors of Dart 3.13, without needing a Dart or Flutter installation. Follow uses by the type of a value: classes, mixins, extensions, extension types, enums, records and patterns. A file that cannot be read within depth and work limits is not followed.
+
+**Why:** Read as text, Dart showed imports between files but not which method of which class is used, and a changed value left confirmations in other files standing. Dart's own analysis server supplies the reference answers for eleven public packages; only the benchmark uses it. See [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** About 1,300 lines to maintain, and new Dart syntax has to be added by hand. Only Dart's core libraries and Flutter's basic types are known; an extension on a type from another package can be missed. An edit takes 345 to 472 ms with 2,000 full-size files, which misses the target of 100 ms.
+
+## 52. Rust has its own parser and type index (2026-12-29)
+
+**Decision:** Read Rust completely without needing a Rust installation. Follow uses by the type of a value, as Rust does: own methods first, then those of traits in scope, then what stands behind a pointer. Every feature counts as switched on. A file that cannot be read within depth and work limits is not followed.
+
+**Why:** Read as text, Rust showed links between modules but not which method of which type is used, and a changed value left confirmations in other files standing. rust-analyzer supplies the reference answers for 19 public crates; only the benchmark uses it. See [Accuracy](../benchmarks/README.md#accuracy).
+
+**Cost:** About 1,500 lines to maintain, and new Rust syntax has to be added by hand. Macros are not expanded, because procedural macros are programs and Revim never runs project code. An edit takes about a second with 2,000 full-size files, which misses the target of 100 ms.
+
+## 53. Failures come first, and records are written by one process at a time (2026-12-29)
 
 Revim was tried with several agents at once, damaged files and processes stopped by force before anything was added. Ten of 24 attempts broke it. Acknowledged tasks and map edits were lost, because every agent has its own Revim process and each wrote what it had read earlier. One agent could finish another's task. A record that could not be read was replaced by an empty one. `npm run break` now repeats all of this, and a new failure becomes a scenario before it is repaired.
 
@@ -166,12 +274,14 @@ Revim was tried with several agents at once, damaged files and processes stopped
 
 **No guessing about whose work it is.** Finishing without an id means the task of the same connection. Otherwise Revim lists the open tasks and asks for one. An agent that was restarted has to name its task.
 
-## 37. VS Code signs approvals (2026-12-29)
+## 54. VS Code signs approvals (2026-12-29)
 
 An approval was a word in a file that every agent can write. Now it counts only with a signature. The private key is made at the first approval and stays in VS Code's secret storage.
 
 **Key pairs, not a shared secret.** With a shared secret, whoever can check an approval can also make one, so neither the command line nor a teammate could check. A public key can be passed on. Trust in it is never taken from the project, because that is where a forger writes.
 
 **The panel names what was approved.** VS Code receives the whole map after each edit. Signing every approval in it would turn a forgery that was already there into a real one with the next click. Rewording an approval that holds keeps it approved. Rewording one that is not verified does not approve it.
+
+**Notes, costs and scenarios too.** Agents are told to rely on an approved note, so a forged one would mislead all of them. Its signature also covers the linked parts and the notes it replaces, because they decide where it counts and what it overrules. **Limit:** when a linked file is renamed, or an agent removes a linked planned part, the note shows "Not verified here" until a person approves it again.
 
 **Nothing old is signed on its own.** Approvals from before show "Not verified here". Signing them in bulk would be quicker, but Revim cannot know which of them a person made. **Alternative:** a list of approvals outside the project. It would also catch an old approval that is put back, but it could not travel with the map to other people. **Revisit** when that attack matters, or together with signed records of work.

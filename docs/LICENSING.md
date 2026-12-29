@@ -41,7 +41,9 @@ The mascot and symbol references were generated with ChatGPT, as stated by the m
 | Semgrep, OpenGrep | LGPL-2.1 | Run as separate programs. Check the terms of the rules as well |
 | OWASP BenchmarkJava | GPL-2.0 | Use as test data only |
 | n8n | Not recognised by GitHub. The project calls it fair-code | Not open source. Study only |
-| GitNexus, context-mode, LiteLLM, ELK.js, liboqs | Not recognised by GitHub | Read the licence file before any use |
+| GitNexus | PolyForm Noncommercial 1.0.0, read on 2026-12-28 | Not open source. No commercial use. Measure it separately, reuse no code |
+| Serena | GPL-3.0-or-later, read on 2026-12-28 | Run as a separate program, never bundle |
+| context-mode, LiteLLM, ELK.js, liboqs | Not recognised by GitHub | Read the licence file before any use |
 | Claude Code | None declared | Connect to it. Reuse no code |
 
 Source being visible does not make a project open source. The full table is in [research/competitors.md](../research/competitors.md).

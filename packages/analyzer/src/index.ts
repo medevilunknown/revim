@@ -29,6 +29,8 @@ export interface AnalysisOptions {
 /** Keeps large modules from flooding the document; the inspector links to the file for the rest. */
 const MAX_SYMBOLS = 40;
 const MAX_ROUTES = 12;
+/** Places shown for one link between two files. */
+const MAX_USE_SITES = 6;
 const MAX_COLUMNS = 12;
 /** Structured facts kept as tags, so that two versions of a map can be compared without reading prose. */
 const MAX_FACETS = 200;
@@ -166,6 +168,15 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     return first && "file" in first && first.file !== file ? first.file : undefined;
   });
   for (const [file, digest] of uses.relies()) nodeById.get(`file:${file}`)!.sources![0].relies = digest;
+  for (const file of facts.keys()) {
+    const shown = new Map<string, number>();
+    for (const { from, line, target, name } of uses.across(file)) {
+      const count = shown.get(target) ?? 0;
+      if (count === MAX_USE_SITES || evidenceByEdge.has(`import:file:${file}->file:${target}`)) continue;
+      shown.set(target, count + 1);
+      link("code-use", `file:${file}`, `file:${target}`, "uses", "confirmed", record(`use-site:${file}:${from}:${target}:${name}`, `${from || "The file"} uses ${name || path.posix.basename(target)}`, file, line), "uses");
+    }
+  }
   options.uses?.(uses);
 
   const nodes = [...nodeById.values()].sort((left, right) => left.id.localeCompare(right.id));
@@ -173,7 +184,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     const separator = id.indexOf("->");
     return { id, source: id.slice("import:".length, separator), target: id.slice(separator + 2), kind: "imports", label: "imports", certainty: "confirmed", evidenceRefs: [...refs].sort() };
   });
-  relationships.push(...[...linked.values()].sort((a, b) => a.id.localeCompare(b.id)));
+  for (const edge of [...linked.values()].sort((a, b) => a.id.localeCompare(b.id))) relationships.push(edge);
   const touched = new Set(relationships.flatMap(edge => [edge.source, edge.target]));
   for (const [file, fact] of facts) {
     const node = nodeById.get(`file:${file}`)!, missing = unresolved.get(file) ?? [], claims = node.claims ?? [];
@@ -222,8 +233,10 @@ function addTables(facts: Map<string, SourceFacts>, nodes: Map<string, RevimNode
 export { isCompatibleDocument, mergeGeneratedDocument } from "./merge.js";
 export { describeCode, findRenames } from "@revim/core";
 export * from "./languages.js";
-export { codeChanges, sourceChanges } from "./semantics.js";
+export { codeChanges, settingsChanges, sourceChanges } from "./semantics.js";
+export { MAX_SETTINGS_BYTES, MAX_SETTINGS_FILES, isSettingsFile } from "./settings.js";
 export { UseGraph } from "./uses.js";
+export { inspectCode, type InspectionFinding } from "./inspect.js";
 export { compileTemplate, readPack, type LanguagePack } from "./packs.js";
 export { DATA, UNREAD } from "./library/index.js";
 export type { GeneratedDocument, ImportReference, ImportTarget, LanguageAdapter, Project, SourceFacts, SourceInput } from "./facts.js";

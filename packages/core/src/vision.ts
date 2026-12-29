@@ -87,8 +87,8 @@ export function hash(text: string): string {
   for (let position = 0; position < text.length; position += 1) value = Math.imul(value ^ text.charCodeAt(position), 0x01000193) >>> 0;
   return value.toString(36);
 }
-/** Version 2 added the code of the linked parts, version 3 the code in other files that they use. */
-type BasisVersion = 1 | 2 | 3;
+/** Version 2 added the code of the linked parts, version 3 the code in other files that they use, version 4 the same for Python. Each is read in the form it was written in, so a new version of Revim puts nothing in doubt by itself. */
+type BasisVersion = 1 | 2 | 3 | 4;
 /**
  * What a confirmation rests on: exports, contents and connections of the linked parts, the code inside them, and the
  * linked tests, and the code in other files that they use, where Revim can follow that. Maps written before code was fingerprinted get the older form, which stays valid until the next check.
@@ -96,7 +96,7 @@ type BasisVersion = 1 | 2 | 3;
 export function requirementBasis(index: GraphIndex, nodeIds: string[], testPaths: string[] = [], version?: BasisVersion): string {
   const parts = new Set<string>();
   const code = new Set<string>(), relied = new Set<string>();
-  let complete = true;
+  let complete = true, python = false;
   const visit = (id: string) => {
     const node = index.nodes.get(id);
     if (!node || parts.has(`node ${id}`)) return;
@@ -105,7 +105,8 @@ export function requirementBasis(index: GraphIndex, nodeIds: string[], testPaths
     if (node.tags?.includes("source-file") || node.kind === CELL) {
       const file = node.sources?.find(source => !source.symbol);
       if (file?.fingerprint) code.add(`code ${id} ${file.fingerprint}`); else complete = false;
-      if (file?.relies) relied.add(`relies ${id} ${file.relies}`);
+      const isPython = /\.pyi?$/.test(file?.path ?? "");
+      if (file?.relies && !(isPython && version === 3)) { relied.add(`relies ${id} ${file.relies}`); python ||= isPython; }
     }
     for (const tag of node.tags ?? []) if (/^(?:route|column|policy):|^row-security$/.test(tag)) code.add(`fact ${id} ${tag}`);
     for (const edge of index.outgoing(id)) if (!edge.id.startsWith("group-dependency:")) parts.add(`edge ${edge.id}`);
@@ -114,12 +115,15 @@ export function requirementBasis(index: GraphIndex, nodeIds: string[], testPaths
   };
   nodeIds.forEach(visit);
   const shape = [...parts].sort().join("\n");
-  const used = version ?? (complete ? 3 : 1);
+  const used = version ?? (complete ? python ? 4 : 3 : 1);
   if (used === 1) return hash(shape);
-  if (used === 3) for (const item of relied) code.add(item);
+  if (used >= 3) for (const item of relied) code.add(item);
   for (const path of testPaths) code.add(`test ${path} ${index.nodes.get(`file:${path}`)?.sources?.[0]?.fingerprint ?? "gone"}`);
   return `${used}:${hash(shape)}${hash([...code].sort().join("\n"))}`;
 }
+
+/** True while nothing that an earlier basis rests on has changed. It is compared in the form it was written in. */
+export const basisHolds = (index: GraphIndex, nodeIds: string[], basis: string, testPaths: string[] = []): boolean => basis === requirementBasis(index, nodeIds, testPaths, /^[234]:/.test(basis) ? Number(basis[0]) as BasisVersion : 1);
 
 /** Test files linked to a criterion. */
 export function criterionTests(document: Pick<RevimDocument, "evidence">, criterion: RevimCriterion): string[] {
@@ -131,11 +135,11 @@ export function requirementStatus(index: GraphIndex, requirement: RevimRequireme
   const evidence = new Map((index.document.evidence ?? []).map(item => [item.id, item]));
   const linked = (requirement.nodeIds ?? []).map(id => index.nodes.get(id));
   const lostNodeIds = (requirement.nodeIds ?? []).filter(id => !index.nodes.has(id));
-  const current = (criterion: RevimCriterion) => requirementBasis(index, requirement.nodeIds ?? [], criterionTests(index.document, criterion), criterion.basis?.startsWith("3:") ? 3 : criterion.basis?.startsWith("2:") ? 2 : 1);
+  const holds = (criterion: RevimCriterion) => criterion.basis !== undefined && basisHolds(index, requirement.nodeIds ?? [], criterion.basis, criterionTests(index.document, criterion));
   const criteria = requirement.criteria.map(criterion => {
     const { id, text, result, evidenceRefs } = criterion;
     const tested = (evidenceRefs ?? []).some(ref => { const item = evidence.get(ref); return item?.kind === "test" && (!item.source || index.nodes.has(`file:${item.source.path}`)); });
-    const state: CriterionState = result === "failed" ? "failed" : result === "passed" ? criterion.basis !== current(criterion) ? "recheck" : isCriterionSigned(index.document, requirement, criterion) ? "passed" : "unsigned" : tested ? "test-linked" : "unchecked";
+    const state: CriterionState = result === "failed" ? "failed" : result === "passed" ? !holds(criterion) ? "recheck" : isCriterionSigned(index.document, requirement, criterion) ? "passed" : "unsigned" : tested ? "test-linked" : "unchecked";
     return { id, text, state };
   });
   const known = linked.filter((node): node is RevimNode => Boolean(node));

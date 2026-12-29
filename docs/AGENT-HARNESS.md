@@ -1,6 +1,6 @@
 # Agent harness
 
-Specification deliverable 13, for parts 17, 18, 32 and 34. **The first section and the sandbox for checks exist. The rest is a design.**
+Specification deliverable 13, for parts 17, 18, 32 and 34. **The first section and the sandboxes for checks and agents exist. The rest is a design.**
 
 ## Today
 
@@ -36,6 +36,15 @@ One state machine, whichever model is used. A step ends when its record exists, 
 
 A second model is a second opinion, not independent proof. Where a tool can decide, the tool decides.
 
+### A second agent reviews (built)
+
+`revim harness add second-opinion` makes four steps: an agent writes, the project's checks run, another agent reviews, and a person decides. If only one agent is installed, the review is a new session of the same agent.
+
+- The reviewer ends with `VERDICT: PASS` or `VERDICT: FAIL`. After a failure its text goes back to the first agent, up to the retry limit of the step.
+- A reviewer that changes files, or gives no verdict, stops the run.
+- The result is a patch. Your files stay as they are until you apply it.
+- Every step is paid by your own plan or key. Look at the commands first with `revim run second-opinion --do "…" --show`.
+
 ## Provider differences (proposed)
 
 An adapter states what it supports: tools, structured output, context size, streaming, local or remote, images, price, and how it is authorised. Unknown is a valid answer. A workflow that needs something missing says so and offers the manual path.
@@ -44,7 +53,7 @@ Consumer subscriptions are used only through the vendor's own agent or a documen
 
 ## Sandbox
 
-**Built:** `revim run <harness> --sandbox` runs the checks of a harness in Docker. In VS Code, select a harness on the Engineering Map and press **Prepare in the sandbox**: it writes that command into a terminal, with `--install` when the project has a `package-lock.json`. **Not built:** a sandbox for agents, Podman, and stronger isolation such as gVisor.
+**Built:** `revim run <harness> --sandbox` runs the checks of a harness in Docker. In VS Code, select a harness on the Engineering Map and press **Prepare in the sandbox**: it writes that command into a terminal, with `--install` when the project has a `package-lock.json`. **Not built:** Podman, and stronger isolation such as gVisor.
 
 | Limit | How |
 |---|---|
@@ -57,10 +66,28 @@ Consumer subscriptions are used only through the vendor's own agent or a documen
 
 - **Image.** `node:<your version>-bookworm-slim` for checks that run `node`, `npm` or `npx`. Otherwise name one with `--image`. Revim never downloads an image: it says which command gets it. The approval covers the exact image. The small Node image has no Git, so tests that call Git need a fuller one, such as `--image node:22-bookworm`.
 - **Packages.** `--install` first runs `npm ci --ignore-scripts` in a container that has a network but holds only `package.json` files and `package-lock.json`. Other package managers are not supported.
-- **Not inside.** Agents, because they need the network and a sign-in. The scans Revim itself suggests, because most need the network and none runs project code. The approval names both.
+- **Not inside.** Agents, unless you add `--agent-image`. The scans Revim itself suggests, because most need the network and none runs project code. The approval names both.
 - **No isolation, no run.** If Docker is missing, stopped, or on another computer, nothing runs.
 
 Each limit has a test that tries to get past it, in `apps/vscode-extension/test/sandbox.test.js`. Each run records its commands, exit codes, revision and image.
+
+### Agents in the sandbox (built)
+
+```bash
+revim run careful --do "Add a refund button" --sandbox --install \
+  --agent-image my-agent --pass ANTHROPIC_API_KEY
+```
+
+An agent gets a copy of the project, a way out to its own service, and the one key you name. Its work comes back as files, and the checks then run in their own sandbox without a network.
+
+- **Image.** Revim does not download or build one. It has to contain the agent. Two lines are enough for Claude Code: `FROM node:22-bookworm` and `RUN npm install -g @anthropic-ai/claude-code`, then `docker build -t my-agent .` in that folder.
+- **Hosts.** Revim knows the service of Claude Code, Codex and Gemini CLI. Name others with `--reach api.example.com,auth.example.com`. What was turned away is printed and kept in the record, so a missing host is easy to find.
+- **Sign-in.** A sign-in on this computer is not visible inside. Use `--pass` with the name of the variable that holds a key.
+- **Needs** Docker 28 or newer, because older versions leave this computer in reach, and the official Node image for the gate.
+- **Not inside:** the project's packages, so the agent cannot run tests that need them. The checks do that.
+- **Tested** with a stand-in for an agent that attacks each limit. No real agent has run in it yet: that costs money and needs the maintainer's yes. An agent that ignores the usual proxy settings reaches nothing.
+
+What remains is in the [threat model](THREAT-MODEL.md#the-sandbox-for-agents).
 
 ### Why Docker
 

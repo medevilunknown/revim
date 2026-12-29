@@ -14,6 +14,19 @@ Last updated 2026-12-26.
 | Computer inventory | CLI and MCP tests; run on one Mac |
 | Goal and gaps for agents | MCP tests; `revim gaps` |
 | Costs with source and date | Core, format and MCP tests; `revim costs`; a VS Code window test |
+| Cost totals, exact and with what was left out | Core and MCP tests; `revim costs`; a VS Code window test |
+| What uses what in Python | Analyzer tests; compared with Python's own parser on four packages with 2,351 files |
+| What uses what in Java | Analyzer tests; compared with the Java compiler on five projects with 275 files |
+| What uses what in C# | Analyzer tests; compared with Microsoft's compiler on five projects with 364 files |
+| What uses what in Kotlin | Analyzer tests; compared with JetBrains’ compiler on six projects with 1,210 files, including Java alongside Kotlin |
+| What uses what in Rust | Analyzer tests; compared with rust-analyzer on 19 crates with 850 files, three of them unseen. 345 published crates (8,646 files) were read without a failure; one file, broken on purpose, is refused |
+| What uses what in Dart | Analyzer tests; compared with Dart's own analysis server on eleven packages with 1,221 files, three of them for Flutter |
+| What uses what in Go | Analyzer tests; compared with Go's own type checker on five projects with 463 files |
+| One agent writes, another session reviews and can send the work back | Harness tests with a stand-in agent; one small real run of Claude Code on 28 December 2026, which passed the review at the first try and stopped at the person's decision. Work sent back has only been tried with the stand-in |
+| New versions and security notices of tools | Tests with a pretend GitHub, and one real question to GitHub |
+| Notes that stop counting when their code changes | Core, format, analyzer and MCP tests; `revim memory`; a VS Code window test that changes a used file |
+| Unused code, circular imports, repeated code | Analyzer and MCP tests; `revim inspect`; compared with the TypeScript compiler on five projects; a VS Code window test |
+| What Claude Code did, and a comparison of the code before and after | Core and extension tests; a VS Code window test with a stand-in agent; two small real runs of Claude Code 2.1.358 in a VS Code window on 28 December 2026. Tokens, cost, turns and permissions matched its own messages. In one a command was refused and nothing changed; in the other it corrected a value, and Revim named the old and new one |
 | Master specification and portal | `npm run docs:check`; opened in Chrome without network |
 
 ## First milestone: feature-first exploration
@@ -45,7 +58,7 @@ All 15 deliverables are implemented. The table says how each was checked, becaus
 | Agent edits appear live | Host test: an edit from another process shows on the open canvas |
 | Your own AI | Tests against local stand-in servers for the OpenAI format and Claude; the whole flow used in an installed copy with a stand-in model |
 | Over 100 languages and formats | One sample project each, a test that no level is claimed without a sample, and hostile text for every reader. Read once by hand, as text only: before C#, C/C++, PHP, Ruby and Rust got the readers they have now: Tokio, rustls, syn, Homebrew, Plug, Slim, Dapper, xmonad, PicoRV32, Ring, DataStructures.jl, Fortran stdlib, llm.c, Cowboy, os-lib, Sinatra, Pinia, Zap, terraform-aws-vpc, OpenZeppelin, Lean batteries and the Gleam standard library |
-| Readers of C#, C/C++, PHP, Ruby, Rust | Analyzer tests. Rust was also run on four published crates and Ruby on Homebrew (2,085 files in 1.2 seconds). C# and PHP have not been run on a real project |
+| Readers of C#, C/C++, PHP, Ruby, Rust | Analyzer tests. Rust was also run on four published crates and Ruby on Homebrew (2,085 files in 1.2 seconds). PHP has not been run on a real project |
 | Dart, Swift, missing languages, generated files, reasons for unconnected files | Analyzer tests; one private Flutter and Next.js project with about 1,800 source files scanned |
 | Python, Go, Java, Kotlin, routes, `extends` | Analyzer tests; Python standard library scanned |
 | Renames keep layout, name and group | Analyzer tests |
@@ -62,6 +75,7 @@ All 15 deliverables are implemented. The table says how each was checked, becaus
 | `npm run test:host` | Integration test in the VS Code installed on this computer |
 | `npm run benchmark` | Indexing times on generated projects |
 | `npm run benchmark:accuracy -- <folders>` | What Revim says uses what, against TypeScript's own type checker |
+| `scripts/bench/others/` | The same question asked of other tools. [How to run it](../benchmarks/README.md#reproduce) |
 | `npm run docs`, `npm run docs:check` | Build the master artifact, or check that it is current |
 | `npm run assets` | Rebuild icons, artwork, manifest and catalog (PNG files need Chrome) |
 | `npm run setup [folder]` | Build, install into VS Code, map the folder and open it |
@@ -97,9 +111,9 @@ Frame rate while dragging has not been measured.
 
 ## Known issues
 
-- Only TypeScript and JavaScript have a real parser. The other languages are read as text, to the level in [LANGUAGES.md](LANGUAGES.md).
-- Dart is read as text. Table names are found when written in the call or in a constant of the same file, and nested `GoRoute` paths are listed without their parent.
-- Go, Java, Kotlin, C#, PHP and Swift files that use each other within one package without an import are not connected. Go blank imports are skipped.
+- TypeScript and JavaScript use the TypeScript compiler. Python has its own reader for statements and names, not for types. Go, Kotlin (.kt), Dart and Rust have their own parsers and type indexes. Java and C# have readers for declarations, statements and types. The other languages are read as text, to the level in [LANGUAGES.md](LANGUAGES.md).
+- In Dart, table names are found when written in the call or in a constant of the same file, and nested `GoRoute` paths are listed without their parent.
+- PHP and Swift files that use each other within one package without an import are not connected. Go blank imports are skipped.
 - Tables and routes whose names are built at run time are not linked. SQL views, functions and triggers are not read.
 - Route prefixes added in another file, such as a mounted Express router, are not included.
 - History shows a rename as one part removed and one added, although the map keeps its layout.

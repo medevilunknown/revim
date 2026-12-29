@@ -16,6 +16,7 @@ not source code. Source code remains authoritative.
 - `vision`: optional goal of the product, in a person's words.
 - `requirements`: optional list of what the product should do.
 - `costs`: optional list of what the project costs, each amount with its source and date.
+- `scenarios`: optional list of quantities to try out against the recorded prices. A scenario holds no amounts.
 
 What these mean is in the [semantic graph specification](semantic-graph-v1.md).
 

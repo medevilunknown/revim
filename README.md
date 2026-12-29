@@ -31,7 +31,17 @@ It runs on your computer. There is no account and no telemetry, and nothing abou
 
 ## Benchmarks
 
-[RevimBench](benchmarks/README.md) measures how fast Revim is and how often it is right about what uses what. The picture shows 26 December 2026; [later speeds](benchmarks/README.md#speed-since-then) are listed there. No other tool has been measured yet.
+[RevimBench](benchmarks/README.md) measures how fast Revim is and how often it is right about what uses what. The picture shows 26 December 2026; [later speeds](benchmarks/README.md#speed-since-then) are listed there.
+
+**Which files use this piece of code?** On 28 December 2026, three tools were asked this about up to 300 definitions in each of eight public TypeScript projects. TypeScript's own checker gave the right answers. The table shows the lowest and highest project.
+
+| | Of its answers, right | Of the real uses, found |
+|---|---:|---:|
+| Revim | 98.9–100% | 98.3–100% |
+| GitNexus 1.6.12 | 39.5–100% | 12.9–84.7% |
+| Serena 2.1.0 | 85.2–100% | 44.1–100% |
+
+This is one question, not a ranking. Revim was improved on six of the eight projects, GitNexus hardly records uses of types, and Serena follows project settings that can leave tests out. [Every project, the limits and how to repeat it](benchmarks/README.md#compared-with-gitnexus-and-serena).
 
 ![Recorded Revim indexing performance](benchmarks/indexing.svg)
 
@@ -185,10 +195,14 @@ Revim is an early version. This table separates what works from what is only pla
 | Goals, requirements and checks | Works |
 | Connection for coding agents (MCP) | Works in automated tests. A full session with a real agent has not been tested |
 | What changed since a commit, in words and on the map | Works |
-| Which value, condition or calculation changed inside a file, old and new | Works for TypeScript and JavaScript by their parser. Other languages are compared line by line |
-| Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript and JavaScript, by name. A value passed along at run time is not followed |
+| Which value, condition or calculation changed inside a file, old and new | Works for TypeScript and JavaScript by their parser, and for JSON and YAML settings by the path to each value. Other languages are compared line by line. [Measured](benchmarks/README.md#accuracy) on small random changes |
+| Who uses the changed code, and which confirmations it puts in doubt | Works across files for TypeScript, JavaScript and Python by name, and for Java, Kotlin, Dart, Rust, C# and Go by name and type. [Checked against the TypeScript checker, Python's own parser, Dart's analysis server, rust-analyzer and the Java, Kotlin, C# and Go compilers](benchmarks/README.md#accuracy). Code that hands on a whole library is listed apart, as "could also be used by". A value passed along at run time is not followed |
 | Handing a selection to an agent, with the context shown first | Works |
-| Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, not a real one |
+| Notes about decisions, rules, facts and failed attempts, which stop counting when their code changes | Works in the Vision panel, `revim memory` and for agents. Only a person can approve one. [Measured](benchmarks/README.md#accuracy) on eight projects |
+| Unused code, circular imports and repeated code | Works for TypeScript and JavaScript, on request. [Checked against the compiler](benchmarks/README.md#unused-code-and-circles) on five projects |
+| What the agent did, and what it changed in the code | Works for Claude Code in the chat. Tried with two small real runs, whose recorded numbers matched what Claude Code reported |
+| Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, and one small real run in which one Claude Code session wrote and another reviewed |
+| Newer versions, security notices and archived projects among your tools | Works with `revim updates`, only when you run it. It asks GitHub |
 | Importing scanner, test and crash reports | Works for SARIF, JUnit XML and stack traces |
 | Claude Code working in the chat | Tested with a stand-in in a real VS Code window, and with one small real task and a follow-up in Claude Code 2.1.337. Larger tasks have not been tried |
 | Your own AI inside Revim | Built, and tested with stand-in models only |
@@ -198,25 +212,29 @@ Revim is an early version. This table separates what works from what is only pla
 | Automatic updates | Built and tested with a stand-in for GitHub, plus a real install into VS Code |
 | VS Code Marketplace | Not published. Install the file from GitHub, or from source |
 | Costs with source and date | Works in the Vision panel, `revim costs` and for agents. Someone enters each amount; Revim looks up no prices |
-| Cost totals, scenarios and advice | Planned |
+| Cost totals | Works. Only approved amounts of the same currency, period and certainty are added, and the rest is named with the reason |
+| Cost scenarios and comparisons | Works. You enter quantities, such as people or minutes a month, and Revim applies them to the recorded prices. It shows a range, what matters most and what it could not count. The quantities are your assumptions |
 | Checks isolated in a sandbox | Works with Docker, from the terminal or with **Prepare in the sandbox** on a harness: no network, no other files, limited memory and time. [What it does not stop](docs/THREAT-MODEL.md#the-sandbox-for-checks) |
-| Agents isolated in a sandbox | Planned. Agents in a harness run use a separate Git copy, which is not a sandbox |
+| Agents isolated in a sandbox | Works with `--agent-image`, tested with a stand-in that attacks each limit. No real agent has run in it yet. You build the image; Docker 28 is needed. Without it, agents use a separate Git copy, which is not a sandbox |
 
 Next steps are in the [roadmap](docs/ROADMAP.md). Test results and speed measurements are in the [development record](docs/DEVELOPMENT.md). The [completion ledger](docs/COMPLETION-LEDGER.md) lists every part of the plan, its evidence and what is missing.
 
 <details>
 <summary><b>Known limits</b></summary>
 
-- Only TypeScript and JavaScript are read with a real parser. Other languages are read as text, so unusual code can be missed.
-- Calls between functions, the flow of data and what happens at run time are not read in any language.
-- In Go, Java, Kotlin, C#, PHP, Swift and some others, files that use each other within one package or namespace without an import are not connected. Neither are Ruby files that Rails loads by name.
+- Only TypeScript, JavaScript, Java, Kotlin, Dart, Rust, C#, Go, and the statements and names of Python are read completely. Kotlin scripts (`.kts`) and other languages are read as text, so unusual code can be missed.
+- In TypeScript, JavaScript and Python, Revim follows which function uses which by name, and in Java, Kotlin, Dart, Rust, C# and Go also by type. The flow of data and what happens at run time are not read in any language.
+- In PHP, Swift and some others, files that use each other within one package or namespace without an import are not connected. Neither are Ruby files that Rails loads by name.
 - C and C++ includes are matched by file name and folder, because Revim does not read the build settings. When two files fit equally well, the link is left out.
 - Closing the map stops Claude Code when it is working in the chat.
 - Routes are read without prefixes added in another file or an enclosing group, and Rails `resources` are not expanded.
 - Groups are guessed from folders and package descriptions until you name them.
-- Costs are only what someone recorded. Revim cannot check that a source is right, and adds nothing together. Security and quality problems come only from reports you import.
+- Costs are only what someone recorded. Revim cannot check that a source is right, and a total is only as complete as what was recorded. Security and quality problems come only from reports you import.
+- Settings in JSON and YAML are compared, but are not on the map. Revim does not know which code reads them.
+- A note stops counting when the code it is about changes. Revim cannot tell whether the note was right in the first place.
+- "Export not used here" covers only this project. Someone who installs it as a package may use the export.
 - A renamed file keeps its place, name and group, but history still shows it as one part removed and one added.
-- Approvals and confirmations are signed by VS Code when you make them. Those made before this version, or by someone whose key you do not trust, show as "Not verified here" until you approve them again or run **Revim: Choose Whose Approvals Count**. A program with full access to your computer, or an older approval put back into the file, can still get around this.
+- Approvals and confirmations, also of costs, scenarios and notes, are signed by VS Code when you make them. Those made before this version, or by someone whose key you do not trust, show as "Not verified here" until you approve them again or run **Revim: Choose Whose Approvals Count**. A program with full access to your computer, or an older approval put back into the file, can still get around this.
 - When two agents work at the same time, Revim keeps their tasks apart but cannot tell whose edit a change was.
 - "Implemented" means found in source. It does not mean tested or working.
 
@@ -233,6 +251,9 @@ node $CLI validate architecture.revim
 node $CLI export architecture.revim    # one read-only HTML file, works offline
 node $CLI gaps my-project              # what is missing or unconfirmed
 node $CLI costs my-project             # recorded costs, each with its source and date
+node $CLI memory my-project            # what was decided and learned, and what to check again
+node $CLI inspect my-project           # unused code, circular imports, repeated code
+node $CLI updates my-project           # asks GitHub for newer versions of the tools found
 node $CLI harness add checks-only my-project
 node $CLI run checks-only --sandbox --install my-project   # run its tests isolated, in Docker
 node $CLI resources                    # hardware and tools on this computer

@@ -38,8 +38,8 @@ Nothing under `packages/` imports VS Code.
 | Visual history | Implemented | Editor tests |
 | HTML export | Implemented | CLI test, viewed in Chrome |
 | Cost records with source and date | Implemented | Core, format, CLI and MCP tests, and a test in a real VS Code window |
-| Cost scenarios and totals | Not implemented | A calculator in the master artifact shows the idea |
-| Workflow engine, policies, sandbox for agents | Not implemented. Checks can run in a sandbox | Designed in [AGENT-HARNESS.md](AGENT-HARNESS.md) |
+| Cost scenarios and totals | Implemented | Totals of approved records, and scenarios that apply typed quantities to recorded prices. Tests in `packages/core/test/totals.test.js` and `scenarios.test.js` |
+| Workflow engine, policies | Not implemented. Checks and agents can run in a sandbox | Designed in [AGENT-HARNESS.md](AGENT-HARNESS.md) |
 | Quality, security and cryptography findings | Not implemented | Designed, tools compared |
 | Cells of Python notebooks | Implemented, without running them | Analyzer tests |
 | Machine learning, runtime traces | Not implemented | Illustrations only |
@@ -49,12 +49,12 @@ Nothing under `packages/` imports VS Code.
 | Weakness | Consequence | Plan |
 |---|---|---|
 | Every update rebuilds the whole graph from cached facts | Most of the update time at 2,000 files | Measure on real projects first, then rebuild by group |
-| "Check again" follows code in other files only for TypeScript and JavaScript | In other languages, a changed value in another file leaves a requirement confirmed. A change in the linked file itself is noticed in every language | Real parsers for the most used languages |
+| "Check again" follows code in other files only for TypeScript, JavaScript, Python, Java, Kotlin, Dart, Rust, C# and Go | In other languages, a changed value in another file leaves a requirement confirmed. A change in the linked file itself is noticed in every language | Real parsers for the most used languages |
 | Uses are followed by name | A value passed along at run time, or a method called on an object whose class is not named there, is not followed | Use the type checker where a project can be resolved |
 | An agent with file access can edit `.revim` directly and bypass the approval rule | A forged confirmation would look real | Show the Git author of a confirmation. A signature is not planned |
 | History shows a rename as a removal and an addition | Noisy comparisons | Use the rename detection that the merge already has |
 | `editor.ts` is 950 lines | Harder to change | Split when the next view is added |
-| Lexical adapters see imports only | Missing links inside a Go or Java package | Compare with Tree-sitter when somebody needs it |
+| Lexical adapters see imports only | Missing links inside packages in languages without a reader for uses | Add parsers as languages need them |
 
 ## Baseline
 

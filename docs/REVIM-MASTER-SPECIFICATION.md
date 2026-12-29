@@ -1208,8 +1208,8 @@ A paid managed service may be more economical than self-hosting.
 
 <!-- status -->
 
-- **Implemented:** Budget as free text for the goal and for each requirement. Cost records with source and date.
-- **Proposed:** Totals, scenarios and sensitivity. The calculator below is an illustration.
+- **Implemented:** Budget as free text for the goal and for each requirement. Cost records with source and date, totals of what really adds up, and scenarios with ranges, comparison and sensitivity.
+- **Proposed:** Advice on when existing infrastructure becomes unsuitable. The calculator below is an illustration.
 
 <!-- /status -->
 
@@ -1684,8 +1684,8 @@ Measure whether optimization actually improves outcomes.
 
 <!-- status -->
 
-- **Implemented:** Checks can run in Docker without network, other files or settings. Limits and tests are in [Agent harness](AGENT-HARNESS.md#sandbox).
-- **Proposed:** A sandbox for agents, and stronger isolation.
+- **Implemented:** Checks can run in Docker without network, other files or settings. Agents can too, with a way out to approved hosts only. Limits and tests are in [Agent harness](AGENT-HARNESS.md#sandbox).
+- **Proposed:** Stronger isolation.
 
 <!-- /status -->
 

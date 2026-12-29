@@ -1,5 +1,5 @@
-// What the project costs. Every amount carries its source and date; Revim never looks up a price or adds amounts together.
-import { redact } from "./context.js";
+// What the project costs. Every amount carries its source and date; Revim never looks up a price, and adds only amounts that really add up.
+import { redact } from "./redact.js";
 import { isCostSigned, signatureProblem, type RevimSignature } from "./approvals.js";
 import type { GraphIndex } from "./graph.js";
 import type { RevimDocument } from "./index.js";
@@ -108,6 +108,41 @@ export function costLine(document: Pick<RevimDocument, "project">, cost: RevimCo
     now && facts.outdated ? outdatedText(facts) : "", cost.approval === "suggested" ? `Suggested by ${cost.statedBy}, not approved` : isCostSigned(document, cost) ? "" : "Marked as approved, not verified here",
     cost.region ? `Region: ${cost.region}` : "", cost.allowance ? `Free allowance: ${cost.allowance}` : "", cost.minimum ? `Minimum charge: ${cost.minimum}` : "", cost.workedOut ? `Worked out: ${clip(cost.workedOut)}` : ""
   ].filter(Boolean).join(". ");
+}
+
+export interface CostTotal { currency: string; /** Read from invoices, or worked out from assumptions. The two are never mixed. */ basis: "recorded" | "expected"; month?: string; year?: string; /** Twelve months and one year together. */ altogether?: string; once?: string; from: string[] }
+export interface CostSummary { totals: CostTotal[]; leftOut: Array<{ id: string; title: string; why: string }>; advice: string[] }
+const PERIODS: Record<string, "month" | "year" | "once"> = { month: "month", monthly: "month", "calendar month": "month", year: "year", yearly: "year", annually: "year", once: "once", "one time": "once" };
+const SCALE = 8;
+const exact = (amount: string) => { const [whole, part = ""] = amount.split("."); return BigInt(whole + part.padEnd(SCALE, "0")); };
+const written = (value: bigint) => { const text = value.toString().padStart(SCALE + 1, "0"), part = text.slice(-SCALE).replace(/0+$/, ""); return `${text.slice(0, -SCALE)}.${part.padEnd(2, "0")}`; };
+/** Adds amounts whose approval is verified here, in one currency, one period and one certainty, exactly. Everything else is named with its reason. */
+export function summarizeCosts(document: Pick<RevimDocument, "project" | "costs">, now = new Date()): CostSummary {
+  const costs = document.costs ?? [], sums = new Map<string, { total: Pick<CostTotal, "currency" | "basis" | "from">; month: bigint; year: bigint; once: bigint; seen: Set<string> }>(), leftOut: CostSummary["leftOut"] = [], advice: string[] = [], known = new Map<string, string>();
+  for (const cost of costs) {
+    const period = PERIODS[(cost.per ?? "").trim().toLowerCase().replace(/^(?:a|per|each) /, "")];
+    const why = cost.approval !== "approved" ? "nobody has approved it" : !isCostSigned(document, cost) ? "its approval is not verified here" : cost.kind === "unknown" ? "the amount is not known" : cost.kind === "price" ? "a price for one unit is not what you spend" : cost.kind === "allocated" ? "it is a share of another cost, which would count twice" : !period ? `"${cost.per}" is not a month, a year or once` : undefined;
+    if (why || costProblems(cost).length) { leftOut.push({ id: cost.id, title: cost.title, why: why ?? "the record is not complete" }); continue; }
+    const same = `${cost.kind} ${cost.title} ${cost.provider ?? ""} ${cost.per}`.toLowerCase(), twin = known.get(same);
+    if (twin !== undefined) advice.push(`"${cost.title}" is recorded twice for the same period, and both are in the total. Remove one if it is the same bill.`);
+    known.set(same, cost.id);
+    const basis = cost.kind === "recorded" ? "recorded" : "expected", key = `${cost.currency} ${basis}`;
+    const sum = sums.get(key) ?? { total: { currency: cost.currency!, basis, from: [] }, month: 0n, year: 0n, once: 0n, seen: new Set<string>() };
+    sums.set(key, sum); sum[period!] += exact(cost.amount!); sum.seen.add(period!); sum.total.from.push(cost.id);
+  }
+  const old = costs.filter(cost => costFacts(cost, now).outdated).map(cost => `"${cost.title}"`), unknown = costs.filter(cost => cost.kind === "unknown").map(cost => `"${cost.title}"`), priced = costs.filter(cost => cost.kind === "price").map(cost => `"${cost.title}"`);
+  const some = (list: string[]) => `${list.slice(0, 5).join(", ")}${list.length > 5 ? ` and ${list.length - 5} more` : ""}`;
+  if (unknown.length) advice.push(`The real total is higher: nobody knows the amount of ${some(unknown)}.`);
+  if (old.length) advice.push(`Look again at ${some(old)}. The amount was read more than ${COST_MAX_AGE} days ago.`);
+  if (priced.length) advice.push(`To count ${some(priced)}, add an estimate: the price multiplied by how much you expect to use.`);
+  const totals = [...sums.values()].map(({ total, month, year, once, seen }): CostTotal => ({ ...total, ...(seen.has("month") ? { month: written(month) } : {}), ...(seen.has("year") ? { year: written(year) } : {}), ...(seen.has("month") && seen.has("year") ? { altogether: written(month * 12n + year) } : {}), ...(seen.has("once") ? { once: written(once) } : {}) }))
+    .sort((a, b) => a.currency.localeCompare(b.currency) || b.basis.localeCompare(a.basis));
+  return { totals, leftOut, advice };
+}
+/** One total in words. It always says how many records it rests on. */
+export function totalLine(total: CostTotal): string {
+  const { currency, month, year, altogether, once } = total, parts = [month && `${currency} ${month} per month`, year && `${currency} ${year} per year`, once && `${currency} ${once} once`].filter(Boolean);
+  return `${total.basis === "recorded" ? "Recorded" : "Estimated"}: ${parts.join(", ")}${altogether ? `. Months and years together: ${currency} ${altogether} per year` : ""}. From ${total.from.length} ${total.from.length === 1 ? "record" : "records"}.`;
 }
 
 /** Costs that name this node or something inside or around it. */

@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-28",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "v22.13.1",
+    "dotnet": "8.0.11",
+    "compiler": "Microsoft.Net.Compilers.Toolset 4.11.0"
+  },
+  "command": "npm run benchmark:classes -- <source folders>",
+  "truth": "Microsoft's C# compiler (Roslyn). No code of the projects was run",
+  "limits": "Packages of the projects were not present. Uses the compiler could not decide are left out",
+  "projects": [
+    {
+      "project": "MediatR",
+      "folder": "src",
+      "commit": "1fad4c7a35c8dd4e733a0f8d43e28eddc1aa5f5b",
+      "usedWhileFixing": true,
+      "files": 44,
+      "milliseconds": 123,
+      "types": {
+        "expected": 127,
+        "found": 127,
+        "right": 127,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 118,
+        "found": 118,
+        "right": 118,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 439,
+        "found": 438,
+        "right": 436,
+        "precision": 0.9954337899543378,
+        "recall": 0.9931662870159453
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "Dapper",
+      "folder": "Dapper",
+      "commit": "a0407f36ec3feaeee5619b8aab4db7407646618e",
+      "usedWhileFixing": true,
+      "files": 51,
+      "milliseconds": 256,
+      "types": {
+        "expected": 421,
+        "found": 420,
+        "right": 420,
+        "precision": 1,
+        "recall": 0.997624703087886
+      },
+      "betweenFiles": {
+        "expected": 415,
+        "found": 414,
+        "right": 414,
+        "precision": 1,
+        "recall": 0.9975903614457832
+      },
+      "parts": {
+        "expected": 2210,
+        "found": 2203,
+        "right": 2203,
+        "precision": 1,
+        "recall": 0.9968325791855204
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "FluentValidation",
+      "folder": "src/FluentValidation",
+      "commit": "5903fa65863ec66dabf10646b9c09b33130a03e8",
+      "usedWhileFixing": true,
+      "files": 141,
+      "milliseconds": 228,
+      "types": {
+        "expected": 548,
+        "found": 545,
+        "right": 545,
+        "precision": 1,
+        "recall": 0.9945255474452555
+      },
+      "betweenFiles": {
+        "expected": 504,
+        "found": 501,
+        "right": 501,
+        "precision": 1,
+        "recall": 0.9940476190476191
+      },
+      "parts": {
+        "expected": 2091,
+        "found": 2066,
+        "right": 2066,
+        "precision": 1,
+        "recall": 0.9880439980870397
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "serilog",
+      "folder": "src/Serilog",
+      "commit": "f951c20cbccf2154eb09920437bd95e8b37f75c0",
+      "usedWhileFixing": false,
+      "files": 113,
+      "milliseconds": 213,
+      "types": {
+        "expected": 473,
+        "found": 472,
+        "right": 472,
+        "precision": 1,
+        "recall": 0.9978858350951374
+      },
+      "betweenFiles": {
+        "expected": 472,
+        "found": 471,
+        "right": 471,
+        "precision": 1,
+        "recall": 0.9978813559322034
+      },
+      "parts": {
+        "expected": 2041,
+        "found": 2000,
+        "right": 1999,
+        "precision": 0.9995,
+        "recall": 0.979421852033317
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "GuardClauses",
+      "folder": "src/GuardClauses",
+      "commit": "7a5cbc075fe80066682359b2d086ad3b86864c44",
+      "usedWhileFixing": false,
+      "files": 15,
+      "milliseconds": 94,
+      "types": {
+        "expected": 78,
+        "found": 78,
+        "right": 78,
+        "precision": 1,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 23,
+        "found": 23,
+        "right": 23,
+        "precision": 1,
+        "recall": 1
+      },
+      "parts": {
+        "expected": 225,
+        "found": 223,
+        "right": 223,
+        "precision": 1,
+        "recall": 0.9911111111111112
+      },
+      "notFollowed": 0
+    }
+  ],
+  "speed": {
+    "command": "npm run benchmark:classes -- --speed <source folders>",
+    "about": "The project repeated under other names up to 2,000 files; median of 11 edits",
+    "results": [
+      {
+        "project": "Dapper",
+        "files": 2000,
+        "lines": 420165,
+        "firstMs": 6505,
+        "updateMs": 317
+      },
+      {
+        "project": "FluentValidation",
+        "files": 2000,
+        "lines": 193166,
+        "firstMs": 2526,
+        "updateMs": 174
+      },
+      {
+        "project": "serilog",
+        "files": 2000,
+        "lines": 251962,
+        "firstMs": 5859,
+        "updateMs": 246
+      }
+    ]
+  }
+}

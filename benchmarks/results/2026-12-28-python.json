@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-28",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "v22.13.1",
+    "python": "3.12.8"
+  },
+  "command": "npm run benchmark:python -- <packages>",
+  "truth": "Python's ast and symtable modules. No code was run",
+  "projects": [
+    {
+      "project": "attrs 26.1.0",
+      "files": 13,
+      "unread": 0,
+      "all": {
+        "expected": 277,
+        "found": 291,
+        "right": 277,
+        "precision": 0.9518900343642611,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 99,
+        "found": 113,
+        "right": 99,
+        "precision": 0.8761061946902655,
+        "recall": 1
+      },
+      "betweenFilesByName": {
+        "expected": 99,
+        "found": 99,
+        "right": 99,
+        "precision": 1,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "fontTools 4.63.0",
+      "files": 337,
+      "unread": 0,
+      "all": {
+        "expected": 6186,
+        "found": 6912,
+        "right": 6186,
+        "precision": 0.8949652777777778,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 2771,
+        "found": 3483,
+        "right": 2771,
+        "precision": 0.7955785242606948,
+        "recall": 1
+      },
+      "betweenFilesByName": {
+        "expected": 2771,
+        "found": 2776,
+        "right": 2771,
+        "precision": 0.9981988472622478,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "matplotlib 3.10.9",
+      "files": 247,
+      "unread": 0,
+      "all": {
+        "expected": 10080,
+        "found": 11789,
+        "right": 10080,
+        "precision": 0.8550343540588684,
+        "recall": 1
+      },
+      "betweenFiles": {
+        "expected": 7295,
+        "found": 8977,
+        "right": 7295,
+        "precision": 0.8126322824997215,
+        "recall": 1
+      },
+      "betweenFilesByName": {
+        "expected": 7295,
+        "found": 7372,
+        "right": 7295,
+        "precision": 0.9895550732501357,
+        "recall": 1
+      },
+      "notFollowed": 0
+    },
+    {
+      "project": "Python 3.12.8 standard library",
+      "files": 1754,
+      "unread": 7,
+      "all": {
+        "expected": 52386,
+        "found": 84231,
+        "right": 52360,
+        "precision": 0.6216238676971662,
+        "recall": 0.9995036841904326
+      },
+      "betweenFiles": {
+        "expected": 30898,
+        "found": 62524,
+        "right": 30889,
+        "precision": 0.49403429083232037,
+        "recall": 0.9997087190109393
+      },
+      "betweenFilesByName": {
+        "expected": 30898,
+        "found": 31106,
+        "right": 30889,
+        "precision": 0.9930238539188581,
+        "recall": 0.9997087190109393
+      },
+      "notFollowed": 0
+    }
+  ]
+}

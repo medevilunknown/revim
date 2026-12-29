@@ -1,0 +1,1088 @@
+{
+  "schemaVersion": 1,
+  "measured": "2026-12-28",
+  "environment": {
+    "hardware": "Apple M2",
+    "node": "v22.13.1"
+  },
+  "command": "npm run benchmark:changes -- <folders>, COUNT=100",
+  "written": {
+    "changes": 33,
+    "found": 33,
+    "kindsStated": 15,
+    "kindsRight": 15,
+    "unchanged": 11,
+    "falseAlarms": 1,
+    "wrong": [
+      {
+        "name": "same: private local renamed",
+        "said": [
+          "f, removes const y = x + 1;, line 1.",
+          "f, y \u2192 sum, line 1.",
+          "f, adds const sum = x + 1;, line 1."
+        ]
+      }
+    ]
+  },
+  "random": {
+    "sampled": "Up to 100 changes of each sort in each project, seed 20261229",
+    "total": {
+      "JSON switch": {
+        "changes": 415,
+        "named": 415,
+        "alone": 415
+      },
+      "JSON text": {
+        "changes": 780,
+        "named": 778,
+        "alone": 778
+      },
+      "YAML switch": {
+        "changes": 141,
+        "named": 141,
+        "alone": 141
+      },
+      "YAML text": {
+        "changes": 481,
+        "named": 481,
+        "alone": 481
+      },
+      "await removed": {
+        "changes": 786,
+        "named": 786,
+        "alone": 786
+      },
+      "condition": {
+        "changes": 800,
+        "named": 800,
+        "alone": 800
+      },
+      "number": {
+        "changes": 800,
+        "named": 800,
+        "alone": 800
+      },
+      "switch": {
+        "changes": 800,
+        "named": 800,
+        "alone": 800
+      },
+      "text": {
+        "changes": 800,
+        "named": 800,
+        "alone": 800
+      },
+      "weaker test": {
+        "changes": 700,
+        "named": 700,
+        "alone": 700
+      },
+      "YAML number": {
+        "changes": 21,
+        "named": 21,
+        "alone": 21
+      },
+      "JSON number": {
+        "changes": 4,
+        "named": 4,
+        "alone": 4
+      }
+    },
+    "rewritten": 728,
+    "falseAlarms": 0,
+    "projects": [
+      {
+        "project": "unstorage",
+        "commit": "5781aae96f7f34820a99e447df29ceead97e9210",
+        "sorts": {
+          "JSON switch": {
+            "changes": 19,
+            "named": 19,
+            "alone": 19
+          },
+          "JSON text": {
+            "changes": 99,
+            "named": 99,
+            "alone": 99
+          },
+          "YAML switch": {
+            "changes": 8,
+            "named": 8,
+            "alone": 8
+          },
+          "YAML text": {
+            "changes": 28,
+            "named": 28,
+            "alone": 28
+          },
+          "await removed": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "condition": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "number": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "weaker test": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          }
+        },
+        "same": {
+          "files": 99,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "valtio",
+        "commit": "1ba9a31cf99a4f1677e53ccbbe55927d31838297",
+        "sorts": {
+          "JSON switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "JSON text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "YAML switch": {
+            "changes": 21,
+            "named": 21,
+            "alone": 21
+          },
+          "YAML text": {
+            "changes": 63,
+            "named": 63,
+            "alone": 63
+          },
+          "await removed": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "condition": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "number": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "weaker test": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          }
+        },
+        "same": {
+          "files": 94,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "zustand",
+        "commit": "599b8d288c51ce2b395bbeb27f2f6f53bef2fbc9",
+        "sorts": {
+          "JSON switch": {
+            "changes": 32,
+            "named": 32,
+            "alone": 32
+          },
+          "JSON text": {
+            "changes": 100,
+            "named": 99,
+            "alone": 99
+          },
+          "YAML number": {
+            "changes": 1,
+            "named": 1,
+            "alone": 1
+          },
+          "YAML switch": {
+            "changes": 16,
+            "named": 16,
+            "alone": 16
+          },
+          "YAML text": {
+            "changes": 69,
+            "named": 69,
+            "alone": 69
+          },
+          "await removed": {
+            "changes": 86,
+            "named": 86,
+            "alone": 86
+          },
+          "condition": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "number": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "weaker test": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          }
+        },
+        "same": {
+          "files": 39,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "ky",
+        "commit": "253f2974a1c8e61f885a62206471e4e3972518b5",
+        "sorts": {
+          "JSON switch": {
+            "changes": 6,
+            "named": 6,
+            "alone": 6
+          },
+          "JSON text": {
+            "changes": 81,
+            "named": 81,
+            "alone": 81
+          },
+          "YAML switch": {
+            "changes": 1,
+            "named": 1,
+            "alone": 1
+          },
+          "YAML text": {
+            "changes": 14,
+            "named": 14,
+            "alone": 14
+          },
+          "await removed": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "condition": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "number": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          }
+        },
+        "same": {
+          "files": 100,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "jotai",
+        "commit": "40d93a0f7dcbc61a46da86ba7c3de16bd6c5d152",
+        "sorts": {
+          "JSON number": {
+            "changes": 2,
+            "named": 2,
+            "alone": 2
+          },
+          "JSON switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "JSON text": {
+            "changes": 100,
+            "named": 99,
+            "alone": 99
+          },
+          "YAML number": {
+            "changes": 2,
+            "named": 2,
+            "alone": 2
+          },
+          "YAML switch": {
+            "changes": 30,
+            "named": 30,
+            "alone": 30
+          },
+          "YAML text": {
+            "changes": 72,
+            "named": 72,
+            "alone": 72
+          },
+          "await removed": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "condition": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "number": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "weaker test": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          }
+        },
+        "same": {
+          "files": 99,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "h3",
+        "commit": "238aa8ae9ec53ed0a70d37df9f0e525daaf62b1e",
+        "sorts": {
+          "JSON number": {
+            "changes": 1,
+            "named": 1,
+            "alone": 1
+          },
+          "JSON switch": {
+            "changes": 22,
+            "named": 22,
+            "alone": 22
+          },
+          "JSON text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "YAML number": {
+            "changes": 6,
+            "named": 6,
+            "alone": 6
+          },
+          "YAML switch": {
+            "changes": 8,
+            "named": 8,
+            "alone": 8
+          },
+          "YAML text": {
+            "changes": 35,
+            "named": 35,
+            "alone": 35
+          },
+          "await removed": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "condition": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "number": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "weaker test": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          }
+        },
+        "same": {
+          "files": 100,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "hono",
+        "commit": "e0073a74542142b9c104cafe10b10d7118cdf3bf",
+        "sorts": {
+          "JSON switch": {
+            "changes": 36,
+            "named": 36,
+            "alone": 36
+          },
+          "JSON text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "YAML number": {
+            "changes": 4,
+            "named": 4,
+            "alone": 4
+          },
+          "YAML switch": {
+            "changes": 52,
+            "named": 52,
+            "alone": 52
+          },
+          "YAML text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "await removed": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "condition": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "number": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "weaker test": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          }
+        },
+        "same": {
+          "files": 100,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "zod",
+        "commit": "b500a2ee95134f81d74da7911d7378dd2853d042",
+        "sorts": {
+          "JSON number": {
+            "changes": 1,
+            "named": 1,
+            "alone": 1
+          },
+          "JSON switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "JSON text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "YAML number": {
+            "changes": 8,
+            "named": 8,
+            "alone": 8
+          },
+          "YAML switch": {
+            "changes": 5,
+            "named": 5,
+            "alone": 5
+          },
+          "YAML text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "await removed": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "condition": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "number": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "switch": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "text": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          },
+          "weaker test": {
+            "changes": 100,
+            "named": 100,
+            "alone": 100
+          }
+        },
+        "same": {
+          "files": 97,
+          "falseAlarms": 0
+        }
+      }
+    ]
+  },
+  "beforeThisWork": {
+    "note": "Seven projects without zustand, up to 200 of each sort. Texts in JSON were not tried by mistake; none would have been named, because JSON was not read",
+    "total": {
+      "JSON switch": {
+        "changes": 418,
+        "named": 0,
+        "alone": 0
+      },
+      "YAML switch": {
+        "changes": 125,
+        "named": 71,
+        "alone": 71
+      },
+      "YAML text": {
+        "changes": 530,
+        "named": 0,
+        "alone": 0
+      },
+      "await removed": {
+        "changes": 1400,
+        "named": 1400,
+        "alone": 1400
+      },
+      "condition": {
+        "changes": 1400,
+        "named": 1400,
+        "alone": 1400
+      },
+      "number": {
+        "changes": 1400,
+        "named": 1395,
+        "alone": 1395
+      },
+      "switch": {
+        "changes": 1373,
+        "named": 1373,
+        "alone": 1373
+      },
+      "text": {
+        "changes": 1400,
+        "named": 1400,
+        "alone": 1400
+      },
+      "weaker test": {
+        "changes": 1200,
+        "named": 0,
+        "alone": 0
+      },
+      "JSON number": {
+        "changes": 4,
+        "named": 0,
+        "alone": 0
+      },
+      "YAML number": {
+        "changes": 20,
+        "named": 19,
+        "alone": 19
+      }
+    },
+    "projects": [
+      {
+        "project": "unstorage",
+        "commit": "5781aae96f7f34820a99e447df29ceead97e9210",
+        "sorts": {
+          "JSON switch": {
+            "changes": 19,
+            "named": 0,
+            "alone": 0
+          },
+          "YAML switch": {
+            "changes": 8,
+            "named": 0,
+            "alone": 0
+          },
+          "YAML text": {
+            "changes": 28,
+            "named": 0,
+            "alone": 0
+          },
+          "await removed": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "condition": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "number": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "switch": {
+            "changes": 173,
+            "named": 173,
+            "alone": 173
+          },
+          "text": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "weaker test": {
+            "changes": 200,
+            "named": 0,
+            "alone": 0
+          }
+        },
+        "same": {
+          "files": 100,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "valtio",
+        "commit": "1ba9a31cf99a4f1677e53ccbbe55927d31838297",
+        "sorts": {
+          "JSON switch": {
+            "changes": 109,
+            "named": 0,
+            "alone": 0
+          },
+          "YAML switch": {
+            "changes": 21,
+            "named": 13,
+            "alone": 13
+          },
+          "YAML text": {
+            "changes": 63,
+            "named": 0,
+            "alone": 0
+          },
+          "await removed": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "condition": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "number": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "switch": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "text": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "weaker test": {
+            "changes": 200,
+            "named": 0,
+            "alone": 0
+          }
+        },
+        "same": {
+          "files": 131,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "h3",
+        "commit": "238aa8ae9ec53ed0a70d37df9f0e525daaf62b1e",
+        "sorts": {
+          "JSON number": {
+            "changes": 1,
+            "named": 0,
+            "alone": 0
+          },
+          "JSON switch": {
+            "changes": 22,
+            "named": 0,
+            "alone": 0
+          },
+          "YAML number": {
+            "changes": 6,
+            "named": 6,
+            "alone": 6
+          },
+          "YAML switch": {
+            "changes": 8,
+            "named": 3,
+            "alone": 3
+          },
+          "YAML text": {
+            "changes": 35,
+            "named": 0,
+            "alone": 0
+          },
+          "await removed": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "condition": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "number": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "switch": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "text": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "weaker test": {
+            "changes": 200,
+            "named": 0,
+            "alone": 0
+          }
+        },
+        "same": {
+          "files": 196,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "jotai",
+        "commit": "40d93a0f7dcbc61a46da86ba7c3de16bd6c5d152",
+        "sorts": {
+          "JSON number": {
+            "changes": 2,
+            "named": 0,
+            "alone": 0
+          },
+          "JSON switch": {
+            "changes": 112,
+            "named": 0,
+            "alone": 0
+          },
+          "YAML number": {
+            "changes": 2,
+            "named": 2,
+            "alone": 2
+          },
+          "YAML switch": {
+            "changes": 30,
+            "named": 15,
+            "alone": 15
+          },
+          "YAML text": {
+            "changes": 72,
+            "named": 0,
+            "alone": 0
+          },
+          "await removed": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "condition": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "number": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "switch": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "text": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "weaker test": {
+            "changes": 200,
+            "named": 0,
+            "alone": 0
+          }
+        },
+        "same": {
+          "files": 128,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "ky",
+        "commit": "253f2974a1c8e61f885a62206471e4e3972518b5",
+        "sorts": {
+          "JSON switch": {
+            "changes": 6,
+            "named": 0,
+            "alone": 0
+          },
+          "YAML switch": {
+            "changes": 1,
+            "named": 1,
+            "alone": 1
+          },
+          "YAML text": {
+            "changes": 14,
+            "named": 0,
+            "alone": 0
+          },
+          "await removed": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "condition": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "number": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "switch": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "text": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          }
+        },
+        "same": {
+          "files": 103,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "hono",
+        "commit": "e0073a74542142b9c104cafe10b10d7118cdf3bf",
+        "sorts": {
+          "JSON switch": {
+            "changes": 36,
+            "named": 0,
+            "alone": 0
+          },
+          "YAML number": {
+            "changes": 4,
+            "named": 4,
+            "alone": 4
+          },
+          "YAML switch": {
+            "changes": 52,
+            "named": 34,
+            "alone": 34
+          },
+          "YAML text": {
+            "changes": 172,
+            "named": 0,
+            "alone": 0
+          },
+          "await removed": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "condition": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "number": {
+            "changes": 200,
+            "named": 197,
+            "alone": 197
+          },
+          "switch": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "text": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "weaker test": {
+            "changes": 200,
+            "named": 0,
+            "alone": 0
+          }
+        },
+        "same": {
+          "files": 200,
+          "falseAlarms": 0
+        }
+      },
+      {
+        "project": "zod",
+        "commit": "b500a2ee95134f81d74da7911d7378dd2853d042",
+        "sorts": {
+          "JSON number": {
+            "changes": 1,
+            "named": 0,
+            "alone": 0
+          },
+          "JSON switch": {
+            "changes": 114,
+            "named": 0,
+            "alone": 0
+          },
+          "YAML number": {
+            "changes": 8,
+            "named": 7,
+            "alone": 7
+          },
+          "YAML switch": {
+            "changes": 5,
+            "named": 5,
+            "alone": 5
+          },
+          "YAML text": {
+            "changes": 146,
+            "named": 0,
+            "alone": 0
+          },
+          "await removed": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "condition": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "number": {
+            "changes": 200,
+            "named": 198,
+            "alone": 198
+          },
+          "switch": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "text": {
+            "changes": 200,
+            "named": 200,
+            "alone": 200
+          },
+          "weaker test": {
+            "changes": 200,
+            "named": 0,
+            "alone": 0
+          }
+        },
+        "same": {
+          "files": 197,
+          "falseAlarms": 2
+        }
+      }
+    ]
+  }
+}

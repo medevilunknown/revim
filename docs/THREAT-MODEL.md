@@ -20,6 +20,7 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Agent to MCP server | Tool calls over stdin and stdout | One folder. No port. No command execution. No source writes |
 | Harness to local programs | Approved commands | Started without a shell after a person approves the exact commands. Separate Git copy. Few environment variables. Time limits. With `--sandbox`, checks run in a container |
 | Project folder `.revim` to editor | Records of runs, tasks and connected agents | Fields and sizes are checked. The folder ignores itself in Git |
+| `revim updates` to GitHub | Which tools are asked about | Only when someone runs it. Only `api.github.com`, only repositories in Revim's own list, no project name, no key |
 | Microphone to transcriber | Sound | Both programs run on this computer. The recording is deleted after use |
 | Extension to AI service | Question and part of the map | Only after consent per project and destination. Secrets removed by pattern |
 | AI service to extension | Answer | Validated explanation and edits. Edits wait for the person |
@@ -29,7 +30,7 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Threat | Example | Protection | What remains |
 |---|---|---|---|
 | Prompt injection | A comment tells the model to mark everything as done | The built-in AI has no tools. Agents cannot approve or confirm through Revim | An agent may still be misled in its own session |
-| Forged confirmation | An agent edits `architecture.revim` as a file, rewords an approved requirement, or copies a signature to another one | VS Code signs what the person pressed, and only that, with a key in its secret storage. Everything else shows "Not verified here". Trusted keys are never read from the project. RevimBreak S02, S06 | See [Signed approvals](#signed-approvals) |
+| Forged confirmation | An agent edits `architecture.revim` as a file, rewords an approved requirement, or copies a signature to another one | VS Code signs what the person pressed, and only that, with a key in its secret storage. Everything else shows "Not verified here". Trusted keys are never read from the project. RevimBreak S02, S06, S08 | See [Signed approvals](#signed-approvals) |
 | Changed records of work | An agent rewrites `.revim/tasks.json` to hide or reassign what it did | A damaged record is kept aside and never replaced | A well-formed change is not noticed. RevimBreak S03 |
 | Work credited to the wrong agent | Two agents work at once and one finishes the other's task | Each connection has its own identity. Without an id, only its own task can be finished, and closing another's is recorded | An agent states its own name. Changes made while two tasks are open cannot be told apart |
 | A test made weaker | An agent replaces an exact assertion so that the test passes | Revim says that the file checks less: fewer tests or assertions, looser ones, or skipped ones | It counts what is written. A changed expected value is shown as a value, and a weaker input is not noticed |
@@ -43,7 +44,12 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 | Hostile language description | A project adds a pattern that never finishes, or hides its own code from the map | Descriptions are data with fixed fields, patterns that cannot run away, a size limit, no code, and no way to replace a language Revim reads. Tested with hostile text | A description can leave out what it likes in its own language |
 | Dependency compromise | A bad release of a bundled library | Lockfile, few libraries, `npm audit` | A compromise nobody has reported yet |
 | Lying evidence | A test link that does not test the claim | A link shows "Test linked. Result unknown", never "Confirmed" | A person who confirms without checking |
+| Planted note | A shared map or an agent adds a false "decision" that steers the next agent | An agent can only suggest. A suggestion is left out of the context handed to an agent, and `revim_memory` marks it as suggested. Text that looks like a key is refused | An approved note in a map you got from someone else is believed. Read the notes before you use such a map with an agent |
+| Agent hides what it did | The summary says "nothing changed" | Revim compares the code itself and lists what changed. Steps come from Claude Code's messages, not from its summary | Files Revim does not read, and effects outside the project, are not compared |
+| Records of work reveal secrets | A command contains a key | Known patterns are removed before a command is kept. Records stay in `.revim`, which Git ignores | A secret in an unknown form stays in the local record |
 | Harness runs something else | A project changes the commands after approval | Approval covers a digest of the exact commands and request, and of the sandbox | Without `--sandbox`, an approved program has your access. Agents and scans always do |
+| One agent misleads the next | A review tells the writer to do something else | A review is passed on as text, at most 4,000 characters, to an agent whose exact command was approved. A reviewer that changes files or gives no clear verdict stops the run | The writer may follow a bad review. The last step is a person |
+| Text from GitHub misleads the reader | A release name with hidden or control characters | Such characters are removed, texts are shortened, links are built from Revim's own list | A notice can be wrong, and a missing notice proves nothing |
 | Hostile update | A false or changed package reaches installed copies | Fixed repository and file name, https, a newer version only, and the checksum GitHub reports. The job that publishes runs no project code and works only from `main` | Whoever controls the repository can publish. The checksum comes from GitHub too, so it does not guard against that. Turn off `revim.autoUpdate` to decide yourself |
 | Hostile tool description | A shared manifest hides an instruction or a script link | Fixed fields only, https links only, never executed, commands shown before a run | A description can still mislead a reader |
 | Request text reaching a shell | `$(…)` in a question sent to an agent | The typed command is fixed. The agent fetches the request through Revim | A person who pastes a request into a shell |
@@ -52,7 +58,7 @@ Specification deliverable 11. [SECURITY.md](../SECURITY.md) lists the protection
 
 ## Signed approvals
 
-A signature covers the project's name, the entry's identity and its words. For a confirmation it also covers who confirmed it, when, and the digest of the linked code. It does not cover linked parts, questions or history, because agents may add those. What it does not stop:
+A signature covers the project's name, the entry's identity and its words. For a confirmation it also covers who confirmed it, when, and the digest of the linked code. For a requirement or a cost it does not cover linked parts, questions or history, because agents may add those. For a note it does cover the linked parts and what the note replaces. Notes, prices and scenarios without a valid signature are not given to agents as approved, and are left out of totals. What it does not stop:
 
 - **A program with your rights on this computer.** It could change the installed extension, press the button for you, or ask the system for VS Code's secrets. How well those are guarded depends on the system. On Linux without a keyring VS Code protects them only weakly.
 - **An older approval put back.** A signature stays valid for the words it was made for. Someone who restores an earlier version of an entry, with its signature, restores the approval too, also one that you withdrew.
@@ -72,12 +78,26 @@ A signature covers the project's name, the entry's identity and its words. For a
 | Changing the computer | Read-only system, an ordinary user instead of root, no capabilities | The kernel is shared, so a flaw in it or in Docker is a way out. On macOS and Windows that kernel belongs to Docker's virtual machine |
 | Tricking Git on the computer | `.git` is not in the copy, and nothing comes back from it | None known |
 | Escaping through links | Links are copied as links. Installed packages are moved only between real folders | None known |
-| Using every resource | Limits on memory, processors, processes, time and `/tmp` | **Disk space is not limited:** a check can fill the disk through its folder until the time limit ends it. The folder is deleted afterwards |
+| Using every resource | Limits on memory, processors, processes, time and `/tmp` | A container that costs the computer more than 4 GB of free disk space is ended. This is looked at twice a second, so a fast one can write somewhat more first |
 | Outliving the run | The container is removed on success, failure, time limit and Ctrl+C | If Revim itself is killed, the container keeps running. `docker ps` shows it as `revim-run-…` |
 | Lying about the result | Exit code, output, revision and image are recorded | A check that prints "passed" and exits with 0 is believed. Read what it checks |
 
 If Revim runs as root on Linux, so does the check, without capabilities.
 
-## Not covered yet
+## The sandbox for agents
 
-Executable plug-ins, a sandbox for agents, remote hosts and shared servers do not exist in Revim. Each needs its own section here **before** it is built.
+`revim run --sandbox --agent-image` expects an agent that was misled, for example by text in a file it read. It then tries to read other files, send code to a stranger, or leave something behind that acts later. An agent needs a network and a key, so this sandbox is weaker than the one for checks.
+
+| Threat | Protection | What remains |
+|---|---|---|
+| Reading other files or settings | One folder, a copy. Only the variables that the approval names | Everything in the project can be read, secrets that are committed included |
+| Sending data to a stranger | Its network has no way out and does not contain this computer. A gate next to it connects only to the approved host names, on port 443, and never to a private address. Names are not looked up inside | **The approved hosts receive whatever the agent sends.** If one of them stores data for anyone, such as a code host, it is a way out. The gate sees names, not contents |
+| Giving away the key | The value is not shown, not on a command line and not kept in the record. A result that contains it, also as Base64 or hexadecimal, is refused | An agent can change the form of a key to hide it in its work. Use a key with a spending limit |
+| Leaving something that acts later | Only plain files, folders and links come back. Anything that Git could take for its own folder is dropped | The work itself is code. It is a patch that you read before you apply it, and the checks run it only in their own sandbox |
+| Seeing who works here | The copy has a Git history with one commit and no name | Names inside the files |
+| Changing the computer, or using every resource | As for checks | As for checks |
+
+The gate is an ordinary Node image that Revim starts with its own short program. A flaw in it, in Docker or in the shared kernel is a way out.
+
+
+Executable plug-ins, remote hosts and shared servers do not exist in Revim. Each needs its own section here **before** it is built.

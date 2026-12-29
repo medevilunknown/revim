@@ -1,12 +1,23 @@
 // Which definition uses which other one, inside a file and across files. Read from syntax; nothing is executed.
 import type { CodeUser } from "@revim/core";
 import ts from "typescript";
+import { ClassIndex, type ClassFacts } from "./classes.js";
+import type { CsFacts } from "./csflow.js";
+import type { GoFacts } from "./goflow.js";
+import { DartIndex } from "./dartindex.js";
+import { RustIndex } from "./rustindex.js";
+import type { DartFacts } from "./dartflow.js";
+import type { RustFacts } from "./rustflow.js";
+import type { KtFacts } from "./ktflow.js";
+import { KtIndex, toJava } from "./ktindex.js";
+import { GoIndex } from "./goindex.js";
+import { CsIndex } from "./csindex.js";
 import { digest, type SourceFacts } from "./facts.js";
 
 /** One top-level definition, or a method as `Class.method`. The empty name stands for code that runs when the file loads. */
 export interface Definition { name: string; line: number; fingerprint: string; uses: string[] }
 /** Where a name that a file uses comes from. `*` is the module as a whole. */
-export interface Binding { specifier: string; line: number; name: string }
+export interface Binding { specifier: string; line: number; name: string; /** It may come from here, or be something Revim does not know. */ maybe?: true }
 export interface Flow {
   definitions: Definition[];
   bindings: Record<string, Binding>;
@@ -14,6 +25,12 @@ export interface Flow {
   exports: Record<string, string | Binding>;
   /** Files whose exports are all passed on. */
   stars: Array<{ specifier: string; line: number }>;
+  /** An unknown name may be a module in the same folder, as in Python. */
+  modules?: true;
+  /** Further imports of the same name, as in the branches of an `if`. */
+  others?: Record<string, Binding[]>;
+  /** For a language of classes: what they contain, and what each part asks of others. An empty use stands for these. */
+  classes?: ClassFacts | CsFacts | GoFacts | KtFacts | DartFacts | RustFacts;
 }
 
 const MAX_DEFINITIONS = 2000;
@@ -209,24 +226,40 @@ function lookup(flow: Flow): Definitions {
 export class UseGraph {
   /** Only definitions that use something. Most do not, and looking those up when needed keeps a save quick. */
   private readonly uses = new Map<string, string[]>();
+  /** The same and what could be used as well, because a whole module is handed on or an imported name was not found. */
+  private readonly reaches = new Map<string, string[]>();
+  private readonly loose = new Map<string, Set<string>>();
   private readonly usedBy = new Map<string, string[]>();
+  /** Filled while one name is looked up: definitions that stand for a whole file. */
+  private guesses = new Set<string>();
 
-  constructor(private readonly facts: Map<string, SourceFacts>, private readonly resolve: (file: string, reference: { specifier: string; line: number }) => string | undefined) {
+  constructor(private readonly facts: Map<string, SourceFacts>, private readonly resolve: (file: string, reference: { specifier: string; line: number; whole?: true }) => string | undefined) {
+    const java: Array<[string, ClassFacts]> = [], csharp: Array<[string, CsFacts]> = [], go: Array<[string, GoFacts]> = [], kotlin: Array<[string, KtFacts]> = [], dart: Array<[string, DartFacts]> = [], rust: Array<[string, RustFacts]> = [];
+    for (const [file, { flow }] of facts) if (flow?.classes) { if (!("language" in flow.classes)) java.push([file, flow.classes]); else if (flow.classes.language === "go") go.push([file, flow.classes]); else if (flow.classes.language === "kotlin") kotlin.push([file, flow.classes]); else if (flow.classes.language === "dart") dart.push([file, flow.classes]); else if (flow.classes.language === "rust") rust.push([file, flow.classes]); else if (flow.classes.language === "csharp") csharp.push([file, flow.classes]); }
+    const inJava = new ClassIndex(java.length ? [...java, ...kotlin.map(([file, facts]) => [file, toJava(file, facts)] as [string, ClassFacts])] : []), inCsharp = new CsIndex(csharp), inGo = new GoIndex(go, (file, reference) => resolve(file, { ...reference, whole: true })), inKotlin = new KtIndex(kotlin, java), inDart = new DartIndex(dart, resolve), inRust = new RustIndex(rust, resolve);
     for (const [file, fact] of facts) {
       if (!fact.flow) continue;
       const { byName, busy } = lookup(fact.flow);
       for (const item of busy) {
-        const from = file + SEPARATOR + item.name, targets = new Set<string>();
+        const from = file + SEPARATOR + item.name, targets = new Set<string>(), sure = new Set<string>();
+        if (fact.flow.classes) for (const id of (!("language" in fact.flow.classes) ? inJava : fact.flow.classes.language === "go" ? inGo : fact.flow.classes.language === "kotlin" ? inKotlin : fact.flow.classes.language === "dart" ? inDart : fact.flow.classes.language === "rust" ? inRust : inCsharp).uses(file, item.name)) { targets.add(id); sure.add(id); }
         for (const name of item.uses) {
+          if (!name && fact.flow.classes) continue;
           const binding = Object.hasOwn(fact.flow.bindings, name) && !byName.has(name) ? fact.flow.bindings[name] : undefined;
-          if (!binding) targets.add(file + SEPARATOR + name);
-          else { const target = resolve(file, binding); if (target) for (const id of this.exported(target, binding.name, new Set())) targets.add(id); }
+          if (!binding) { targets.add(file + SEPARATOR + name); sure.add(file + SEPARATOR + name); continue; }
+          this.guesses.clear();
+          for (const id of this.behindBinding(file, binding, new Set())) { targets.add(id); if (!this.guesses.has(id)) sure.add(id); }
         }
-        targets.delete(from);
-        if (targets.size) this.uses.set(from, [...targets]);
+        targets.delete(from); sure.delete(from);
+        if (!targets.size) continue;
+        const all = [...targets];
+        this.reaches.set(from, all);
+        if (sure.size) this.uses.set(from, sure.size === all.length ? all : [...sure]);
+        if (sure.size !== all.length) this.loose.set(from, new Set(all.filter(id => !sure.has(id))));
       }
     }
-    for (const [from, targets] of this.uses) for (const target of targets) { const list = this.usedBy.get(target); if (list) list.push(from); else this.usedBy.set(target, [from]); }
+    this.guesses.clear();
+    for (const [from, targets] of this.reaches) for (const target of targets) { const list = this.usedBy.get(target); if (list) list.push(from); else this.usedBy.set(target, [from]); }
   }
 
   private definition(id: string) {
@@ -241,6 +274,19 @@ export class UseGraph {
     return file && !file.flow && id.endsWith(SEPARATOR) ? file.fingerprint ?? "" : "";
   }
 
+  /** The definitions behind an import. In Python the imported name may be a module instead. */
+  private behindBinding(file: string, binding: Binding, seen: Set<string>): string[] {
+    const target = this.resolve(file, binding), python = this.facts.get(file)?.flow?.modules;
+    if (binding.maybe && !(target && this.offers(target, binding.name, new Set()))) return [];
+    if (target) return this.exported(target, binding.name, seen);
+    if (!python) return [];
+    // `import os.path`: `path` is a name in `os`, not a file.
+    const cut = binding.specifier.lastIndexOf("."), above = cut > 0 && !/^\.*$/.test(binding.specifier.slice(0, cut)) ? { ...binding, specifier: binding.specifier.slice(0, cut), name: `${binding.specifier.slice(cut + 1)}${binding.name === "*" ? "" : `.${binding.name}`}` } : undefined;
+    if (above && this.resolve(file, above)) return this.behindBinding(file, above, seen);
+    if (binding.name === "*") return [];
+    const [head, ...rest] = binding.name.split("."), inner = this.resolve(file, { ...binding, specifier: /\.$/.test(binding.specifier) ? binding.specifier + head : `${binding.specifier}.${head}` });
+    return inner ? this.exported(inner, rest.join(".") || "*", seen) : [];
+  }
   /** The definitions behind an exported name. Unknown names stand for the whole file, because missing a use is worse than naming one too many. */
   private exported(file: string, name: string, seen: Set<string>): string[] {
     const key = file + SEPARATOR + name, flow = this.facts.get(file)?.flow;
@@ -248,30 +294,39 @@ export class UseGraph {
     seen.add(key);
     if (!flow) return [file + SEPARATOR];
     if (name === "") return lookup(flow).byName.has("") ? [file + SEPARATOR] : [];
-    const everything = () => [...flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name), ...Object.values(flow.exports).flatMap(item => typeof item === "string" ? [] : follow(item)), ...flow.stars.flatMap(star => follow({ ...star, name: "*" }))];
-    const follow = (item: Binding): string[] => { const target = this.resolve(file, item); return target ? this.exported(target, item.name, seen) : []; };
+    const guess = (ids: string[]) => { for (const id of ids) this.guesses.add(id); return ids; };
+    const everything = () => guess(flow.modules ? flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name) : [...flow.definitions.filter(item => !item.name.includes(".")).map(item => file + SEPARATOR + item.name), ...Object.values(flow.exports).flatMap(item => typeof item === "string" ? [] : follow(item)), ...flow.stars.flatMap(star => follow({ ...star, name: "*" }))]);
+    const follow = (item: Binding): string[] => { if (flow.modules) return this.behindBinding(file, item, seen); const target = this.resolve(file, item); return target ? this.exported(target, item.name, seen) : []; };
     if (name === "*") return everything();
     // `m.one`, where `m` is itself passed on as a whole module. Otherwise the part belongs to `m`.
     const dot = name.indexOf(".");
-    if (dot > 0) { const head = this.wholeModule(file, name.slice(0, dot), new Set()); return this.exported(head ?? file, head ? name.slice(dot + 1) : name.slice(0, dot), seen); }
+    if (dot > 0) { const head = this.wholeModule(file, name.slice(0, dot), new Set()), more = this.others(file, name.slice(0, dot)).flatMap(item => { const target = item.name === "*" ? this.resolve(file, item) : undefined; return target ? this.exported(target, name.slice(dot + 1), seen) : []; }); if (more.length) return [...more, ...this.exported(head ?? file, head ? name.slice(dot + 1) : name.slice(0, dot), seen)]; return this.exported(head ?? file, head ? name.slice(dot + 1) : name.slice(0, dot), seen); }
     const stated = Object.hasOwn(flow.exports, name) ? flow.exports[name] : undefined;
-    if (stated !== undefined && typeof stated !== "string") return follow(stated);
+    const others = this.others(file, name).flatMap(follow);
+    if (stated !== undefined && typeof stated !== "string") return [...follow(stated), ...others];
     const local = stated ?? name;
-    if (lookup(flow).byName.has(local)) return [file + SEPARATOR + local];
+    if (lookup(flow).byName.has(local)) return [file + SEPARATOR + local, ...others];
     if (Object.hasOwn(flow.bindings, local) && stated !== undefined) return follow(flow.bindings[local]);
     const passed = flow.stars.flatMap(star => { const target = this.resolve(file, star); return target && this.offers(target, name, new Set()) ? this.exported(target, name, seen) : []; });
-    return passed.length ? passed : everything();
+    if (passed.length || !flow.modules) return passed.length ? passed : everything();
+    const inner = this.besides(file, name);
+    if (inner) return this.exported(inner, "*", seen);
+    // A name that no statement defines was made while the file loaded, or is asked for through `__getattr__`. Names such as `__file__` are always there.
+    return /^__\w+__$/.test(name) ? [] : ["", "__getattr__"].filter(item => lookup(flow).byName.has(item)).map(item => file + SEPARATOR + item);
   }
+  private others(file: string, name: string): Binding[] { const list = this.facts.get(file)?.flow?.others; return list && Object.hasOwn(list, name) ? list[name] : []; }
+  /** `a.b` of a package `a` may be the module `b` in its folder. */
+  private besides(file: string, name: string): string | undefined { return /(?:^|\/)__init__\.pyi?$/.test(file) ? this.resolve(file, { specifier: `.${name}`, line: 1 }) : undefined; }
   /** The file that a name stands for, when it stands for a module as a whole. */
   private wholeModule(file: string, name: string, seen: Set<string>): string | undefined {
     const flow = this.facts.get(file)?.flow;
     if (!flow || seen.has(file)) return undefined;
     seen.add(file);
     const stated = Object.hasOwn(flow.exports, name) ? flow.exports[name] : undefined, item = typeof stated === "string" ? Object.hasOwn(flow.bindings, stated) ? flow.bindings[stated] : undefined : stated;
-    if (item) { const target = this.resolve(file, item); return !target ? undefined : item.name === "*" ? target : this.wholeModule(target, item.name, seen); }
+    if (item) { const target = this.resolve(file, item) ?? (flow.modules && item.name !== "*" ? this.resolve(file, { ...item, specifier: /\.$/.test(item.specifier) ? item.specifier + item.name : `${item.specifier}.${item.name}` }) : undefined); if (flow.modules && target && target === this.resolve(file, { ...item, specifier: /\.$/.test(item.specifier) ? item.specifier + item.name : `${item.specifier}.${item.name}` })) return target; return !target ? undefined : item.name === "*" ? target : this.wholeModule(target, item.name, seen); }
     if (stated !== undefined || lookup(flow).byName.has(name)) return undefined;
     for (const star of flow.stars) { const target = this.resolve(file, star), found = target && this.wholeModule(target, name, seen); if (found) return found; }
-    return undefined;
+    return flow.modules ? this.besides(file, name) : undefined;
   }
   private offers(file: string, name: string, seen: Set<string>): boolean {
     const flow = this.facts.get(file)?.flow;
@@ -280,14 +335,39 @@ export class UseGraph {
     return Object.hasOwn(flow.exports, name) || flow.definitions.some(item => item.name === name) || flow.stars.some(star => { const target = this.resolve(file, star); return target !== undefined && this.offers(target, name, seen); });
   }
 
-  /** Every definition that uses this one, nearest first. `distance` 1 names it directly. */
-  usersOf(file: string, name: string): CodeUser[] {
+  /** Whether uses in this file are followed, and the file could be read completely. */
+  follows(file: string): boolean { const fact = this.facts.get(file); return Boolean(fact?.flow) && !fact!.problem; }
+  /** For a language of classes, where files of one package need no import: which parts of this file use a part of which other file. */
+  across(file: string): Array<{ from: string; line: number; target: string; name: string }> {
+    const flow = this.facts.get(file)?.flow;
+    if (!flow?.classes) return [];
+    return flow.definitions.flatMap(({ name: from, line }) => (this.uses.get(file + SEPARATOR + from) ?? []).flatMap(id => { const [target, name] = id.split(SEPARATOR); return target === file ? [] : [{ from, line, target, name }]; }));
+  }
+  /** The names of the definitions in a file. */
+  definedIn(file: string): string[] { return (this.facts.get(file)?.flow?.definitions ?? []).map(item => item.name).filter(Boolean); }
+  isUsed(file: string, name: string): boolean { return this.usedBy.has(file + SEPARATOR + name); }
+  fileOf(file: string, reference: { specifier: string; line: number }): string | undefined { return this.resolve(file, reference); }
+  /** The definitions that an exported name stands for, as `file\0name`. */
+  behind(file: string, name: string): string[] { return this.exported(file, name, new Set()); }
+  /** Files whose users may be out of sight: nothing here imports them, another file passes them on, or a file whose uses are not followed imports them. */
+  openFiles(): Set<string> {
+    const imported = new Set<string>(), open = new Set<string>();
+    for (const [file, fact] of this.facts) {
+      for (const reference of fact.imports) { const target = this.resolve(file, reference); if (target) (this.follows(file) ? imported : open).add(target); }
+      if (fact.flow) for (const passed of [...fact.flow.stars, ...Object.values(fact.flow.exports).filter(item => typeof item !== "string")]) { const target = this.resolve(file, passed); if (target) open.add(target); }
+    }
+    for (const file of this.facts.keys()) if (!imported.has(file)) open.add(file);
+    return open;
+  }
+
+  /** Every definition that uses this one, nearest first, and then those that only could. `distance` 1 names it directly. */
+  usersOf(file: string, name: string, most = MAX_USERS): CodeUser[] {
     const start = file + SEPARATOR + name, distance = new Map([[start, 0]]), queue = [start], found: CodeUser[] = [];
-    for (let at = 0; at < queue.length && found.length < MAX_USERS; at += 1) for (const user of this.usedBy.get(queue[at]) ?? []) {
-      if (distance.has(user)) continue;
+    for (const maybe of [false, true]) for (let at = 0; at < queue.length && found.length < most; at += 1) for (const user of this.usedBy.get(queue[at]) ?? []) {
+      if (distance.has(user) || !maybe && this.loose.get(user)?.has(queue[at])) continue;
       distance.set(user, distance.get(queue[at])! + 1); queue.push(user);
       const [path, symbol] = user.split(SEPARATOR);
-      found.push({ path, symbol, line: this.definition(user)?.line ?? 1, distance: distance.get(user)! });
+      found.push({ path, symbol, line: this.definition(user)?.line ?? 1, distance: distance.get(user)!, ...(maybe ? { maybe } : {}) });
     }
     return found;
   }
@@ -298,16 +378,16 @@ export class UseGraph {
    */
   relies(): Map<string, string> {
     const summary = new Map<string, string>(), order = new Map<string, number>(), low = new Map<string, number>(), stack: string[] = [], waiting = new Set<string>();
-    for (const root of this.uses.keys()) {
+    for (const root of this.reaches.keys()) {
       if (order.has(root)) continue;
       const work: Array<{ id: string; next: number }> = [{ id: root, next: 0 }];
       while (work.length) {
-        const top = work[work.length - 1], targets = this.uses.get(top.id) ?? [];
+        const top = work[work.length - 1], targets = this.reaches.get(top.id) ?? [];
         if (top.next === 0) { order.set(top.id, order.size); low.set(top.id, order.get(top.id)!); stack.push(top.id); waiting.add(top.id); }
         if (top.next < targets.length) {
           const target = targets[top.next]; top.next += 1;
           // A definition that uses nothing else is summed up by its own digest.
-          if (!this.uses.has(target)) continue;
+          if (!this.reaches.has(target)) continue;
           if (!order.has(target)) work.push({ id: target, next: 0 });
           else if (waiting.has(target)) low.set(top.id, Math.min(low.get(top.id)!, order.get(target)!));
           // The first visit is told by `next` being 0, so a node is only entered once.
@@ -317,9 +397,9 @@ export class UseGraph {
         const parent = work[work.length - 1];
         if (parent) low.set(parent.id, Math.min(low.get(parent.id)!, low.get(top.id)!));
         if (low.get(top.id) !== order.get(top.id)) continue;
-        const circle = stack.splice(stack.indexOf(top.id)), inside = new Set(circle);
+        const circle = stack.splice(stack.lastIndexOf(top.id)), inside = new Set(circle);
         circle.forEach(id => waiting.delete(id));
-        const outside = new Set(circle.flatMap(id => this.uses.get(id) ?? []).filter(id => !inside.has(id)).map(id => summary.get(id) ?? this.print(id)));
+        const outside = new Set(circle.flatMap(id => this.reaches.get(id) ?? []).filter(id => !inside.has(id)).map(id => summary.get(id) ?? this.print(id)));
         const value = digest([...circle.map(id => this.print(id)).sort(), ...[...outside].sort()].join("\n"));
         circle.forEach(id => summary.set(id, value));
       }
@@ -328,7 +408,7 @@ export class UseGraph {
     for (const [file, fact] of this.facts) {
       if (!fact.flow) continue;
       const own = file + SEPARATOR, used = new Set<string>();
-      for (const item of lookup(fact.flow).busy) for (const id of this.uses.get(own + item.name) ?? []) if (!id.startsWith(own)) used.add(summary.get(id) ?? this.print(id));
+      for (const item of lookup(fact.flow).busy) for (const id of this.reaches.get(own + item.name) ?? []) if (!id.startsWith(own)) used.add(summary.get(id) ?? this.print(id));
       if (used.size) result.set(file, digest([...used].sort().join("\n")));
     }
     return result;

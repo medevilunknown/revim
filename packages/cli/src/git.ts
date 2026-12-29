@@ -1,6 +1,7 @@
 // Reads an earlier version of the project out of Git. Nothing is checked out, and no hook or filter runs.
 import { execFileSync } from "node:child_process";
-import { MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, isConfigFile, isFormat, isIgnoredPath, isLanguageFile, languageSet, type LanguageSet, type SourceInput } from "@revim/analyzer";
+import { createHash } from "node:crypto";
+import { MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SETTINGS_BYTES, MAX_SETTINGS_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, isConfigFile, isFormat, isIgnoredPath, isLanguageFile, isSettingsFile, languageSet, type LanguageSet, type SourceInput } from "@revim/analyzer";
 
 /** Settings in a project's own Git configuration can name programs to run, so the ones that could apply are switched off. */
 export const SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "--no-pager", "--no-optional-locks"];
@@ -26,8 +27,30 @@ export function resolveRevision(root: string, name: string): Revision {
 }
 export const headCommit = (root: string): string | undefined => { try { return resolveRevision(root, "HEAD").commit; } catch { return undefined; } };
 
+/** A file in a commit. The id follows from the content, so equal ids mean equal files. */
+export interface Blob { path: string; id: string }
+export const sameContent = (blob: Blob, content: Buffer): boolean => createHash(blob.id.length === 64 ? "sha256" : "sha1").update(`blob ${content.length}\0`).update(content).digest("hex") === blob.id;
+export function readBlobs(root: string, blobs: Blob[]): SourceInput[] {
+  if (!blobs.length) return [];
+  const output = git(root, ["cat-file", "--batch"], `${blobs.map(item => item.id).join("\n")}\n`);
+  let at = 0;
+  return blobs.map(({ path }) => {
+    const end = output.indexOf(10, at), size = Number(output.subarray(at, end).toString().split(" ")[2]);
+    if (!Number.isInteger(size)) throw new Error(`Git could not read ${path}`);
+    at = end + size + 2;
+    return { path, content: output.subarray(end + 1, end + 1 + size).toString("utf8") };
+  });
+}
+/** Which of these files the project keeps out of Git. */
+export function ignoredFiles(root: string, paths: string[]): Set<string> {
+  if (!paths.length) return new Set();
+  // Git answers "none" with a failure, so an empty line of its own is not an error here.
+  try { return new Set(git(root, ["check-ignore", "-z", "--stdin"], paths.join("\0")).toString().split("\0")); } catch { return new Set(); }
+}
+
 /** Source files as they were in a commit, with the same limits as a normal scan. */
-export function sourcesAt(root: string, commit: string): { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; languages: LanguageSet } {
+export function sourcesAt(root: string, commit: string): { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; languages: LanguageSet; settings: Blob[] } {
+  const settings: Blob[] = [];
   const wanted: Array<{ path: string; id: string; config: boolean }> = [];
   let sourceCount = 0, formatCount = 0, configCount = 0, truncated = false;
   const entries = git(root, ["ls-tree", "-r", "-l", "-z", commit]).toString().split("\0");
@@ -40,21 +63,12 @@ export function sourcesAt(root: string, commit: string): { sources: SourceInput[
     const path = match[4], config = isConfigFile(path.slice(path.lastIndexOf("/") + 1));
     if (isIgnoredPath(path)) continue;
     const language = config ? undefined : languages.of(path);
+    if (!language && settings.length < MAX_SETTINGS_FILES && Number(match[3]) <= MAX_SETTINGS_BYTES && isSettingsFile(path)) settings.push({ path, id: match[2] });
     if (!config && !language) continue;
     if (isFormat(language)) { if (++formatCount > MAX_FORMAT_FILES) continue; wanted.push({ path, id: match[2], config }); continue; }
     if (config ? ++configCount > MAX_CONFIG_FILES : ++sourceCount > MAX_SOURCE_FILES) { truncated ||= !config; continue; }
     wanted.push({ path, id: match[2], config });
   }
-  const result = { sources: [] as SourceInput[], configFiles: [] as SourceInput[], truncated, languages };
-  if (!wanted.length) return result;
-  const output = git(root, ["cat-file", "--batch"], `${wanted.map(item => item.id).join("\n")}\n`);
-  let at = 0;
-  for (const { path, config } of wanted) {
-    const end = output.indexOf(10, at);
-    const size = Number(output.subarray(at, end).toString().split(" ")[2]);
-    if (!Number.isInteger(size)) throw new Error(`Git could not read ${path}`);
-    (config ? result.configFiles : result.sources).push({ path, content: output.subarray(end + 1, end + 1 + size).toString("utf8") });
-    at = end + size + 2;
-  }
-  return result;
+  const files = readBlobs(root, wanted), of = (config: boolean) => files.filter((_, at) => wanted[at].config === config);
+  return { sources: of(false), configFiles: of(true), truncated, languages, settings };
 }

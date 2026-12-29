@@ -3,13 +3,15 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { costLine, HARNESS_PRESETS, INTENTS, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, isVisionSigned, visionReport, type Intent, type ToolState } from "@revim/core";
+import { checkWork, compareScenarios, scenarioLines, costLine, summarizeCosts, totalLine, GraphIndex, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, isVisionSigned, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
 import { describeRun, harnessDigest } from "./runner.js";
-import { belongsInside, defaultImage, findSandbox } from "./sandbox.js";
+import { agentAccess, belongsInside, defaultImage, findSandbox, withAgents } from "./sandbox.js";
 import { MapStore, projectLanguages } from "./store.js";
+import { toolRegistry } from "./detect.js";
+import { checkUpdates, describeUpdates } from "./updates.js";
 
 declare const REVIM_VERSION: string;
 
@@ -42,22 +44,30 @@ const HELP = `Revim: see what your AI builds.
                                            Draw one Mend program from what its compiler knows, written by: anvil graph file.mend
   revim edit <edits.json|-> [folder]       Apply a list of map edits. - reads standard input
   revim gaps [folder]                      List requirements and what nobody has confirmed
-  revim costs [folder]                     List what the project costs, each amount with its source and date
+  revim costs [folder]                     List what the project costs, each amount with its source and date, and what adds up. Scenarios show what it would cost with other quantities
+  revim memory [folder]                    List what was decided and learned, and which of it still counts
   revim changes [--since <commit>] [--until <commit>] [--json] [folder]
                                            Say what changed in the code since a commit (default: the last one)
   revim outline [part] [--folder <folder>] Print the whole map as short text: every file, what it is and what it uses
   revim context <part> [--do <text>] [--intent <name>] [folder]
                                            Print focused context for an agent. Names no secrets, holds no source code
   revim import <report> [folder]           Add a SARIF, JUnit XML or stack trace report to the map
+  revim inspect [folder]                   List what nothing uses, what needs itself to load and what exists twice.
+                                           Reads TypeScript and JavaScript. The results also show on the map
   revim tools [--all] [--json] [--map] [--computer] [folder]
                                            Show the agents, tools and checks around the project, and what to keep or add.
                                            --map draws them in engineering.revim; --computer includes tools only this computer has
+  revim updates [--json] [folder]          Ask GitHub whether the tools found around the project have a newer version, a security
+                                           notice or no maintainer. Uses the internet, and only when you run it
   revim harness [add <name>] [folder]      List chains of agents and checks, or add one: ${HARNESS_PRESETS.map(item => item.id).join(", ")}
   revim run <harness> [--do <text>] [--here] [--show] [--approve <code>]
-            [--sandbox [--image <name>] [--install]] [folder]
+            [--sandbox [--image <name>] [--install]
+             [--agent-image <name> [--reach <hosts>] [--pass <variables>]]] [folder]
                                            Show the exact commands of a harness and run them after you agree.
                                            --sandbox runs its checks in Docker without network, your files or your settings;
-                                           --install first gets the npm packages they need
+                                           --install first gets the npm packages they need;
+                                           --agent-image runs its agents in Docker too. They reach only the hosts of --reach
+                                           and see only the variables of --pass
   revim languages [--json] [folder]        List every language Revim reads and how far, with those a project describes itself
   revim languages --check <file.json> [sample]
                                            Check a language description and show what it reads in a sample file
@@ -83,7 +93,7 @@ function readOptions<V extends string, F extends string>(args: string[], values:
 
 /** What the editor asks for, in a process of its own so that a large project never blocks VS Code. One JSON answer on standard output. */
 function bridge(root: string, action: string): void {
-  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}") as { map?: string; since?: string; references?: unknown; objective?: unknown; preset?: string; file?: string };
+  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}") as { map?: string; since?: string; references?: unknown; objective?: unknown; preset?: string; file?: string; id?: string; request?: string; nodeId?: string; report?: AgentReport };
   const store = new MapStore(root);
   const answer = ((): unknown => {
     switch (action) {
@@ -97,6 +107,10 @@ function bridge(root: string, action: string): void {
       case "harness": return store.addHarness(String(input.preset));
       case "changes": { const { from, changeset, after } = store.changes(); const names = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.title])); return { text: `Since ${from.commit.slice(0, 7)} ${from.subject}:\n${describeChangeset(changeset, { nameOf: id => names.get(id) ?? id, limit: 40, code: false })}` }; }
       case "select": store.share(input.references, input.objective); return {};
+      case "work-start": return { id: store.startTask(String(input.request).replace(/\s+/g, " ").trim(), "Claude Code", String(input.request)).id };
+      case "work-drop": store.dropTask(String(input.id)); return {};
+      case "work-finish": { const { task, document } = store.finish(input.id, input.map, input.report); return { lines: checkWork(task.changeset!, new GraphIndex(document), input.nodeId) }; }
+      case "inspect": { const { findings, omitted } = store.inspect(input.map); return { found: findings.length + omitted }; }
       case "import": return store.importReport(fs.readFileSync(String(input.file), "utf8")).map(run => ({ tool: run.tool, findings: run.findings.length, placed: run.findings.filter(item => item.path).length, passed: run.passed }));
       default: throw new Error(`Unknown request ${action}`);
     }
@@ -159,16 +173,33 @@ function tools(rest: string[]): void {
   if (!options.all) console.log("\n--all also lists tools that were not found. Tools were found by name; none was started.");
 }
 
+async function updates(rest: string[]): Promise<void> {
+  const { options, positional } = readOptions(rest, [], ["json"]);
+  // Only descriptions that come with Revim are looked up. A project's own could name an address of its choice.
+  const known = new Set(toolRegistry().map(tool => tool.id));
+  const found = new MapStore(positional[0] ?? process.cwd()).tools().statuses.filter(item => (item.state === "in-project" || item.state === "installed") && known.has(item.tool.id)).map(item => item.tool);
+  if (!found.length) { console.log("None of the tools that Revim knows was found here."); return; }
+  if (!options.json) console.log(`Asking GitHub about ${found.length} ${found.length === 1 ? "tool" : "tools"}. GitHub sees your internet address and which tools you ask about, and nothing about the project.\n`);
+  const result = await checkUpdates(found);
+  console.log(options.json ? JSON.stringify(result, null, 2) : describeUpdates(result));
+}
+
 async function run(rest: string[]): Promise<void> {
-  const { options, positional } = readOptions(rest, ["do", "approve", "image"], ["here", "show", "sandbox", "install"]);
+  const { options, positional } = readOptions(rest, ["do", "approve", "image", "agent-image", "reach", "pass"], ["here", "show", "sandbox", "install"]);
   if (!positional[0]) throw new Error("Name a harness. List them with: revim harness");
   const store = new MapStore(positional[1] ?? process.cwd()), harness = store.harness(positional[0]);
   const objective = options.do ?? "", where = options.here ? "here" as const : "copy" as const;
   if (!options.sandbox && (options.image !== undefined || options.install)) throw new Error("--image and --install belong to --sandbox");
+  if (!options.sandbox && options["agent-image"] !== undefined) throw new Error("--agent-image, --reach and --pass belong to --sandbox");
+  if (options["agent-image"] === undefined && (options.reach !== undefined || options.pass !== undefined)) throw new Error("--reach and --pass need --agent-image, the image that contains the agent");
   if (options.sandbox && options.here) throw new Error("A sandbox always works on a separate copy, so it cannot be combined with --here");
   const programs = harness.steps.flatMap(node => node.step && belongsInside(node.step) && Array.isArray(node.step.run) ? [String(node.step.run[0])] : []);
-  if (options.sandbox && !programs.length) throw new Error("This harness has no checks that run project code, so there is nothing to put in a sandbox");
-  const sandbox = options.sandbox ? findSandbox(options.image ?? defaultImage(programs), options.install === true) : undefined;
+  const asked = harness.steps.flatMap(node => node.step?.type === "agent" && Array.isArray(node.step.run) ? [String(node.step.run[0])] : []), agentImage = options["agent-image"];
+  if (agentImage !== undefined && !asked.length) throw new Error("This harness has no agent, so --agent-image has nothing to do");
+  const access = agentImage === undefined ? undefined : agentAccess(asked, options.reach, options.pass);
+  if (options.sandbox && !programs.length && !access) throw new Error("This harness has no checks that run project code, so there is nothing to put in a sandbox");
+  const found = options.sandbox ? findSandbox(options.image ?? defaultImage(programs), options.install === true) : undefined;
+  const sandbox = found && access ? withAgents(found, agentImage!, access) : found;
   const digest = harnessDigest(harness, objective, where, sandbox);
   console.log(describeRun(harness, objective, where, sandbox));
   if (options.show) { console.log(`\nNothing ran. To run exactly this without a question, for example from a schedule: --approve ${digest}`); return; }
@@ -196,6 +227,7 @@ async function main(args: string[]): Promise<void> {
   if (command === "bridge") { bridge(rest[0], rest[1]); return; }
   if (command === "tools") { tools(rest); return; }
   if (command === "run") { await run(rest); return; }
+  if (command === "updates") { await updates(rest); return; }
   if (command === "harness") {
     const adding = rest[0] === "add", folder = rest[adding ? 2 : 0] ?? process.cwd();
     const store = new MapStore(folder);
@@ -258,6 +290,12 @@ async function main(args: string[]): Promise<void> {
     console.log("Kept in .revim on this computer. Git ignores that folder.");
     return;
   }
+  if (command === "inspect") {
+    const { findings, omitted, limits } = new MapStore(rest[0] ?? process.cwd()).inspect();
+    for (const item of findings) console.log(`${item.path}:${item.line}  ${item.name}. ${item.text}`);
+    console.log(`${findings.length ? `\n${findings.length + omitted} to look at. They also show on the map` : "Nothing stood out"}. ${limits}`);
+    return;
+  }
   if (command === "gaps") {
     const { document } = new MapStore(rest[0] ?? process.cwd()).read(), { vision, requirements } = visionReport(document);
     console.log(vision ? `Goal${vision.approval === "suggested" ? " (suggested, not approved)" : isVisionSigned(document, vision) ? "" : " (marked as approved, not verified here)"}: ${vision.statement}` : "No vision is recorded yet.");
@@ -272,6 +310,22 @@ async function main(args: string[]): Promise<void> {
     const { document } = new MapStore(rest[0] ?? process.cwd()).read(), costs = document.costs ?? [];
     if (!costs.length) console.log("No costs are recorded yet. That does not mean the project is free to run. Add them in the map's Vision panel.");
     for (const cost of costs) console.log(costLine(document, cost, new Date()));
+    const { totals, leftOut, advice } = summarizeCosts(document);
+    if (totals.length) console.log(`\nTogether\n${totals.map(total => `  ${totalLine(total)}`).join("\n")}`);
+    if (leftOut.length) console.log(`\nNot counted\n${leftOut.map(item => `  ${item.title}: ${item.why}`).join("\n")}`);
+    if (advice.length) console.log(`\nTo look at\n${advice.map(item => `  ${item}`).join("\n")}`);
+    const { results, lowest } = compareScenarios(document);
+    if (results.length) console.log(`\nWhat if. Quantities are assumptions, amounts are the recorded ones\n${results.map(result => scenarioLines(result).map((line, index) => `${index ? "    " : "  "}${line}`).join("\n")).join("\n")}`);
+    if (lowest) console.log(`  Lowest: ${results.find(result => result.id === lowest)!.title}`);
+    return;
+  }
+  if (command === "memory") {
+    const { document } = new MapStore(rest[0] ?? process.cwd()).read(), index = new GraphIndex(document), notes = document.memory ?? [];
+    if (!notes.length) console.log("Nothing is recorded yet. Add a decision, a rule or something you learned in the map's Vision panel.");
+    for (const state of Object.keys(MEMORY_STATES) as MemoryState[]) {
+      const found = notes.filter(note => memoryStatus(index, note).state === state);
+      if (found.length) console.log(`${MEMORY_STATES[state].label}\n${found.map(note => `  ${memoryLine(index, note)}`).join("\n")}`);
+    }
     return;
   }
   if (command === "edit") {
@@ -311,7 +365,7 @@ async function main(args: string[]): Promise<void> {
   if (paths.length > 1) throw new Error("Provide at most one workspace folder.");
   const result = new MapStore(paths[0] ?? process.cwd()).refresh({ force });
   console.log(`${result.changed ? "Created" : "Already up to date:"} ${result.file}`);
-  console.log(`Analyzed ${result.files} source files; found ${result.imports} import relationships.`);
+  console.log(`Analyzed ${result.files} source files; found ${result.imports} import relationships${result.unimported ? ` and ${result.unimported} between files that use each other without an import` : ""}.`);
   if (result.warning) console.log(`\nWarning: ${result.warning}\n`);
   result.summary.forEach(line => console.log(line));
   if (result.truncated) console.log(`Analysis was limited to the first ${MAX_SOURCE_FILES} files.`);
