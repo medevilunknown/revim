@@ -65,7 +65,7 @@ test("generated, minified and vendored files are left out, ordinary code is not"
   for (const name of ["admin.js", "x/config.dart", "flag.dart", "x/app.config.dart"]) assert.equal(isGeneratedCode(name, ""), false, name);
   assert.ok(isGeneratedCode("viewer.js", "a=1;".repeat(3000)));
   assert.equal(isGeneratedCode("data.js", `export const picture = "${"x".repeat(6000)}";\n${"const a = 1;\n".repeat(400)}`), false, "one long line is not minified code");
-  for (const path of ["ios/Flutter/ephemeral/a.dart", ".testsprite/runs/1/code.py", "ios/Pods/x.swift", "app/.dart_tool/x.dart"]) assert.ok(isIgnoredPath(path), path);
+  for (const path of ["ios/Flutter/ephemeral/a.dart", ".testsprite/runs/1/code.py", "ios/Pods/x.swift", "app/ios/.symlinks/plugins/camera/lib/camera.dart", "app/.dart_tool/x.dart"]) assert.ok(isIgnoredPath(path), path);
 });
 
 test("pages carry their address, and generic names carry their folder", () => {

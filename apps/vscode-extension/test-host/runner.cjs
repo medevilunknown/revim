@@ -168,6 +168,18 @@ exports.run = async () => {
     agent('edit', path.join(folder.uri.fsPath, 'edits.json'), folder.uri.fsPath);
     await eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelector('.stage').textContent.includes('Renamed by an agent')`)), 'agent edit appears on the canvas');
     checks.push('An edit made outside VS Code by the agent server appears on the open canvas');
+    // Flutter links each app to a shared cache of plugins. VS Code follows such links, and thousands of files behind them are not this project's.
+    const beyond = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'revim-beyond-')), link = path.join(folder.uri.fsPath, 'linked');
+    try {
+      for (let at = 0; at < 5100; at += 100) await Promise.all(Array.from({ length: 100 }, (_, more) => fs.writeFile(path.join(beyond, `f${at + more}.ts`), `export const f${at + more} = 1;\n`)));
+      for (let at = 0; at < 1100; at += 100) await Promise.all(Array.from({ length: 100 }, async (_, more) => { const place = path.join(beyond, `p${at + more}`); await fs.mkdir(place); await fs.writeFile(path.join(place, 'package.json'), '{}'); }));
+      await fs.symlink(beyond, link, 'junction');
+      const said = () => canvas(({ evaluate }) => evaluate(`return document.querySelector('.status').textContent`));
+      await write('src/beside.ts', 'export const beside = 1;\n');
+      await eventually(() => graph().nodes.some(node => node.id === 'file:src/beside.ts'), `live updates go on beside a link out of the folder: ${await said()}`);
+      assert.match(await said(), /^Up to date/); assert.ok(!graph().nodes.some(node => node.id.startsWith('file:linked/')), 'nothing behind the link is on the map');
+      checks.push('A link to thousands of files outside the project does not pause live updates');
+    } finally { await fs.rm(link, { force: true }); await fs.rm(beyond, { recursive: true, force: true }); await fs.rm(path.join(folder.uri.fsPath, 'src/beside.ts'), { force: true }); }
     await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(folder.uri, '.revim'));
     await write('.revim/explanation.json', JSON.stringify({ protocolVersion: '1.0', title: 'From an agent', steps: [{ id: 'one', text: 'This is the entry point.', certainty: 'inferred', evidenceRefs: [], actions: [{ type: 'focus', nodeIds: ['file:src/main.ts'] }] }] }));
     await eventually(() => canvas(({ evaluate }) => evaluate(`const player = document.querySelector('.player'); return !player.hidden && player.textContent.includes('This is the entry point.')`)), 'explanation plays');

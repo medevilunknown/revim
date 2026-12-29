@@ -17,6 +17,17 @@ export async function isInside(root: vscode.Uri, uri: vscode.Uri): Promise<boole
   } catch { return false; }
 }
 
+/**
+ * Leaves out what lies behind a link that leads out of the folder. VS Code's search follows links, and such files are never read,
+ * so they must not use up the limits either. Each folder is looked up once.
+ */
+async function withoutOutside(root: vscode.Uri, uris: vscode.Uri[]): Promise<vscode.Uri[]> {
+  if (root.scheme !== "file") return uris;
+  const folders = [...new Set(uris.map(uri => path.dirname(uri.fsPath)))], inside = new Set<string>();
+  for (let index = 0; index < folders.length; index += 32) await Promise.all(folders.slice(index, index + 32).map(async folder => { if (await isInside(root, vscode.Uri.file(folder))) inside.add(folder); }));
+  return uris.filter(uri => inside.has(path.dirname(uri.fsPath)));
+}
+
 /** Descriptions of languages that the project brings itself. They are data, and are checked before use. */
 export async function projectLanguages(root: vscode.Uri): Promise<LanguageSet> {
   const folder = vscode.Uri.joinPath(root, LANGUAGE_FOLDER), files: SourceInput[] = [];
@@ -43,9 +54,9 @@ export class FolderAnalyzer {
   private constructor(private readonly folder: vscode.WorkspaceFolder) {}
 
   async run(previous: unknown, cancelled: () => boolean = () => false, progress?: (done: number, total: number) => void): Promise<Analysis | undefined> {
-    const find = (glob: string, limit: number) => vscode.workspace.findFiles(new vscode.RelativePattern(this.folder, glob), IGNORED_GLOB, limit + 1);
+    const find = async (glob: string, limit: number) => withoutOutside(this.folder.uri, await vscode.workspace.findFiles(new vscode.RelativePattern(this.folder, glob), IGNORED_GLOB, limit + 1));
     const languages = await projectLanguages(this.folder.uri);
-    const [found, configs, unread] = await Promise.all([find(languages.sourceGlob, MAX_SOURCE_FILES + MAX_FORMAT_FILES + MAX_UNREAD), find(CONFIG_GLOB, MAX_CONFIG_FILES), find(UNREAD_GLOB, MAX_UNREAD)]);
+    const [found, configs, unread] = await Promise.all([find(languages.sourceGlob, MAX_SOURCE_FILES + MAX_FORMAT_FILES + MAX_UNREAD), find(CONFIG_GLOB, MAX_CONFIG_FILES + MAX_UNREAD), find(UNREAD_GLOB, MAX_UNREAD)]);
     const place = (uri: vscode.Uri) => path.posix.relative(this.folder.uri.path, uri.path), formats = found.filter(uri => isFormat(languages.of(place(uri))));
     const files = found.filter(uri => !isFormat(languages.of(place(uri))));
     const truncated = files.length > MAX_SOURCE_FILES;
