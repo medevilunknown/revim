@@ -12,7 +12,7 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 | 1 Syntax | A real parser reads the file | TypeScript and JavaScript only, also inside Vue, Svelte and Astro. All others are read as text, with comments and strings set aside |
 | 2 Definitions | Functions, classes, modules and the like | Partly: mostly those at the top of a file |
 | 3 Links between files | An import leads to the file it names | Partly: see each language |
-| 4 Control and data flow | What calls what, and where values go | Partly, for TypeScript, JavaScript, Python, Java, Kotlin, Dart, C# and Go: which function, method or constant uses which other one, across files. Java, Kotlin, Dart, C# and Go also by the type of a value. The order of steps and the way of a value at run time are not followed |
+| 4 Control and data flow | What calls what, and where values go | Partly, for TypeScript, JavaScript, Python, Java, Kotlin, Dart, Rust, C# and Go: which function, method or constant uses which other one, across files. Java, Kotlin, Dart, Rust, C# and Go also by the type of a value. The order of steps and the way of a value at run time are not followed |
 | 5 Frameworks | Addresses that code serves | Partly, for common web frameworks |
 | 6 Particular concepts | Ownership, goroutines, GPU kernels, clocks and so on | Partly: recognised by keywords and marked as inferred. Never checked |
 | 7 Links to other languages | A page calls a server in another language, or code uses a table | Partly, and marked as inferred |
@@ -208,7 +208,7 @@ Revim reads 98 programming languages and 33 formats for layout, interfaces, infr
 - **Roc:** Roc is at version 0.1 and its syntax may change.
 - **Rocq:** Revim does not check proofs.
 - **RPG:** Only free-form code is read, not the older fixed columns.
-- **Rust:** Ownership, lifetimes and traits are recognised by their keywords, not checked. Macros are not expanded.
+- **Rust:** In Rust, uses are followed through modules, structs, enums, traits, functions, methods, fields and constants, by the type of a value. What is given to a macro is read, but what a macro writes is not, so parts made by a macro can be missed. Types from other crates are known by name only. Every feature counts as switched on. Ownership and lifetimes are not checked.
 - **Scala:** Hardware written with Chisel is recognised, but its circuit is not built.
 - **Shell:** Commands and paths built from variables are not followed.
 - **Solidity:** Gas and storage layout are not calculated. This is not a security review.
