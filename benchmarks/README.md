@@ -250,6 +250,25 @@ Measured on 29 December 2026 with `npm run benchmark:starts` on 24 public projec
 - For `package.json`, only the main file of a package is compared, not each extra one it offers. Main functions in Java, Kotlin, C#, C and Swift, and web applications, have no such tool here and were only tested with small samples.
 - Whether the explanation built on this helps a person was not measured.
 
+## Reviewing a change
+
+Measured on 29 December 2026 with `node scripts/bench/review.mjs <folder with projects>`. One fault is put into a real file by a plain text edit, and the review has to name it within two lines. The seven projects are axios, click, gin, httpx, javalin, koa and mini-redis. The rules were written and tuned on other projects.
+
+| Fault put in | Named |
+|---|---:|
+| A check with its refusal removed | 37 of 38 |
+| The handling of an error removed | 37 of 37 |
+| A warning silenced | 59 of 60 |
+| "And" turned into "or" in a rule about access | 3 of 5 |
+
+On ten projects that did inform the rules, the last one was named 31 of 42 times. Rules about access are recognized by their words, so one that says it in other words is missed.
+
+**Noise.** The same review of 495 real commits, 175 of them from the seven projects above, gave 44 findings in 32 commits and nothing in 463. None was put under "Look at this first". Before the last repair there were more: `click` had moved its tests to other files, and 26 findings called the old files weaker. That repair was made after seeing those commits.
+
+- Real commits come with no list of their faults. Nobody knows what the review missed there, and whether a finding deserved a look was judged only by the author of the rules.
+- Switched off protections, changed money figures and new packages were tested with small samples only.
+- The faults are simple. An agent that takes out a check while it rewrites the function around it is harder to catch.
+
 ## Agents with and without Revim
 
 **Prepared, not run (RB-10).** Nothing here says yet that Revim makes an agent better. `npm run benchmark:agents -- <TypeScript projects>` lists the questions and the highest price. With `--pay <USD>` it runs them with Claude Code, and stops before that amount could be passed.

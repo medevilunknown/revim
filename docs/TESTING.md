@@ -18,6 +18,7 @@ Specification deliverable 15. Results are in [DEVELOPMENT.md](DEVELOPMENT.md).
 | Which change was made | `npm run benchmark:changes -- <folders>` | Thousands of small random changes with a known answer |
 | Out-of-date notes | `npm run benchmark:memory -- <folders>` | Whether notes stop counting when their code changes |
 | Comparison with other tools | `scripts/bench/others/` | Which files use a definition, for Revim, GitNexus and Serena. The other tools are installed by hand |
+| Reviewing a change | `node scripts/bench/review.mjs <folder with projects>` | Whether the review names faults that were put into real code |
 | Changed lines that ran | `python3 scripts/bench/coverage.py <folder with coverage and diff-cover>` | Random edits to Python modules, against diff-cover |
 | Inspection | `npm run benchmark:inspect -- <folders>` | Unused code and circular imports against the TypeScript compiler |
 | Speed | `npm run benchmark` | Generated projects of 100, 500 and 2,000 files |

@@ -140,6 +140,14 @@ export function statedPurpose(content: string, line: number | undefined, comment
 
 export interface Masking { line: string[]; block?: [string, string]; quotes: string[]; triple?: string[] }
 /**
+ * Code nested thousands deep, as a program or an attacker can write it, is more than a parser can follow. One such file
+ * must not stop the reading of all others. Any other error is passed on.
+ */
+export function unlessTooDeep<T>(read: () => T, otherwise: () => T): T {
+  try { return read(); } catch (error) { if (error instanceof RangeError && /call stack/i.test(error.message)) return otherwise(); throw error; }
+}
+export const TOO_DEEP = "Nested too deeply to be read";
+/**
  * Replaces comments and string contents with spaces. Offsets and line breaks are preserved, so a match in the
  * masked text can be read back from the original.
  */

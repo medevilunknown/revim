@@ -1,5 +1,5 @@
 // Turns the difference between two maps into a few statements about the product, instead of a list of files.
-import { codeFact, describeCode, type CodeChange } from "./code.js";
+import { NOT_COMPARED, codeFact, describeCode, type CodeChange } from "./code.js";
 import { rangesText, type ChangedLines, type LineRange } from "./coverage.js";
 import { CELL, isCellEdge } from "./follow.js";
 import { GraphIndex } from "./graph.js";
@@ -7,6 +7,7 @@ import type { RevimCertainty, RevimDocument, RevimNode, RevimRelationship } from
 import { OWN_TESTS } from "./outline.js";
 import { PROGRAM_FUNCTION, abilityText } from "./programs.js";
 import { fileFingerprint, findRenames } from "./renames.js";
+import { reviewChanges, type CodeSignal, type ReviewFinding } from "./review.js";
 import { criterionTests, hash, requirementStatus, type RequirementState } from "./vision.js";
 
 type Graph = Pick<RevimDocument, "nodes" | "relationships">;
@@ -48,7 +49,7 @@ export interface PartChange {
   code?: CodeChange[];
 }
 /** Differences inside files, by path. `fingerprint` is the version of the file they lead to, so that they are not shown for a later one. */
-export type CodeByPath = Record<string, { fingerprint: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[]; /** What an imported coverage report says about its changed lines. */ ran?: ChangedLines; /** A settings file, which is not on the map, and what happened to it. */ settings?: PartChange["state"] }>;
+export type CodeByPath = Record<string, { fingerprint: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[]; /** What an imported coverage report says about its changed lines. */ ran?: ChangedLines; /** A settings file, which is not on the map, and what happened to it. */ settings?: PartChange["state"]; /** Where the later version refuses less, hides more or checks less. */ signals?: CodeSignal[] }>;
 /** A group on the map with changes in it. Groups nest the way the map does. */
 export interface ChangeArea { nodeId: string | null; title: string; kinds: ChangeKind[]; files: number; parts: PartChange[]; areas: ChangeArea[] }
 export interface RequirementEffect { id: string; title: string; state: RequirementState; effect: "check-again" | "link-lost" | "code-changed" | "relies-on-changed" }
@@ -68,6 +69,8 @@ export interface Changeset {
   /** What an imported coverage report says about the changed lines. Missing when it knows none of the changed files. */
   ran?: { importedAt: string; files: Array<{ nodeId: string; lines: number; missed: LineRange[] }>; /** Changed again after the report was made. */ outdated: string[] };
   requirements: RequirementEffect[];
+  /** What deserves a second look. Missing in comparisons made by an older Revim, or without the code. */
+  review?: ReviewFinding[];
   limits: string[];
 }
 
@@ -285,18 +288,21 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
   });
 
   parts.push(...settings);
+  // What was read in a file counts only for that version of it.
+  const currentCode: CodeByPath = Object.fromEntries(Object.entries(options.code ?? {}).filter(([path, item]) => item.settings || !index.nodes.has(`file:${path}`) || item.fingerprint === fileFingerprint(index.nodes.get(`file:${path}`)!)));
   const counts: Changeset["counts"] = {};
   for (const part of parts) for (const kind of new Set(part.facts.map(fact => fact.kind))) counts[kind] = (counts[kind] ?? 0) + 1;
   const limits = [
     ...(hasFingerprints(before) !== hasFingerprints(after) ? ["One of the two maps was written by an older Revim, so changes inside functions cannot be compared."] : []),
     ...(outdated ? [`${plural(outdated, "file")} changed again after this comparison was made. Compare again to see what is different inside.`] : []),
+    ...(parts.some(part => part.code?.some(item => item.note === NOT_COMPARED)) ? [`${some(parts.filter(part => part.code?.some(item => item.note === NOT_COMPARED)).map(part => part.path ?? part.title))}: nested too deeply to be read, so nothing is known about what changed inside.`] : []),
     ...(parts.some(part => part.code?.some(item => item.users?.length)) ? ["Uses were followed by name through functions, methods and imports. A value passed along at run time, or chosen by a name built in code, is not followed. \"Could\" means that a whole file was handed on as one value, or that a name was not found."] : []),
     ...(settings.length ? ["Settings and data files are not on the map. Revim does not know which code reads them, and compared them once, when you asked."] : []),
     ...(ran?.files.length ? [`Which lines ran comes from a coverage report imported on ${ran.importedAt.slice(0, 10)}. These files are as they were then; others may have changed. That a line ran does not mean that a test checks it.`] : []),
     ...(tests.length ? ["Tests were found by following imports. Revim has not run them."] : [])
   ];
   const files = new Set(parts.flatMap(part => part.path ? [part.path] : [])).size;
-  return { id: `changes-${hash(JSON.stringify(parts))}`, headline: headline(areas, files, parts.length), counts, files, areas, affected, tests, untested, ...(ran ? { ran } : {}), requirements, limits };
+  return { id: `changes-${hash(JSON.stringify(parts))}`, headline: headline(areas, files, parts.length), counts, files, areas, affected, tests, untested, ...(ran ? { ran } : {}), requirements, ...(options.code ? { review: reviewChanges({ areas, requirements }, currentCode, index) } : {}), limits };
 }
 
 function headline(areas: ChangeArea[], files: number, parts: number): string {

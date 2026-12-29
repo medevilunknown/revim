@@ -96,6 +96,10 @@ $project = $PWD.Path; if (!(Test-Path $HOME/revim)) { git clone https://github.c
 
 Choose **Explain this project**, or run `revim explain`. Revim says what the project is in its own words, where it starts, what its parts are and how they use each other, which files the others use most, what has no test, and which files to read first. It works without an AI, links to the lines behind it, and ends with what it cannot tell.
 
+### Review a change
+
+Compare with a commit, or run `revim review`. Revim puts what deserves a second look first: a rule about access that changed, a check that was taken out, a protection switched off, an error that is now ignored, a silenced warning, a weaker test, a changed price or fee, a new package. Each has its place, what it was and is, a possible effect, and a way to find out. It works by fixed rules on the code itself, without an AI, and does not use what an agent said about its work. It does not know what you asked for, so finding nothing does not mean that the change is right.
+
 ### See what could break
 
 Select any part and pick a question. Revim answers from the map itself, without an AI. The answer says what is at risk and which tests to run, and lists the lines of code behind it. Click one to open it.
@@ -208,6 +212,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, and one small real run in which one Claude Code session wrote and another reviewed |
 | Newer versions, security notices and archived projects among your tools | Works with `revim updates`, only when you run it. It asks GitHub |
 | Importing scanner, test and crash reports | Works for SARIF, JUnit XML and stack traces |
+| A review of a change by fixed rules | Works with `revim review`, beside the canvas and for agents. [Measured](benchmarks/README.md#reviewing-a-change) with faults put into real code and on real commits. It cannot see a wrong calculation or a missing feature |
 | Which changed lines ran in your tests | Works with `revim import` and a coverage report as LCOV or Cobertura XML. Revim does not run the tests itself |
 | Claude Code working in the chat | Tested with a stand-in in a real VS Code window, and with one small real task and a follow-up in Claude Code 2.1.337. Larger tasks have not been tried |
 | Your own AI inside Revim | Built, and tested with stand-in models only |

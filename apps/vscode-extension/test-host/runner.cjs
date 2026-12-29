@@ -549,6 +549,15 @@ exports.run = async () => {
     await canvas(async tools => { assert.ok(await tools.evaluate(`return Boolean(document.querySelector('.stage [data-change]'))`), 'the canvas marks the change'); await reveal(tools); await tools.press(main); await tools.press('.ask .chip');
       assert.ok(await tools.evaluate(`return !document.querySelector('.player').hidden && !document.querySelector('.in-past')`), 'a question asked while comparing is answered on the current map'); });
     checks.push('Comparing with the last commit shows what changed on the canvas and in words');
+    const gate = check => `export function open(user: { isAdmin: boolean }) {\n${check}  return 'open';\n}\n`;
+    await write('src/gate.ts', gate("  if (!user.isAdmin) throw new Error('no');\n")); git('add', 'src'); git('commit', '-qm', 'Gate');
+    await write('src/gate.ts', gate('')); await eventually(() => graph().nodes.some(node => node.id === 'file:src/gate.ts'), 'the new file is on the map');
+    await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
+    await panel('A check was taken out');
+    if (process.env.REVIM_HOST_SHOT) await fs.writeFile(`${process.env.REVIM_HOST_SHOT}.review.html`, await canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').innerHTML`)));
+    assert.deepEqual(await canvas(({ evaluate }) => evaluate(`const box = document.querySelector('.finding'); return [box.getAttribute('aria-label'), box.querySelector('del').textContent.includes('isAdmin')]`)), ['Look at this first: A check was taken out', true]);
+    await canvas(tools => pressText(tools, '.finding', 'gate.ts')); await panel('src/gate.ts');
+    checks.push('A review of the change names a check that was taken out, and leads to its part');
     await canvas(async tools => { await tools.press('[aria-label="More actions"]'); await pressText(tools, '.menu', 'Parts library (L)'); });
     await panel('tools described');
     await canvas(tools => pressText(tools, '.inspector', 'Open the Engineering Map'));

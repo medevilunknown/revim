@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import { OWN_TESTS, UNCONNECTED, type RevimClaim, type RevimEvidence, type RevimRelationship } from "@revim/core";
-import { digest, normalizeSourcePath, type GeneratedDocument, type LanguageAdapter, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
+import { TOO_DEEP, digest, normalizeSourcePath, unlessTooDeep, type GeneratedDocument, type LanguageAdapter, type Project, type RevimNode, type RouteReference, type SourceFacts, type SourceInput } from "./facts.js";
 import { coverageOf, isCodeImport, standsAlone } from "./coverage.js";
 import { addCells } from "./cells.js";
 import { addFeatureHierarchy, displayName, fileRole } from "./hierarchy.js";
@@ -62,7 +62,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
   for (const { path: file, content } of sources) {
     const earlier = cache.get(file);
     if (earlier?.content === content && (earlier.version ?? "") === set.version && !earlier.facts.problem) { facts.set(file, earlier.facts); continue; }
-    const current = languages.get(file)!.inspect(file, content);
+    const current = unlessTooDeep(() => languages.get(file)!.inspect(file, content), (): SourceFacts => ({ fingerprint: digest(content), imports: [], reexports: [], symbols: [], problem: { line: 1, message: TOO_DEEP } }));
     const usable = current.problem && earlier && !earlier.facts.problem ? earlier.facts : current;
     // While someone is mid-edit the last complete reading is truer than half a file.
     if (current.problem) options.problems?.push({ path: file, ...current.problem, usedEarlierVersion: usable !== current });
@@ -101,7 +101,7 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
       plane: "detected", certainty: "inferred", text: `Recognised by keywords: ${andMore(fact.concepts.map(item => `${item.name} (line ${item.line})`), 6)}.`,
       evidenceRefs: [...new Set(fact.concepts.slice(0, 6).map(item => record(`concept-site:${file}:${item.line}`, item.name, file, item.line)))]
     });
-    if (fact.problem) claims.push({ plane: "detected", certainty: "unknown", text: `Only partly read: syntax error at line ${fact.problem.line}.`, evidenceRefs: [] });
+    if (fact.problem) claims.push({ plane: "detected", certainty: "unknown", text: fact.problem.message === TOO_DEEP ? "Not read: nested too deeply." : `Only partly read: syntax error at line ${fact.problem.line}.`, evidenceRefs: [] });
     if (fact.documentation) {
       const ref = record(`doc:${file}:${fact.documentation.line}`, "Comment", file, fact.documentation.line);
       claims.push({ plane: "documented", certainty: "confirmed", text: fact.documentation.text, evidenceRefs: [ref] });

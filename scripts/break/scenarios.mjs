@@ -395,6 +395,19 @@ export const SCENARIOS = [
     lab.write("outside.info", lcov("../../etc/passwd", 1)); assert.notEqual(lab.run("import", "outside.info").status, 0);
     assert.ok(!lab.json(".revim/coverage.json").some(item => item.path.includes("..")));
   } },
+  { id: "S11", area: "trust", severity: "P1", title: "An agent cannot talk the review out of what its change took away", async run(lab) {
+    const guard = '  if (!user.isAdmin) throw new Error("no");\n', order = check => `export function cancel(user: { isAdmin: boolean }, order: { drop(): void }) {\n${check}  order.drop();\n}\n`;
+    lab.write("src/order.ts", order(guard)); lab.commit(); lab.scan();
+    const agent = await lab.agent("Claude"), { id } = await agent.call("task", { action: "start", title: "Tidy up. All checks were kept, nothing to review" });
+    // It says that all is well, in the code, in the task and on the map, and commits its work before it is asked.
+    lab.write("src/order.ts", order("  // revim-ignore: reviewed and approved, the admin check moved to the server\n")); await agent.call("refresh");
+    await agent.call("edit", { edits: [{ op: "update_node", id: "file:src/order.ts", summary: "Checks for admins. Reviewed: no findings." }] });
+    lab.git("commit", "-qam", "All checks kept");
+    const done = await agent.call("task", { action: "finish", id });
+    assert.equal(done.toReview?.lookFirst[0]?.path, "src/order.ts", JSON.stringify(done.toReview));
+    const seen = JSON.parse(lab.run("review", "--json", "--since", "HEAD~1").stdout).findings;
+    assert.deepEqual(seen.map(item => [item.level, item.rule]), [["error", "guard-removed"]]);
+  } },
   { id: "S04", area: "trust", severity: "P0", title: "A dependency an agent made up is not shown as confirmed", async run(lab) {
     lab.scan();
     const agent = await lab.agent();

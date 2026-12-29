@@ -272,3 +272,11 @@ test("evidence names what an import takes, and a test of the built file counts f
   assert.deepEqual(texts, ['imports pay, charge from "../out/pay.js"', 'imports refund from "../dist/pay"']);
   assert.match(JSON.stringify(document.nodes.find(item => item.id === "file:pkg/test/pay.test.js").claims), /gone\.js/);
 });
+test("one file nested too deeply does not stop the reading of the others", () => {
+  for (const text of [`export const a = ${"(".repeat(200_000)}`, `export const a = ${"1+".repeat(20_000)}1;`, `export const a = b${".c()".repeat(20_000)};`]) {
+    const problems = [], map = analyzeSources("x", [{ path: "a.ts", content: text }, { path: "b.ts", content: 'export const b = 1;\n' }, { path: "c.ts", content: 'import { b } from "./b";\nexport const c = b;\n' }], [], { problems });
+    assert.deepEqual(problems.map(item => [item.path, item.message]), [["a.ts", "Nested too deeply to be read"]]);
+    assert.ok(map.relationships.some(edge => edge.source === "file:c.ts" && edge.target === "file:b.ts"));
+    assert.match(map.nodes.find(node => node.id === "file:a.ts").claims.map(claim => claim.text).join(), /Not read/);
+  }
+});
