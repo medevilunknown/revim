@@ -139,9 +139,31 @@
       "items": {
         "$ref": "#/$defs/memory"
       }
+    },
+    "setAside": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/setAside"
+      }
     }
   },
   "$defs": {
+    "setAside": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "A finding of a review that a person set aside. It counts only with a signature that is trusted here. It holds no code.",
+      "required": ["id", "rule", "reason", "statedBy", "statedAt"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^review-[0-9a-f]{64}$", "description": "SHA-256 of all that the finding says." },
+        "rule": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "basis": { "type": "string", "minLength": 1, "description": "SHA-256 of both versions of the file, where the finding does not say everything about the change." },
+        "reason": { "type": "string", "minLength": 1 },
+        "statedBy": { "type": "string" },
+        "statedAt": { "type": "string" },
+        "signature": { "$ref": "#/$defs/signature" }
+      }
+    },
     "scenario": {
       "type": "object",
       "additionalProperties": true,

@@ -103,6 +103,16 @@ exports.run = async () => {
     await fs.writeFile(resultPath, JSON.stringify({ passed: true, version: vscode.version, checks: checks.list }, null, 2));
     console.log('REVIM HOST TEST PASS', checks.list.length);
 
+    // Typing goes through real key input, and is checked, because a field may lose the focus meanwhile.
+    async function landed(evaluate, selector, text) { const { value, active, focused } = await evaluate(`const item = document.querySelector(${JSON.stringify(selector)}); return { value: item.value, active: document.activeElement === item, focused: document.hasFocus() }`); assert.ok(value.includes(text), `the text typed into ${selector} is there (it holds "${value}", active ${active}, window focused ${focused})`); }
+    // Another test window can take the keyboard between the click and the text, so the click is repeated when the cursor did not stay.
+    async function type({ press, send, evaluate }, selector, text) {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`); await press(selector);
+        if (await evaluate(`return document.activeElement === document.querySelector(${JSON.stringify(selector)})`)) break;
+      }
+      await send('Input.insertText', { text }); await landed(evaluate, selector, text);
+    }
     function pressText({ press }, scope, text) { return press({ scope, text }); }
 
     async function liveChecks() {
@@ -224,15 +234,6 @@ exports.run = async () => {
     async function visionChecks() {
     // The Vision panel: a person writes down the goal, links code, and is the only one who can confirm a result.
     const requirement = () => (graph().requirements ?? [])[0];
-    const landed = async (evaluate, selector, text) => { const { value, active, focused } = await evaluate(`const item = document.querySelector(${JSON.stringify(selector)}); return { value: item.value, active: document.activeElement === item, focused: document.hasFocus() }`); assert.ok(value.includes(text), `the text typed into ${selector} is there (it holds "${value}", active ${active}, window focused ${focused})`); };
-    // Another test window can take the keyboard between the click and the text, so the click is repeated when the cursor did not stay.
-    const type = async ({ press, send, evaluate }, selector, text) => {
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`); await press(selector);
-        if (await evaluate(`return document.activeElement === document.querySelector(${JSON.stringify(selector)})`)) break;
-      }
-      await send('Input.insertText', { text }); await landed(evaluate, selector, text);
-    };
     const has = (evaluate, text) => evaluate(`return [...document.querySelectorAll('.requirement button')].some(button => button.textContent.trim() === ${JSON.stringify(text)})`);
     await canvas(async tools => {
       await tools.press('[aria-label^="Vision"]');
@@ -568,6 +569,25 @@ exports.run = async () => {
     await panel('A check was taken out');
     if (process.env.REVIM_HOST_SHOT) await fs.writeFile(`${process.env.REVIM_HOST_SHOT}.review.html`, await canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').innerHTML`)));
     assert.deepEqual(await canvas(({ evaluate }) => evaluate(`const box = document.querySelector('.finding'); return [box.getAttribute('aria-label'), box.querySelector('del').textContent.includes('isAdmin')]`)), ['Look at this first: A check was taken out', true]);
+    const strict = () => { try { return [0, execFileSync(process.execPath, [path.join(__dirname, '..', 'out', 'revim.cjs'), 'review', '--strict', folder.uri.fsPath], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' })]; } catch (error) { return [error.status, String(error.stdout)]; } };
+    assert.equal(strict()[0], 1, 'an open finding fails a strict review');
+    const [{ id: findingId, rule }] = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, '..', 'out', 'revim.cjs'), 'review', '--json', folder.uri.fsPath], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' })).findings;
+    // An agent writes into the file that the owner set it aside.
+    await write('architecture.revim', JSON.stringify({ ...graph(), setAside: [{ id: findingId, rule, path: 'src/gate.ts', reason: 'The owner said yes', statedBy: 'Owner', statedAt: new Date().toISOString() }] }));
+    await panel('That is not verified here');
+    assert.ok(await canvas(({ evaluate }) => evaluate(`return !document.querySelector('.set-aside') && !document.querySelector('.inspector').textContent.includes('The owner said yes')`)), 'a forged decision hides nothing and its reason is not shown');
+    assert.equal(strict()[0], 1, 'nor does it count on the command line');
+    await canvas(async tools => { await pressText(tools, '.finding', 'Set aside'); await type(tools, '.finding textarea', 'Only staff can reach this page'); await tools.press('.finding .primary'); });
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return Boolean(document.querySelector('.set-aside') && !document.querySelector('[data-section="change-review"] > .section-body > .finding'))`)), 'the person sets the finding aside');
+    assert.deepEqual([graph().setAside.length, graph().setAside[0].reason, Boolean(graph().setAside[0].signature)], [1, 'Only staff can reach this page', true], 'the reason is saved and signed');
+    const [status, output] = strict();
+    assert.equal(status, 0, output); assert.match(output, /Set aside by a person:[^]*Only staff can reach this page/);
+    await canvas(async tools => { await tools.evaluate(`document.querySelector('.set-aside summary').scrollIntoView({ block: 'center' })`); await tools.press('.set-aside summary'); });
+    if (process.env.REVIM_HOST_SHOT) await fs.writeFile(`${process.env.REVIM_HOST_SHOT}.aside.html`, await canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').innerHTML`)));
+    await canvas(tools => pressText(tools, '.set-aside', 'Reopen'));
+    await eventually(() => !graph().setAside.length && strict()[0] === 1, 'reopening brings it back');
+    await eventually(() => canvas(({ evaluate }) => evaluate(`return !document.querySelector('.set-aside') && Boolean(document.querySelector('.finding'))`)), 'the panel shows it as open again');
+    checks.push('A finding is set aside with a reason by a person only, counts on the command line, and can be reopened');
     await canvas(tools => pressText(tools, '.finding', 'gate.ts')); await panel('src/gate.ts');
     checks.push('A review of the change names a check that was taken out, and leads to its part');
     await canvas(async tools => { await tools.press('[aria-label="More actions"]'); await pressText(tools, '.menu', 'Parts library (L)'); });

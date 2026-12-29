@@ -49,7 +49,7 @@ export interface PartChange {
   code?: CodeChange[];
 }
 /** Differences inside files, by path. `fingerprint` is the version of the file they lead to, so that they are not shown for a later one. */
-export type CodeByPath = Record<string, { fingerprint: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[]; /** What an imported coverage report says about its changed lines. */ ran?: ChangedLines; /** A settings file, which is not on the map, and what happened to it. */ settings?: PartChange["state"]; /** Where the later version refuses less, hides more or checks less. */ signals?: CodeSignal[] }>;
+export type CodeByPath = Record<string, { fingerprint: string; /** Digest of both whole texts, comments included. */ version?: string; changes: CodeChange[]; /** What a test file no longer asks for. */ weaker?: string[]; /** What an imported coverage report says about its changed lines. */ ran?: ChangedLines; /** A settings file, which is not on the map, and what happened to it. */ settings?: PartChange["state"]; /** Where the later version refuses less, hides more or checks less. */ signals?: CodeSignal[] }>;
 /** A group on the map with changes in it. Groups nest the way the map does. */
 export interface ChangeArea { nodeId: string | null; title: string; kinds: ChangeKind[]; files: number; parts: PartChange[]; areas: ChangeArea[] }
 export interface RequirementEffect { id: string; title: string; state: RequirementState; effect: "check-again" | "link-lost" | "code-changed" | "relies-on-changed" }

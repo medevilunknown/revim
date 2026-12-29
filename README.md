@@ -100,6 +100,8 @@ Choose **Explain this project**, or run `revim explain`. Revim says what the pro
 
 Compare with a commit, or run `revim review`. Revim puts what deserves a second look first: a rule about access that changed, a check that was taken out, a protection switched off, an error that is now ignored, a silenced warning, a weaker test, a changed price or fee, a new package. Each has its place, what it was and is, a possible effect, and a way to find out. It works by fixed rules on the code itself, without an AI, and does not use what an agent said about its work. It does not know what you asked for, so finding nothing does not mean that the change is right.
 
+When a finding is fine, choose **Set aside** in VS Code and say why. The reason is signed as yours and saved in the map. The finding moves to a list below the others, where you can reopen it. Only you can do this: an agent that writes such an entry itself changes nothing, and the finding stays open. `revim review --strict` ends with an error while something under "Look at this first" is open. It accepts only decisions signed with a key that this computer trusts, so on a build server, which has none, everything counts as open.
+
 ### See what could break
 
 Select any part and pick a question. Revim answers from the map itself, without an AI. The answer says what is at risk and which tests to run, and lists the lines of code behind it. Click one to open it.

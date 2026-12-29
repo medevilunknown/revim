@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { DATA, LANGUAGE_FOLDER, LANGUAGE_NAMES, LANGUAGES, MAX_FORMAT_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, UNREAD, languageSet, supportOf, type LanguageSupport } from "@revim/analyzer";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { REVIEW_LIMIT, describeReview, checkWork, compareScenarios, scenarioLines, costLine, summarizeCosts, totalLine, GraphIndex, explainNode, explainProject, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, isVisionSigned, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
+import { REVIEW_LIMIT, describeReview, sortReview, checkWork, compareScenarios, scenarioLines, costLine, summarizeCosts, totalLine, GraphIndex, explainNode, explainProject, HARNESS_PRESETS, INTENTS, MEMORY_STATES, memoryLine, memoryStatus, TOOL_JOBS, TOOL_KINDS, TOOL_STATES, REQUIREMENT_STATES, describeChangeset, outlineMap, readProgram, resolveReference, isVisionSigned, visionReport, type AgentReport, type Intent, type MemoryState, type ToolState } from "@revim/core";
 import { describeInventory, inventory } from "./resources.js";
 import { createInterface } from "node:readline/promises";
 import { serve } from "./mcp.js";
@@ -267,10 +267,10 @@ async function main(args: string[]): Promise<void> {
   if (command === "review") {
     const { options, positional } = readOptions(rest, ["since", "until"], ["json", "strict"]);
     if (positional.length > 1) throw new Error("Provide at most one project folder.");
-    const { from, to, changeset } = new MapStore(positional[0] ?? process.cwd()).changes({ since: options.since, until: options.until }), findings = changeset.review ?? [];
-    if (options.json) console.log(JSON.stringify({ from, to, findings, limits: [REVIEW_LIMIT, ...changeset.limits] }, null, 2));
-    else console.log(`Since ${from.commit.slice(0, 9)} (${from.subject})${to ? ` up to ${to.commit.slice(0, 9)} (${to.subject})` : ""}. ${changeset.headline}\n\n${describeReview(findings)}${changeset.limits.length ? `\n\n${changeset.limits.join("\n")}` : ""}`);
-    if (options.strict && findings.some(item => item.level === "error")) process.exitCode = 1;
+    const { from, to, changeset, now } = new MapStore(positional[0] ?? process.cwd()).changes({ since: options.since, until: options.until }), findings = changeset.review ?? [], { open, aside } = sortReview(now, findings);
+    if (options.json) console.log(JSON.stringify({ from, to, findings: [...open, ...aside].map(({ finding, state, decision }) => ({ ...finding, status: state, ...(decision ? { setAside: { reason: decision.reason, by: decision.statedBy, at: decision.statedAt } } : {}) })), limits: [REVIEW_LIMIT, ...changeset.limits] }, null, 2));
+    else console.log(`Since ${from.commit.slice(0, 9)} (${from.subject})${to ? ` up to ${to.commit.slice(0, 9)} (${to.subject})` : ""}. ${changeset.headline}\n\n${describeReview(findings, { document: now })}${changeset.limits.length ? `\n\n${changeset.limits.join("\n")}` : ""}`);
+    if (options.strict && open.some(item => item.finding.level === "error")) process.exitCode = 1;
     return;
   }
   if (command === "outline" || command === "explain") {

@@ -1,5 +1,6 @@
 // Compares two versions of one file piece by piece: which value, condition or step is different. Nothing is executed.
 import { NOT_COMPARED, redact, type CodeByPath, type CodeChange, type CodeChangeKind } from "@revim/core";
+import { createHash } from "node:crypto";
 import ts from "typescript";
 import { countChecks, movedChecks, weakerChecks } from "./checks.js";
 import { codeOnly, digest, unlessTooDeep, type LanguageAdapter, type Masking, type SourceFacts, type SourceInput } from "./facts.js";
@@ -322,6 +323,11 @@ function weakerIn(file: string, before: string, after: string, languages: Langua
   const language = languages.of(file, after), style = language?.style ?? DEFAULT_STYLE[language?.id ?? ""];
   return language?.id === "typescript" ? weakerChecks(before, after) : style && language?.pack?.type !== "format" ? weakerChecks(before, after, style) : [];
 }
+/** Both versions, since what was taken away is only in the earlier one. In full, because the author of a change could find two files that share a short digest. */
+const versioned = (result: CodeByPath, after: SourceInput[], earlier: (path: string) => string | undefined): CodeByPath => {
+  for (const { path, content } of after) if (result[path]) result[path].version = createHash("sha256").update(JSON.stringify([earlier(path) ?? null, content])).digest("hex");
+  return result;
+};
 /** The same for settings files, which are compared but not drawn on the map. A file that says the same in another form is left out. */
 export function settingsChanges(before: SourceInput[], after: SourceInput[]): CodeByPath {
   const old = new Map(before.map(file => [file.path, file.content])), here = new Set(after.map(file => file.path)), result: CodeByPath = Object.create(null) as CodeByPath;
@@ -332,7 +338,7 @@ export function settingsChanges(before: SourceInput[], after: SourceInput[]): Co
   for (const { path } of before) if (!here.has(path)) result[path] = { fingerprint: "", settings: "removed", changes: [] };
   const signals = signalsOf(after.map(({ path, content }) => ({ path, before: old.get(path), after: content, style: YAML })));
   for (const [path, found] of signals) if (result[path]) result[path].signals = found;
-  return result;
+  return versioned(result, after, path => old.get(path));
 }
 /** Differences in every file that is in both versions. `renames` leads from the earlier path to the later one. */
 export function sourceChanges(before: SourceInput[], after: SourceInput[], fingerprintOf: (file: string) => string | undefined, options: { uses?: UseGraph; renames?: Map<string, string>; languages?: LanguageSet } = {}): CodeByPath {
@@ -355,5 +361,5 @@ export function sourceChanges(before: SourceInput[], after: SourceInput[], finge
     for (const path of moved) if (result[path]?.weaker) { delete result[path].weaker; if (!result[path].changes.length) delete result[path]; }
   }
   for (const [path, signals] of signalsOf(files)) { const fingerprint = fingerprintOf(path); if (fingerprint !== undefined) result[path] = { ...result[path] ?? { fingerprint, changes: [] }, signals }; }
-  return result;
+  return versioned(result, after, path => old.get(path) ?? old.get(origin.get(path) ?? ""));
 }

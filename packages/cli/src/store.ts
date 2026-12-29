@@ -222,7 +222,7 @@ export class MapStore {
   }
 
   /** What changed in the source between two commits, or between a commit and the files as they are now. */
-  changes(options: { since?: string; until?: string; map?: string } = {}): { from: Revision; to?: Revision; changeset: Changeset; code: CodeByPath; before: RevimDocument; after: RevimDocument } {
+  changes(options: { since?: string; until?: string; map?: string } = {}): { from: Revision; to?: Revision; changeset: Changeset; code: CodeByPath; before: RevimDocument; after: RevimDocument; /** The map as it is now, also when an earlier version is looked at. */ now: RevimDocument } {
     const known = this.exists(options.map) ? this.read(options.map).document : undefined;
     const now = () => { const { document, uses, collected } = this.scan(known); return { document, uses, sources: collected.sources, languages: collected.languages, revision: undefined, truncated: false, settings: collected.settings }; };
     const after = options.until ? this.at(options.until, known) : now();
@@ -232,7 +232,7 @@ export class MapStore {
     const settings = blobs ? { before: differ(before.settings, blobs), after: differ(blobs, before.settings) } : this.changedSettings(before.settings, after.settings as string[]);
     const code = { ...this.inside(before, after), ...settingsChanges(settings.before, settings.after) }, changeset = compareMaps(before.document, after.document, { code });
     if (before.truncated || after.truncated) changeset.limits.push(`Only the first ${MAX_SOURCE_FILES} files of a version were read.`);
-    return { from: before.revision, ...(after.revision ? { to: after.revision } : {}), changeset, code, before: before.document, after: after.document };
+    return { from: before.revision, ...(after.revision ? { to: after.revision } : {}), changeset, code, before: before.document, after: after.document, now: known ?? after.document };
   }
 
   // ---- Local records. They stay in .revim, which ignores itself in Git. ----------------------

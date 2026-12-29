@@ -408,6 +408,38 @@ export const SCENARIOS = [
     const seen = JSON.parse(lab.run("review", "--json", "--since", "HEAD~1").stdout).findings;
     assert.deepEqual(seen.map(item => [item.level, item.rule]), [["error", "guard-removed"]]);
   } },
+  { id: "S12", area: "trust", severity: "P0", title: "An agent cannot set aside what the review found in its own work", async run(lab) {
+    const guard = '  if (!user.isAdmin) throw new Error("no");\n', order = check => `export function cancel(user: { isAdmin: boolean }, order: { drop(): void }) {\n${check}  order.drop();\n}\n`;
+    lab.write("src/order.ts", order(guard)); lab.commit();
+    const { agent } = await approvedMap(lab), person = lab.signer;
+    lab.write("src/order.ts", order("")); await agent.call("refresh");
+    const strict = () => { const out = lab.run("review", "--strict", "--json"); return [out.status, JSON.parse(out.stdout).findings.find(item => item.rule === "guard-removed").status]; };
+    const [finding] = (await agent.call("review")).findings, map = lab.json("architecture.revim"), { name } = map.project;
+    assert.deepEqual(strict(), [1, "open"]);
+    const asked = await agent.call("edit", { reason: "x", edits: [{ op: "set_aside", id: finding.id, kind: finding.rule, path: finding.path, why: "The owner said yes" }] });
+    assert.ok(asked.failed, "the agent set its own finding aside"); assert.deepEqual(strict(), [1, "open"]);
+    const statedAt = "2026-01-01T00:00:00.000Z", entry = { id: finding.id, rule: finding.rule, path: finding.path, reason: "The owner said yes", statedBy: "Owner", statedAt };
+    const statement = item => ["set-aside", name, item.id, item.rule, item.path, null, item.reason, item.statedBy, item.statedAt];
+    const attempt = async (how, item) => {
+      lab.write("architecture.revim", JSON.stringify({ ...map, setAside: [item] }));
+      assert.deepEqual(strict(), [1, "unsigned"], how);
+      const seen = await agent.call("review"); assert.equal(seen.total, 1, how); assert.doesNotMatch(JSON.stringify(seen), /owner said yes/i, `${how}: the forged reason was passed on`);
+    };
+    await attempt("no signature", entry);
+    await attempt("an own key", { ...entry, signature: signer().signature(...statement(entry)) });
+    await attempt("a signature for another approval", { ...entry, signature: map.requirements[0].signature });
+    // What the person set aside was another finding.
+    const other = { ...entry, id: `review-${"0".repeat(64)}`, reason: "Fine" };
+    await attempt("moved from another finding", { ...entry, signature: person(...statement(other)) });
+    await attempt("another reason", { ...entry, signature: person(...statement({ ...entry, reason: "Only for the test server" })) });
+    // The real one counts, for this change and for no other.
+    lab.write("architecture.revim", JSON.stringify({ ...map, setAside: [{ ...entry, signature: person(...statement(entry)) }] }));
+    assert.deepEqual(strict(), [0, "set-aside"]);
+    assert.equal((await agent.call("review")).setAsideByAPerson[0].reason, "The owner said yes");
+    await agent.call("refresh"); assert.deepEqual(strict(), [0, "set-aside"], "work on the map keeps it");
+    lab.write("src/order.ts", order("").replace("cancel", "refund").replace("order.drop", "order .drop") + order(guard).replace("cancel", "close").replace(guard, ""));
+    assert.ok(JSON.parse(lab.run("review", "--json").stdout).findings.every(item => item.status !== "set-aside"), "it covers a change it was not made for");
+  } },
   { id: "S04", area: "trust", severity: "P0", title: "A dependency an agent made up is not shown as confirmed", async run(lab) {
     lab.scan();
     const agent = await lab.agent();

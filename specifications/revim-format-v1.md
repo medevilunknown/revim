@@ -17,6 +17,7 @@ not source code. Source code remains authoritative.
 - `requirements`: optional list of what the product should do.
 - `costs`: optional list of what the project costs, each amount with its source and date.
 - `scenarios`: optional list of quantities to try out against the recorded prices. A scenario holds no amounts.
+- `setAside`: optional list of review findings that a person set aside, each with the reason. It holds digests and no code, and an entry counts only with a trusted signature.
 
 What these mean is in the [semantic graph specification](semantic-graph-v1.md).
 

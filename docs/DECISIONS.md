@@ -351,3 +351,15 @@ The list "Where to start" beside the canvas uses the same starts. It used to nam
 **Beside other tools.** Linters and scanners judge the code as it is. This looks only at what a change took away or loosened, which they mostly do not say. Their results can be imported next to it. **Alternative:** a review by a language model. It could see wrong logic, but it costs money, needs a network, and can be talked round by the text it reads. It may be added beside the rules, not instead of them.
 
 **Found on the way.** One file nested thousands deep, such as a long generated sum, stopped the mapping of the whole project. It is now marked as not read. Tests that were moved to other files were called weaker. Both are fixed.
+
+## 62. A person can set a finding aside, an agent cannot even suggest it (2026-12-30)
+
+A finding that is fine has to go away, or the list is no longer read. **Set aside** asks for a reason, signs it like any other approval, and keeps it in the map. The finding moves to a list of its own, with who, when and why, and can be reopened. `--strict` lets it pass.
+
+**No suggestions.** Elsewhere agents may suggest and a person decides. Here the suggestion would be the author's excuse beside the finding, and this review exists because it does not hear the author. For the same reason the words of an entry without a valid signature are not shown.
+
+**What a decision covers** is exactly one change. The id of a finding is a SHA-256 of all that it says. The 32-bit number used before could have been matched on purpose by another change. Some findings do not say enough: an empty `catch` does not say what it hides, a weaker test gives only a count, and long lines are cut. For those the decision also covers both versions of the file, so any later edit there asks again and offers the earlier reason. One version is not enough: when a check is taken out, the later file reads the same whichever check it was.
+
+**Not in the map:** the lines of code. An export promises to hold none, so an entry has digests, the rule, the path and the reason.
+
+**Limits.** It needs VS Code. A build server trusts no key and counts everything as open. Moving a file, or a new wording of a rule in a later version, asks again. A requirement that was confirmed before is settled by confirming it again and not by a reason.
