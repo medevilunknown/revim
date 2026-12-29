@@ -19,12 +19,17 @@ function abandoned(file: string): string | undefined {
     return age > ABANDONED || (pid ? !isRunning(pid) : age > UNSIGNED) ? signature : undefined;
   } catch { return undefined; }
 }
-function remove(file: string, signature: string): void {
-  const aside = `${file}.${randomUUID()}`;
-  try { fs.renameSync(file, aside); } catch { return; /* Someone else was faster. */ }
-  // Between looking and moving, another process may have replaced the old lock with its own, which then has to go back.
-  try { if (fs.readFileSync(aside, "utf8") !== signature) fs.linkSync(aside, file); } catch { /* It is held again, or its owner has finished. */ }
-  fs.rmSync(aside, { force: true });
+/**
+ * Takes away a lock whose owner is gone. Only one process at a time may do that: otherwise a second one, which saw the old
+ * lock a moment ago, would take away the new lock of the first. The right to do it is a lock too, and its owner may die as well.
+ */
+function remove(file: string, signature: string, depth = 0): void {
+  const right = `${file}.takeover`;
+  try { fs.writeFileSync(right, `${process.pid} ${randomUUID()}`, { flag: "wx", mode: 0o600 }); }
+  catch { const old = depth < 3 ? abandoned(right) : undefined; if (old !== undefined) remove(right, old, depth + 1); else pause(1 + Math.random() * 4); return; }
+  // Nobody can replace the lock between these two steps: making one needs the place to be free.
+  try { if (fs.readFileSync(file, "utf8") === signature) fs.rmSync(file, { force: true }); } catch { /* Someone else was faster. */ }
+  finally { fs.rmSync(right, { force: true }); }
 }
 
 export function exclusively<T>(file: string, work: () => T): T {
