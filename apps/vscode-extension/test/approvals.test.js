@@ -1,4 +1,5 @@
 // Runs the signing and the key handling of VS Code in plain Node, with a stand-in for its secret storage.
+require("./support/home.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

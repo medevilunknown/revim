@@ -334,13 +334,39 @@ export const SCENARIOS = [
     assert.deepEqual((await seen(next => { next.costs[0].amount = "0.01"; })).costs.scenarios.results[0].totals, [], "a changed price was counted");
     assert.equal((await seen(next => { next.scenarios[0].uses[0].units = "1"; })).costs.scenarios.results[0].approvalVerified, false, "changed quantities still count as approved");
   } },
-  { id: "S03", area: "trust", severity: "P0", title: "Changing the record of finished work is noticed", gap: "Records lie in .revim inside the project, where every agent can write.", async run(lab) {
+  { id: "S03", area: "trust", severity: "P0", title: "Changing, adding or removing a record of work is noticed", async run(lab) {
     lab.scan();
-    const agent = await lab.agent("Codex");
-    await agent.call("task", { action: "start", title: "Payments" }); lab.write("src/pay.ts", paid(3)); await agent.call("task", { action: "finish" });
-    const tasks = lab.tasks(); tasks[0].author = "Someone else"; tasks[0].changeset.areas = []; lab.write(".revim/tasks.json", JSON.stringify(tasks));
-    const shown = lab.run("records", lab.folder), later = await agent.call("task", { action: "start", title: "Next" });
-    assert.match(`${shown.stdout}${shown.stderr}${JSON.stringify(later)}`, /changed outside|altered|tamper/i);
+    const agent = await lab.agent("Codex"), start = title => agent.call("task", { action: "start", title }), finish = id => agent.call("task", { action: "finish", id });
+    await start("Payments"); lab.write("src/pay.ts", paid(3)); await finish();
+    await start("Second"); await finish();
+    const real = lab.read(".revim/tasks.json"), seen = () => { const { stdout, status } = lab.run("records", lab.folder); return `${status} ${stdout}`; };
+    assert.match(seen(), /^0 /, "untouched records are accused"); assert.doesNotMatch(seen(), /outside Revim/);
+    const attempt = async (what, change, expected) => {
+      const tasks = JSON.parse(real); lab.write(".revim/tasks.json", JSON.stringify(change(tasks) ?? tasks));
+      assert.match(seen(), expected, what);
+      const next = await start("Next"); assert.match(String(next.recordsChanged), /changed outside Revim/, `${what}: the next agent is not told`);
+      // Later work through Revim must not make it look right again.
+      await finish(next.id); assert.match(seen(), expected, `${what}, after more work`);
+    };
+    await attempt("another author", tasks => { tasks[0].author = "Someone else"; }, /1 changed/);
+    await attempt("a hidden change", tasks => { tasks[0].changeset.areas = []; }, /1 changed/);
+    await attempt("an invented record", tasks => { tasks.push({ ...tasks[0], id: "task-made-up", startedAt: new Date().toISOString() }); }, /1 added/);
+    await attempt("a removed record", tasks => tasks.slice(1), /1 missing|2 missing|3 missing|4 missing/);
+    await attempt("a mark that says all is well", tasks => { tasks[0].title = "x"; tasks[0].record = undefined; }, /1 changed/);
+    // An agent that changes where its work started from would hide what it did.
+    const { id } = await start("Hide"), before = lab.json(`.revim/before-${id}.json`); lab.write("src/pay.ts", paid(9));
+    before.unsaved = { ...before.unsaved }; before.nodes = before.nodes.slice(0, 1); lab.write(`.revim/before-${id}.json`, JSON.stringify(before));
+    assert.match(JSON.stringify(await finish(id)), /start was changed outside Revim/, "a changed starting point");
+  } },
+  { id: "S09", area: "trust", severity: "P1", title: "Agents working at once, crashing or without a home folder cause no false alarm", async run(lab) {
+    lab.scan();
+    const agents = await Promise.all(Array.from({ length: 5 }, (_, at) => lab.agent(`Agent ${at}`)));
+    await Promise.all(agents.map(async agent => { for (let round = 0; round < 4; round += 1) { const { id } = await agent.call("task", { action: "start", title: `${agent.name}, ${round}` }); if (round % 2) await agent.call("task", { action: "finish", id }); } }));
+    for (let round = 0; round < 6; round += 1) { const agent = await lab.agent("Crashing"); agent.call("task", { action: "start", title: "Half" }).catch(() => undefined); await sleep(round * 12); await agent.crash(); }
+    const shown = lab.run("records", lab.folder);
+    assert.doesNotMatch(shown.stdout, /outside Revim|did not write/, "ordinary work is accused");
+    fs.rmSync(path.join(lab.home, "receipts"), { recursive: true, force: true }); fs.writeFileSync(path.join(lab.home, "receipts"), "not a folder");
+    const last = await agents[0].call("task", { action: "start", title: "Goes on" }); assert.equal(last.failed, undefined, last.text);
   } },
   { id: "S04", area: "trust", severity: "P0", title: "A dependency an agent made up is not shown as confirmed", async run(lab) {
     lab.scan();

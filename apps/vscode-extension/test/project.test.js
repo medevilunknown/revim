@@ -1,4 +1,5 @@
 // Runs the bundled command line on a real Git repository.
+require("./support/home.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -71,7 +72,7 @@ test("the editor's requests are answered as JSON and refused with a reason", t =
   const { folder, write } = project(t);
   const ask = (action, input = {}) => { const result = spawnSync(process.execPath, [cli, "bridge", folder, action], { input: JSON.stringify({ map: "architecture.revim", ...input }), encoding: "utf8" }); return { status: result.status, error: result.stderr, value: result.status === 0 ? JSON.parse(result.stdout) : undefined }; };
   assert.equal(run(folder).status, 0);
-  assert.deepEqual(ask("records").value, { tasks: [], findings: [], runs: [] });
+  assert.deepEqual(ask("records").value, { tasks: [], missingTasks: 0, findings: [], runs: [] });
   write("src/new.ts", "export const fresh = 1;\n");
   const baseline = ask("baseline").value;
   assert.match(baseline.label, /^[\da-f]{7} First$/);

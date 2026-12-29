@@ -72,7 +72,9 @@ export function signApprovals(document: RevimDocument, named: Iterable<string>, 
 // ---- The list for the command line ---------------------------------------------------------------
 // VS Code trusts only what is in its own secret storage. The command line cannot read that, so it gets the public keys in the
 // home folder. A program with the user's rights could add a key there; that would mislead the command line, not VS Code.
-const listFolder = (): string => path.join(process.env.REVIM_HOME || path.join(os.homedir(), ".revim"), "trusted-keys");
+/** Revim's own folder, outside every project. */
+export const homeFolder = (): string => process.env.REVIM_HOME || path.join(os.homedir(), ".revim");
+const listFolder = (): string => path.join(homeFolder(), "trusted-keys");
 const isKey = (value: unknown): value is TrustedKey => typeof value === "object" && value !== null && typeof (value as TrustedKey).name === "string" && typeof (value as TrustedKey).key === "string";
 
 /** Each editor writes its own file, named after its own key, so that two editors do not undo each other. */

@@ -285,3 +285,11 @@ An approval was a word in a file that every agent can write. Now it counts only 
 **Notes, costs and scenarios too.** Agents are told to rely on an approved note, so a forged one would mislead all of them. Its signature also covers the linked parts and the notes it replaces, because they decide where it counts and what it overrules. **Limit:** when a linked file is renamed, or an agent removes a linked planned part, the note shows "Not verified here" until a person approves it again.
 
 **Nothing old is signed on its own.** Approvals from before show "Not verified here". Signing them in bulk would be quicker, but Revim cannot know which of them a person made. **Alternative:** a list of approvals outside the project. It would also catch an old approval that is put back, but it could not travel with the map to other people. **Revisit** when that attack matters, or together with signed records of work.
+
+## 55. Work records have receipts outside the project (2026-12-29)
+
+An agent could rewrite `.revim/tasks.json` to hide or reassign what it did, and nothing noticed. Revim now keeps a digest of every record it writes in `~/.revim/receipts`, together with one of the state in which the work started. A record that does not fit is still shown, with a warning, because it may hold the only trace of what happened.
+
+**Digests, not signatures.** The command line writes these records, and it has no secret: a key that it can read, an agent with the same rights can read too. A signature would promise more than it holds. Many agents are limited to the project folder, and for those a second place is enough. **Limit:** a program that may write in the home folder can change both. This makes tampering evident to a careful reader, not impossible.
+
+**No automatic repair.** Later work through Revim never makes a changed record look right. A person can accept the records as they are with `revim records --accept`, which asks in a terminal. **Revisit** when an observer runs under another user, or on another computer.

@@ -59,7 +59,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
   let peer: { handle: EditorHandle; life: AbortController } | null = null;
   let following = false;
   let runsOfTools: FindingRun[] = [], problems: PlacedFinding[] = [];
-  let records: Records = { tasks: [], runs: [] };
+  let records: Records = { tasks: [], runs: [], missing: 0 };
   let revision: string | undefined;
   let scale = 1, panX = 0, panY = 0;
   /** True while the picture is the automatic fit, so a window resize may refit it. */
@@ -1143,7 +1143,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       case "reveal": if (past) leavePast(); reveal(message.nodeId); break;
       case "baseline": if (message.error === undefined) { if (documentModel) openBaseline(message.label, message, message.code); } else setStatus("error", message.error); break;
       case "tools": inspector.work.setTools(message); refreshInspector(); break;
-      case "records": records = { tasks: message.tasks, runs: message.runs }; runsOfTools = message.findings; if (documentModel) { render(); refreshInspector(); } break;
+      case "records": records = { tasks: message.tasks, runs: message.runs, missing: message.missingTasks ?? 0 }; runsOfTools = message.findings; if (documentModel) { render(); refreshInspector(); } break;
       case "sourcePreview": {
         const preview = inspectorRoot.querySelector<HTMLElement>(".source-preview");
         const content = preview?.querySelector("pre");

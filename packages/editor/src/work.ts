@@ -11,7 +11,7 @@ import { stateBadge, type PanelParts } from "./vision.js";
 /** A changeset on screen, and what it compares. */
 export interface Review { label: string; changeset: Changeset; /** The canvas can draw both sides. */ both: boolean }
 export type ToolsData = Extract<HostMessage, { type: "tools" }>;
-export interface Records { tasks: TaskRecord[]; runs: RunSummary[] }
+export interface Records { /** How many records are gone that Revim wrote. */ missing: number; tasks: TaskRecord[]; runs: RunSummary[] }
 export interface WorkActions {
   host: EditorHost;
   document(): RevimDocument;
@@ -119,14 +119,17 @@ usersRow("Used by", users.filter(user => !user.maybe), could ? 0 : more), usersR
   }
   /** Work that agents reported, for the history panel. Only what was recorded is shown; nothing is attributed by guessing. */
   function requests(): Node[] {
-    const { tasks, runs } = ctx.records();
+    const { tasks, runs, missing } = ctx.records();
+    const lost = missing ? text(`${missing === 1 ? "1 record that Revim wrote is" : `${missing} records that Revim wrote are`} gone. Someone removed ${missing === 1 ? "it" : "them"} outside Revim.`, "record-warning") : null;
     const when = (value: string) => el("time", { datetime: value }, new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }));
     const chips = compareChips();
     return [
       ...(chips.length ? [el("div", { class: "chips padded" }, ...chips)] : []),
-      ...(tasks.length ? [section("requests", "Requests", String(tasks.length), text("What agents did here. What else changed at the same time is included.", "quiet"), el("ol", { class: "timeline inset" }, ...capped([...tasks].reverse(), 5, task => el("li", {}, when(task.finishedAt ?? task.startedAt), el("strong", {}, task.title),
+      ...(lost && !tasks.length ? [section("requests", "Requests", "None", lost)] : []),
+      ...(tasks.length ? [section("requests", "Requests", String(tasks.length), text("What agents did here. What else changed at the same time is included.", "quiet"), lost, el("ol", { class: "timeline inset" }, ...capped([...tasks].reverse(), 5, task => el("li", {}, when(task.finishedAt ?? task.startedAt), el("strong", {}, task.title),
         task.request && task.request !== task.title ? el("span", {}, `"${task.request.slice(0, 300)}"`) : null, el("span", {}, task.finishedAt ? `Finished by ${task.author}. ${task.changeset?.headline ?? ""}` : `Started by ${task.author}, not finished`),
         typeof task.finishedBy === "string" ? el("span", {}, `Closed by ${task.finishedBy} in another session.`) : null,
+        task.record === "changed" ? el("span", { class: "record-warning" }, "This record was changed outside Revim. Do not rely on it.") : task.record === "added" ? el("span", { class: "record-warning" }, "Revim did not write this record.") : null,
         task.overlaps?.length ? el("span", {}, "Another task was open at the same time, so some of this may belong to it.") : null,
         task.report ? el("details", { class: "run-step" }, el("summary", {}, "How it went"), ...describeReport(task.report).map(line => el("span", {}, `${line}.`)), task.report.commands.length ? el("pre", {}, task.report.commands.join("\n")) : null) : null,
         task.changeset?.areas.length ? el("div", { class: "chips" }, chip("What changed", () => ctx.openReview({ label: task.title, changeset: task.changeset!, both: false }))) : null))))] : []),

@@ -52,6 +52,7 @@ const HELP = `Revim: see what your AI builds.
   revim context <part> [--do <text>] [--intent <name>] [folder]
                                            Print focused context for an agent. Names no secrets, holds no source code
   revim import <report> [folder]           Add a SARIF, JUnit XML or stack trace report to the map
+  revim records [folder] [--accept]        List the work of agents, and records that were changed outside Revim.
   revim inspect [folder]                   List what nothing uses, what needs itself to load and what exists twice.
                                            Reads TypeScript and JavaScript. The results also show on the map
   revim tools [--all] [--json] [--map] [--computer] [folder]
@@ -97,7 +98,7 @@ function bridge(root: string, action: string): void {
   const store = new MapStore(root);
   const answer = ((): unknown => {
     switch (action) {
-      case "records": return { tasks: store.tasks(), findings: store.findings(), runs: store.runs() };
+      case "records": { const { tasks, missing } = store.checkedTasks(); return { tasks, missingTasks: missing, findings: store.findings(), runs: store.runs() }; }
       case "baseline": {
         const { from, before, code } = store.changes({ since: input.since, map: input.map });
         return { label: `${from.commit.slice(0, 7)} ${from.subject}`, nodes: before.nodes, relationships: before.relationships, code };
@@ -294,6 +295,17 @@ async function main(args: string[]): Promise<void> {
     const { findings, omitted, limits } = new MapStore(rest[0] ?? process.cwd()).inspect();
     for (const item of findings) console.log(`${item.path}:${item.line}  ${item.name}. ${item.text}`);
     console.log(`${findings.length ? `\n${findings.length + omitted} to look at. They also show on the map` : "Nothing stood out"}. ${limits}`);
+    return;
+  }
+  if (command === "records") {
+    const { options, positional } = readOptions(rest, [], ["accept"]), store = new MapStore(positional[0] ?? process.cwd()), { tasks, warning } = store.checkedTasks();
+    const notes = { changed: "This record was changed outside Revim", added: "Revim did not write this record", unchecked: "Not checked: from before Revim kept receipts here" };
+    for (const task of tasks) console.log(`${task.startedAt.slice(0, 16).replace("T", " ")}  ${task.title} (${task.author})${task.finishedAt ? "" : ", not finished"}${task.changeset ? `\n    ${task.changeset.headline}` : ""}${task.record ? `\n    ${notes[task.record]}` : ""}`);
+    if (!tasks.length) console.log("No work is recorded here.");
+    if (warning) { console.log(`\n${warning.replace(/ A person can.*/, "")}`); process.exitCode = 1; }
+    if (options.accept) {
+      if (await ask("Accept the records as they are now?")) { store.acceptTasks(); console.log("Accepted."); process.exitCode = 0; } else console.log("Nothing was accepted. This asks a person in a terminal.");
+    }
     return;
   }
   if (command === "gaps") {

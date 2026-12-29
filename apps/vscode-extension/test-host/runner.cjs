@@ -454,6 +454,14 @@ exports.run = async () => {
       await told(eventually(() => canvas(({ evaluate }) => evaluate(`const text = document.querySelector('.inspector').textContent; return text.includes('Make main 2 now') && text.includes('1,200 tokens in, 34 out') && text.includes('1 allowed, 0 refused')`)), 'the history tells how the work went'));
       await canvas(async tools => { await tools.press(main); });
       checks.push('After the work Revim compares the code itself, and keeps what the agent reported');
+      // Someone gives the finished work another author.
+      const recordFile = path.join(folder.uri.fsPath, '.revim', 'tasks.json'), realRecords = await fs.readFile(recordFile, 'utf8');
+      assert.equal(await canvas(({ evaluate }) => evaluate(`return document.querySelectorAll('.record-warning').length`)), 0, 'a real record has no warning');
+      await write('.revim/tasks.json', JSON.stringify(JSON.parse(realRecords).map(task => ({ ...task, author: 'Somebody' }))));
+      await told(eventually(() => canvas(({ evaluate }) => evaluate(`return [...document.querySelectorAll('.record-warning')].some(item => item.textContent.includes('changed outside Revim'))`)), 'a changed record is pointed out'));
+      await write('.revim/tasks.json', realRecords);
+      await told(eventually(() => canvas(({ evaluate }) => evaluate(`return document.querySelectorAll('.record-warning').length === 0`)), 'the real record has no warning again'));
+      checks.push('A record of work that was changed outside Revim is pointed out');
       await start('Please wait');
       await log('Still here.');
       await canvas(tools => pressText(tools, '.composer', 'Stop'));
