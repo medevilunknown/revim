@@ -52,6 +52,7 @@ Status on 2026-12-28. One row for each part of the completion plan. "Automated" 
 | L45 | Say what uses what in C#, also inside one namespace | Verified | `packages/analyzer/src/csflow.ts`, `packages/analyzer/src/csindex.ts` | [Measured](../benchmarks/README.md#accuracy) against Microsoft's compiler on five projects, two of them unseen | Operators and implicit conversions are not followed. An edit takes up to a third of a second with 2,000 full-size files |
 | L46 | Say what uses what in Go, also inside one package | Verified | `packages/analyzer/src/goflow.ts`, `packages/analyzer/src/goindex.ts` | [Measured](../benchmarks/README.md#accuracy) against Go's own type checker on five projects, two of them unseen | A call through an interface leads to the interface, not to the types that meet it. An edit takes up to 0.4 seconds with 2,000 full-size files |
 | L47 | Say what uses what in Kotlin, including Java alongside it | Verified | `packages/analyzer/src/ktflow.ts`, `packages/analyzer/src/ktindex.ts` | [Measured](../benchmarks/README.md#accuracy) against JetBrains’ compiler on six projects | Scripts are still read as text. Final results use projects that informed fixes. An edit takes 331–386 ms with 2,000 full-size files |
+| L48 | Say what uses what in Dart, also in Flutter projects | Verified | `packages/analyzer/src/dartflow.ts`, `packages/analyzer/src/dartindex.ts` | [Measured](../benchmarks/README.md#accuracy) against Dart's own analysis server on eleven packages, four of them unseen | Types from other packages are not known, so an extension on such a type can be missed. Generated files are left out. An edit takes 345–472 ms with 2,000 full-size files |
 | L42 | Compare what uses what with other tools | Verified | `scripts/bench/others/` | [Measured](../benchmarks/README.md#compared-with-gitnexus-and-serena) on eight projects against GitNexus 1.6.12 and Serena 2.1.0, with the TypeScript checker as judge | One question, one computer, TypeScript only. Six of the eight projects were used to improve Revim |
 
 ## Not built
@@ -64,7 +65,7 @@ Status on 2026-12-28. One row for each part of the completion plan. "Automated" 
 | L32 | Community submissions beyond a pull request | Needs maintainers who review them |
 | L33 | Projection of a design system on the map | Not started |
 | L34 | Advice on cost and resources | Started: totals, and what is out of date, unknown or recorded twice. Scenarios with ranges, comparison and the quantity that matters most work. When to change the architecture is not started |
-| L35 | Real parsers and uses for languages other than TypeScript, JavaScript, Python, Java, Kotlin, C# and Go, and data flow and runtime for all | Other languages, among them PHP and Ruby, are read as text today. See the [roadmap](ROADMAP.md) |
+| L35 | Real parsers and uses for languages other than TypeScript, JavaScript, Python, Java, Kotlin, Dart, C# and Go, and data flow and runtime for all | Other languages, among them PHP and Ruby, are read as text today. See the [roadmap](ROADMAP.md) |
 | L36 | Trying Revim on a private product | Needs access and permission from its owner |
 | L37 | Study with five people | Needs people |
 | L38 | Teams of agents that share work through Revim | One small real run with a writer and a reviewer was made. A trial that shows whether a team does better needs many paid runs |
