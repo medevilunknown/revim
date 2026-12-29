@@ -5,6 +5,7 @@ import { repairReferences } from "./patch.js";
 import { AMOUNT_FIELDS, newCostProblems, type CostKind, type RevimCost } from "./costs.js";
 import { MAX_SCENARIOS, MAX_USES, newScenarioProblems, plainNumber, type RevimScenario, type ScenarioUse } from "./scenarios.js";
 import { memoryStatus, newMemoryProblems, type MemoryKind, type RevimMemory } from "./memory.js";
+import { newSetAsideProblems, type RevimSetAside } from "./setaside.js";
 import { criterionTests, isInCode, requirementBasis, type RevimPriority, type RevimRequirement } from "./vision.js";
 import type { RevimCertainty, RevimClaim, RevimDocument, RevimKind, RevimNode, RevimPlane, RevimRelationship, RevimTone, SourceReference } from "./index.js";
 
@@ -34,7 +35,9 @@ export type GraphEdit =
   | { op: "remove_scenario"; id: string }
   | ({ op: "add_memory"; id?: string; kind: MemoryKind; text: string } & MemoryFields)
   | ({ op: "update_memory"; id: string; kind?: MemoryKind; text?: string; approved?: boolean; stillTrue?: boolean } & MemoryFields)
-  | { op: "remove_memory"; id: string };
+  | { op: "remove_memory"; id: string }
+  | { op: "set_aside"; id: string; kind: string; path?: string; basis?: string; why: string }
+  | { op: "reopen"; id: string };
 interface MemoryFields { why?: string; source?: string; nodeIds?: string[]; replaces?: string[] }
 /** `text` says how a share, an estimate or a forecast was worked out. */
 interface CostFields { provider?: string; amount?: string; currency?: string; per?: string; region?: string; allowance?: string; minimum?: string; source?: string; checkedAt?: string; text?: string }
@@ -110,6 +113,8 @@ export const GRAPH_EDIT_SCHEMA = {
   }
 } as const;
 
+/** What only a person can do in Revim itself. Agents are not offered these. */
+const PERSON_OPS = ["set_aside", "reopen"], PERSON_FIELDS = { path: text("Path of the file", 1000), basis: text("Version of the file", 100) };
 export const MAX_EDITS = 200;
 const GENERATED_EDGE = /^(?:import|code-use|group-dependency|source-ref|request|data-access|table-reference|table-definition):/;
 const PLANES = ["desired", "documented", "built", "deployed", "observed", "verified"];
@@ -124,7 +129,8 @@ const slug = (title: string) => title.normalize("NFKD").replace(/\p{M}/gu, "").t
 function shapeErrors(value: unknown): string[] {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return ["expected an object"];
   const errors: string[] = [];
-  const properties = GRAPH_EDIT_SCHEMA.properties as unknown as Record<string, { type: string | string[]; enum?: string[]; maxLength?: number; maxItems?: number }>;
+  const known: Record<string, unknown> = PERSON_OPS.includes(String((value as { op?: unknown }).op)) ? { ...GRAPH_EDIT_SCHEMA.properties, ...PERSON_FIELDS, op: { type: "string" } } : GRAPH_EDIT_SCHEMA.properties;
+  const properties = known as Record<string, { type: string | string[]; enum?: string[]; maxLength?: number; maxItems?: number }>;
   for (const [key, item] of Object.entries(value)) {
     if (item === undefined) continue;
     const rule = Object.hasOwn(properties, key) ? properties[key] : undefined;
@@ -194,6 +200,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
   const costs = new Map((next.costs ?? []).map(item => [item.id, item]));
   const scenarios = new Map((next.scenarios ?? []).map(item => [item.id, item]));
   const memory = new Map((next.memory ?? []).map(item => [item.id, item]));
+  const setAside = new Map((next.setAside ?? []).map(item => [item.id, item]));
   const log = (requirement: RevimRequirement, change: string) => { requirement.history = [...(requirement.history ?? []), { at: now.toISOString(), by: author, change: change.slice(0, 300) }].slice(-50); };
   /** Criteria keep their identity and result while their wording is unchanged. */
   const criteriaFrom = (texts: string[], current: RevimRequirement["criteria"]): RevimRequirement["criteria"] => {
@@ -340,6 +347,20 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
         memory.delete(note.id);
         for (const other of memory.values()) if (other.replaces?.includes(note.id)) { other.replaces = other.replaces.filter(id => id !== note.id); if (!other.replaces.length) delete other.replaces; }
         changes.push(`Forgot the note: ${note.text.slice(0, 120)}.`);
+        return;
+      }
+      case "set_aside": {
+        if (!person) return fail("only a person can set a finding aside, in Revim");
+        const item = { id: edit.id, rule: edit.kind, ...(edit.path === undefined ? {} : { path: edit.path }), ...(edit.basis === undefined ? {} : { basis: edit.basis }), reason: (edit.why ?? "").trim(), statedBy: author, statedAt: now.toISOString() } as RevimSetAside, problems = newSetAsideProblems(item);
+        if (problems.length) { problems.forEach(fail); return; }
+        setAside.set(item.id, item);
+        changes.push(`Set a finding aside: ${item.reason.slice(0, 120)}.`);
+        return;
+      }
+      case "reopen": {
+        if (!person) return fail("only a person can reopen a finding, in Revim");
+        if (!setAside.delete(edit.id)) return fail(edit.id === undefined ? "id is required" : `nothing was set aside with the id ${edit.id}`);
+        changes.push("Reopened a finding.");
         return;
       }
       case "add_cost": {
@@ -662,6 +683,7 @@ export function applyEdits(document: RevimDocument, edits: unknown, options: Edi
   if (costs.size) next.costs = [...costs.values()]; else delete next.costs;
   if (scenarios.size) next.scenarios = [...scenarios.values()]; else delete next.scenarios;
   if (memory.size) next.memory = [...memory.values()]; else delete next.memory;
+  if (setAside.size) next.setAside = [...setAside.values()]; else delete next.setAside;
   if (reported) (next.evidence ??= []).push({ id: reportId, kind: "agent-report", summary: `${author}: ${options.reason || "no reason given"}`.slice(0, 500), capturedAt: now.toISOString() });
   placeInFreeSpace(next, newcomers);
   return { document: repairReferences(next), changes, errors };

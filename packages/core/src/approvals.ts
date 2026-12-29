@@ -3,6 +3,7 @@ import type { RevimDocument } from "./index.js";
 import type { RevimCost } from "./costs.js";
 import type { RevimMemory } from "./memory.js";
 import type { RevimScenario } from "./scenarios.js";
+import type { RevimSetAside } from "./setaside.js";
 import type { RevimCriterion, RevimRequirement, RevimVision } from "./vision.js";
 
 /** Made outside the project by the program that saw a person press the button. */
@@ -26,6 +27,7 @@ const costStatement = (document: Project, cost: RevimCost) => state("cost", docu
 /** Parts, basis and replaced notes are included: they decide what the note is about, whether it still counts and what it overrules. */
 const memoryStatement = (document: Project, note: RevimMemory) => state("memory", document, note.id, note.kind, note.text, note.why, note.source, note.statedBy, note.statedAt, note.nodeIds ?? [], note.basis, note.replaces ?? []);
 const scenarioStatement = (document: Project, item: RevimScenario) => state("scenario", document, item.id, item.title, item.text, item.people, item.uses.map(use => [use.costId, use.units, use.upTo ?? null, use.each ?? false, use.why ?? null]), item.without ?? [], item.statedBy);
+const setAsideStatement = (document: Project, item: RevimSetAside) => state("set-aside", document, item.id, item.rule, item.path, item.basis, item.reason, item.statedBy, item.statedAt);
 
 const holds = (statement: string, signature: RevimSignature | undefined): boolean => signature !== undefined && check(statement, signature);
 export const isVisionSigned = (document: Project, vision: RevimVision): boolean => holds(visionStatement(document, vision), vision.signature);
@@ -34,6 +36,7 @@ export const isCriterionSigned = (document: Project, requirement: RevimRequireme
 export const isCostSigned = (document: Project, cost: RevimCost): boolean => holds(costStatement(document, cost), cost.signature);
 export const isMemorySigned = (document: Project, note: RevimMemory): boolean => holds(memoryStatement(document, note), note.signature);
 export const isScenarioSigned = (document: Project, item: RevimScenario): boolean => holds(scenarioStatement(document, item), item.signature);
+export const isSetAsideSigned = (document: Project, item: RevimSetAside): boolean => holds(setAsideStatement(document, item), item.signature);
 
 export interface Approval {
   /** The same for every version of one approval. */
@@ -43,7 +46,7 @@ export interface Approval {
   /** The entry in the document that carries the signature. */
   holder: { signature?: RevimSignature };
 }
-const subjectOf = (kind: "vision" | "requirement" | "criterion" | "cost" | "memory" | "scenario", ...ids: string[]) => JSON.stringify([kind, ...ids]);
+const subjectOf = (kind: "vision" | "requirement" | "criterion" | "cost" | "memory" | "scenario" | "set-aside", ...ids: string[]) => JSON.stringify([kind, ...ids]);
 /** Everything in the document that claims to be approved or confirmed, signed or not. */
 export function approvalsIn(document: RevimDocument): Approval[] {
   const { vision } = document;
@@ -55,7 +58,8 @@ export function approvalsIn(document: RevimDocument): Approval[] {
     ]),
     ...(document.costs ?? []).filter(cost => cost.approval === "approved").map(cost => ({ subject: subjectOf("cost", cost.id), statement: costStatement(document, cost), holder: cost })),
     ...(document.memory ?? []).filter(note => note.approval === "approved").map(note => ({ subject: subjectOf("memory", note.id), statement: memoryStatement(document, note), holder: note })),
-    ...(document.scenarios ?? []).filter(item => item.approval === "approved").map(item => ({ subject: subjectOf("scenario", item.id), statement: scenarioStatement(document, item), holder: item }))
+    ...(document.scenarios ?? []).filter(item => item.approval === "approved").map(item => ({ subject: subjectOf("scenario", item.id), statement: scenarioStatement(document, item), holder: item })),
+    ...(document.setAside ?? []).map(item => ({ subject: subjectOf("set-aside", item.id), statement: setAsideStatement(document, item), holder: item }))
   ];
 }
 export const isSigned = ({ statement, holder }: Approval): boolean => holds(statement, holder.signature);
@@ -71,6 +75,7 @@ export function decidedBy(edits: readonly Decision[], before: RevimDocument, aft
     : edit.op === "update_cost" && edit.approved ? [subjectOf("cost", edit.id ?? "")]
     : edit.op === "update_memory" && (edit.approved || edit.stillTrue) ? [subjectOf("memory", edit.id ?? "")]
     : edit.op === "update_scenario" && edit.approved ? [subjectOf("scenario", edit.id ?? "")]
+    : edit.op === "set_aside" ? [subjectOf("set-aside", edit.id ?? "")]
     : edit.op === "check_criterion" && edit.result === "passed" ? [subjectOf("criterion", edit.id ?? "", edit.criterionId ?? "")] : []));
   const earlier = new Map(approvalsIn(before).map(item => [item.subject, item]));
   return approvalsIn(after).filter(item => {

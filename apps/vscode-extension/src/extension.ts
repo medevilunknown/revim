@@ -322,7 +322,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
           const before = structuredClone(signable(applyPatch(edited, patch, "backward"))), rest = { ...patch.items };
           await this.approvals.sign(edited, named, remembered);
           const signed = createPatch(before, signable(edited));
-          for (const key of ["requirements", "costs", "scenarios", "memory"] as const) delete rest[key];
+          for (const key of ["requirements", "costs", "scenarios", "memory", "setAside"] as const) delete rest[key];
           if (!await changeMap(document, map => applyPatch(map, { ...patch, items: { ...rest, ...signed.items }, ...(signed.vision ? { vision: signed.vision } : {}) }))) throw new Error("VS Code could not change the map.");
         });
         saving = save.catch(error => { void vscode.window.showWarningMessage(`Revim could not save your change: ${errorMessage(error)}`); });

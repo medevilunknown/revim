@@ -1,7 +1,7 @@
 import { canonicalJson } from "./graph.js";
 import type { RevimDocument } from "./index.js";
 
-const COLLECTIONS = ["nodes", "relationships", "evidence", "annotations", "views", "requirements", "costs", "scenarios", "memory"] as const;
+const COLLECTIONS = ["nodes", "relationships", "evidence", "annotations", "views", "requirements", "costs", "scenarios", "memory", "setAside"] as const;
 type Collection = typeof COLLECTIONS[number];
 type Item = { id: string } & Record<string, unknown>;
 interface ItemChange { id: string; before?: Item; after?: Item }

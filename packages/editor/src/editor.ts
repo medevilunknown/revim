@@ -151,7 +151,7 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
       selection: chosenReferences, unselect: id => { picked.delete(id); if (selected?.id === id) selected = lastPicked(); decorate(); refreshInspector(); },
       clearSelection, workOn: startWork, workOnCode: startCode, review: () => review, openReview, closeReview: leavePast,
       view: () => ({ only: onlyChanges, split }), setView: change => { onlyChanges = change.only ?? onlyChanges; split = change.split ?? split; render(); fit(); renderPeer(); refreshInspector(); },
-      problems: () => problems, records: () => records
+      problems: () => problems, records: () => records, judge: edit => judge(edit), canJudge: () => canJudge()
     },
     selectedNode: () => selected?.type === "node" ? index.nodes.get(selected.id) : undefined,
     openVision: id => { if (id) inspector.openRequirement(id); panel = "vision"; setInspector(true); refreshInspector(); if (id) inspectorRoot.querySelector(`[data-requirement="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }); },
@@ -657,8 +657,8 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
   }
 
   // ---- Editing ------------------------------------------------------------------------------
-  function commit(change: (document: RevimDocument) => void, approvals: string[] = []): void {
-    if (!documentModel || readOnly()) return;
+  function commit(change: (document: RevimDocument) => void, approvals: string[] = [], allowed = !readOnly()): void {
+    if (!documentModel || !allowed) return;
     const before = JSON.stringify(documentModel);
     const next = JSON.parse(before) as RevimDocument;
     change(next);
@@ -670,10 +670,16 @@ export function mountEditor(root: HTMLElement, host: EditorHost, embedding?: Emb
   }
   /** Edits made here come from a person, which is what lets them approve and confirm. */
   function change(edits: Parameters<typeof applyEdits>[1]): string | undefined {
-    if (!documentModel || readOnly()) return "This view is read-only.";
+    return apply(edits, !readOnly());
+  }
+  /** Only while the code is compared with a commit. A record of earlier work is a file that anyone could have written, so nothing is decided from it. */
+  const canJudge = () => host.capabilities.edit && review !== null && past?.mode === "revision";
+  function judge(edit: Extract<GraphEdit, { op: "set_aside" | "reopen" }>): string | undefined { return apply([edit], canJudge()); }
+  function apply(edits: Parameters<typeof applyEdits>[1], allowed: boolean): string | undefined {
+    if (!documentModel || !allowed) return "This view is read-only.";
     const { document: next, errors } = applyEdits(documentModel, edits, { author: "someone using the editor", reason: "Edited in the Vision panel", actor: "person" });
     if (!next) return errors.map(error => error.replace(/^edits\[\d+\]: /, "")).join("; ");
-    commit(document => { Object.assign(document, next); for (const key of ["vision", "requirements", "costs", "scenarios", "memory"] as const) if (!next[key]) delete document[key]; }, decidedBy(edits as GraphEdit[], documentModel, next));
+    commit(document => { Object.assign(document, next); for (const key of ["vision", "requirements", "costs", "scenarios", "memory", "setAside"] as const) if (!next[key]) delete document[key]; }, decidedBy(edits as GraphEdit[], documentModel, next), allowed);
     return undefined;
   }
   function adopt(next: RevimDocument, approvals: string[] = []): void {

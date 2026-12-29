@@ -4,7 +4,8 @@ import { userName, type CodeChange, type CodeUser } from "./code.js";
 import type { FindingLevel } from "./findings.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimCertainty, RevimDocument } from "./index.js";
-import { hash } from "./vision.js";
+import { sha256 } from "./digest.js";
+import { reviewState, sortReview } from "./setaside.js";
 
 /** A place where the later version refuses less, hides more or checks less. Found in the text of both versions. */
 export interface CodeSignal { rule: "guard-removed" | "protection-off" | "error-hidden" | "check-silenced"; line: number; text: string; in?: string; /** A comment beside it gives a reason. */ reason?: true }
@@ -23,7 +24,7 @@ export const REVIEW_RULES = {
 } as const;
 export type ReviewRule = keyof typeof REVIEW_RULES;
 export interface ReviewFinding {
-  /** Stays the same when lines above it move. */
+  /** Digest of all that the finding says. Stays the same when lines above it move. */
   id: string;
   rule: ReviewRule;
   /** How much depends on it if it was a mistake, not how likely that is. */
@@ -38,10 +39,18 @@ export interface ReviewFinding {
   earlier?: true;
   before?: string;
   after?: string;
+  /** Digest of both versions of the file, comments included, where the words above do not say everything about the change. */
+  basis?: string;
   users?: CodeUser[];
   /** Tests that reach this code by imports. Revim has not run them. */
   tests: string[];
 }
+/**
+ * Whether two different changes could be described with the same words: only the name of the test is given, only the empty
+ * `catch`, or the text was cut or hidden. Setting one of them aside must not cover the other.
+ */
+export const needsBasis = ({ rule, text, before, after }: Pick<ReviewFinding, "rule" | "text" | "before" | "after">): boolean =>
+  rule !== "new-package" && (["test-weaker", "error-hidden", "check-silenced", "protection-off"].includes(rule) || rule === "guard-removed" && !text.includes(" in ") || [text, before, after].some(item => item !== undefined && /…|\[(?:hidden|removed)\]| and \d+ more/.test(item)));
 export const REVIEW_LEVELS: Record<FindingLevel, string> = { error: "Look at this first", warning: "Look at this", note: "Good to know" };
 const LEVELS: FindingLevel[] = ["error", "warning", "note"];
 const MAX_REVIEW = 200;
@@ -76,8 +85,10 @@ export function reviewChanges(changeset: Pick<Changeset, "areas" | "requirements
     return known;
   };
   const add = (rule: ReviewRule, level: FindingLevel, certainty: RevimCertainty, text: string, part: Pick<PartChange, "nodeId" | "path"> | undefined, rest: Partial<ReviewFinding> = {}) => {
-    const key = [rule, part?.path ?? part?.nodeId ?? "", text, rest.before ?? "", rest.after ?? ""].join("\n"), again = taken.get(key) ?? 0; taken.set(key, again + 1);
-    found.push({ id: `review-${hash(again ? `${key}\n${again}` : key)}`, rule, level, certainty, text, ...(part?.path ? { path: part.path } : {}), ...(part && index.nodes.has(part.nodeId) ? { nodeId: part.nodeId } : {}), ...rest, tests: part && index.nodes.has(part.nodeId) ? testsOf(part.nodeId) : [] });
+    // A package is the same decision whoever uses it.
+    const about = [rule, part?.path ?? part?.nodeId ?? null, ...(rule === "new-package" ? [] : [text, rest.before ?? null, rest.after ?? null])], key = JSON.stringify(about), again = taken.get(key) ?? 0; taken.set(key, again + 1);
+    const basis = part?.path !== undefined && needsBasis({ rule, text, ...rest }) && Object.hasOwn(code, part.path) ? code[part.path].version : undefined;
+    found.push({ id: `review-${sha256(JSON.stringify([...about, again]))}`, rule, level, certainty, text, ...(part?.path ? { path: part.path } : {}), ...(part && index.nodes.has(part.nodeId) ? { nodeId: part.nodeId } : {}), ...rest, ...(basis === undefined ? {} : { basis }), tests: part && index.nodes.has(part.nodeId) ? testsOf(part.nodeId) : [] });
   };
   /** Tests and examples may do what a program should not. A weaker test is told on its own. */
   const isTest = (part: Pick<PartChange, "nodeId" | "path">) => index.nodes.get(part.nodeId)?.kind === "software:test" || /(?:^|\/)(?:tests?|__tests__|spec|fixtures?|examples?|benchmarks?)\//i.test(part.path ?? "") || /[._-](?:test|spec)\.\w+$|_test\.go$/i.test(part.path ?? "");
@@ -120,10 +131,10 @@ export function reviewChanges(changeset: Pick<Changeset, "areas" | "requirements
 
 /** What the rules cannot see. Said with every review, also one that found nothing. */
 export const REVIEW_LIMIT = "Revim compared the two versions by fixed rules. It does not know what was asked for, and it cannot see a wrong calculation, a missing feature or a rule that was always missing. No findings does not mean that the change is right.";
-export function describeReview(findings: ReviewFinding[], options: { limit?: number } = {}): string {
-  const { limit = 30 } = options, lines: string[] = [];
-  if (!findings.length) return `Nothing stood out.\n\n${REVIEW_LIMIT}`;
-  lines.push(`${findings.length} thing${findings.length === 1 ? "" : "s"} to look at.`);
+export function describeReview(all: ReviewFinding[], options: { limit?: number; /** The map, for what a person set aside. */ document?: Pick<RevimDocument, "project" | "setAside"> } = {}): string {
+  const { limit = 30, document } = options, lines: string[] = [], sorted = document && sortReview(document, all), findings = sorted ? sorted.open.map(item => item.finding) : all, aside = sorted?.aside ?? [];
+  if (!all.length) return `Nothing stood out.\n\n${REVIEW_LIMIT}`;
+  lines.push(`${findings.length || "No"} thing${findings.length === 1 ? "" : "s"} to look at${aside.length ? `, ${aside.length} set aside by a person` : ""}.`);
   const listed = findings.slice(0, limit);
   for (const level of LEVELS) {
     const list = listed.filter(item => item.level === level);
@@ -136,9 +147,13 @@ export function describeReview(findings: ReviewFinding[], options: { limit?: num
       lines.push(`    Possible effect: ${rule.why}`);
       if (item.users?.length) lines.push(`    Used by ${item.users.slice(0, 3).map(userName).join(", ")}${item.users.length > 3 ? ` and ${item.users.length - 3} more` : ""}.`);
       lines.push(`    To check: ${rule.check}${item.tests.length ? ` Tests that reach it: ${item.tests.slice(0, 3).map(id => id.replace(/^file:/, "")).join(", ")}${item.tests.length > 3 ? ` and ${item.tests.length - 3} more` : ""}.` : ""}`, `    If it is wrong: ${rule.fix}`);
+      const { state, decision } = document ? reviewState(document, item) : { state: "open" as const };
+      if (state === "changed") lines.push(`    ${decision!.statedBy} set this aside for an earlier version of the file, on ${decision!.statedAt.slice(0, 10)}: ${decision!.reason.replace(/\s+/g, " ")}`);
+      if (state === "unsigned") lines.push("    The map says that this was set aside. That is not verified here, so it counts as open.");
     }
   }
   if (findings.length > limit) lines.push("", `And ${findings.length - limit} more.`);
+  if (aside.length) lines.push("", "Set aside by a person:", ...aside.slice(0, limit).map(({ finding, decision }) => `  ${REVIEW_RULES[finding.rule].title}${finding.path ? ` (${finding.path}${finding.line ? `, line ${finding.line}${finding.earlier ? " before the change" : ""}` : ""})` : ""}\n    ${finding.text}.\n    ${decision!.statedBy}, ${decision!.statedAt.slice(0, 10)}: ${decision!.reason.replace(/\s+/g, " ")}`), ...(aside.length > limit ? [`  And ${aside.length - limit} more.`] : []));
   lines.push("", REVIEW_LIMIT);
   return lines.join("\n");
 }

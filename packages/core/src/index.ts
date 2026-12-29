@@ -2,6 +2,7 @@ import type { RevimStep } from "./harness.js";
 import type { RevimRequirement, RevimVision } from "./vision.js";
 import type { RevimCost } from "./costs.js";
 import type { RevimScenario } from "./scenarios.js";
+import type { RevimSetAside } from "./setaside.js";
 import type { RevimMemory } from "./memory.js";
 
 export type RevimKind =
@@ -104,6 +105,8 @@ export interface RevimDocument {
   scenarios?: RevimScenario[];
   /** What people decided and learned. Each note carries its author, its date and what it rests on. */
   memory?: RevimMemory[];
+  /** Findings of a review that a person set aside, each with the reason. */
+  setAside?: RevimSetAside[];
   nodes: RevimNode[];
   relationships: RevimRelationship[];
   evidence?: RevimEvidence[];
@@ -178,7 +181,9 @@ export function diffNodes(before: RevimDocument, after: RevimDocument): RevimGra
 }
 export * from "./explanation.js";
 export * from "./project.js";
+export * from "./digest.js";
 export * from "./review.js";
+export * from "./setaside.js";
 export * from "./layout.js";
 export * from "./graph.js";
 export * from "./follow.js";
