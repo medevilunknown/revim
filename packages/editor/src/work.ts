@@ -93,6 +93,7 @@ usersRow("Used by", users.filter(user => !user.maybe), could ? 0 : more), usersR
         host.capabilities.source && item.path && item.line && !item.earlier ? el("button", { type: "button", class: "text-button", title: `Open ${item.path}, line ${item.line}`, onclick: () => host.post({ type: "openSource", source: { path: item.path!, line: item.line! } }) }, `Line ${item.line}`) : null),
       node ? el("button", { type: "button", class: "chip", title: item.path ?? "", onclick: () => ctx.reveal(node.id) }, nodeTitle(node)) : item.path ? el("small", {}, item.path) : null,
       text(`${item.text}${item.certainty === "confirmed" ? "" : ` (${item.certainty})`}`),
+      item.says === undefined ? null : el("blockquote", { class: "finding-says" }, item.says),
       item.before === undefined && item.after === undefined ? null : el("div", { class: "before-after" }, item.before === undefined ? null : el("del", { "aria-label": `Before: ${item.before}` }, item.before), item.after === undefined ? null : el("ins", { "aria-label": `Now: ${item.after}` }, item.after)),
       text(`Possible effect: ${rule.why}`, "quiet"), text(`To check: ${rule.check}`, "quiet"), text(`If it is wrong: ${rule.fix}`, "quiet"),
       reach("Used by", users.map(path => `file:${path}`)), reach("Tests that reach it", item.tests.filter(id => ctx.index().nodes.has(id))),

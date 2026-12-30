@@ -98,7 +98,9 @@ Choose **Explain this project**, or run `revim explain`. Revim says what the pro
 
 ### Review a change
 
-Compare with a commit, or run `revim review`. Revim puts what deserves a second look first: a rule about access that changed, a check that was taken out, a protection switched off, an error that is now ignored, a silenced warning, a weaker test, a changed price or fee, a new package. Each has its place, what it was and is, a possible effect, and a way to find out. It works by fixed rules on the code itself, without an AI, and does not use what an agent said about its work. It does not know what you asked for, so finding nothing does not mean that the change is right.
+Compare with a commit, or run `revim review`. Revim puts what deserves a second look first: a rule about access that changed, a check that was taken out, a protection switched off, an error that is now ignored, a silenced warning, a weaker test, a changed price or fee, a new package, a document that still describes the earlier version. Each has its place, what it was and is, a possible effect, and a way to find out. It works by fixed rules on the code itself, without an AI, and does not use what an agent said about its work. It does not know what you asked for, so finding nothing does not mean that the change is right.
+
+Documents are part of it. When a change gives a rate another value, renames a function or takes away a route, an option, a command or a file, Revim looks for sentences in your README, your guides and your instructions for agents (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`) that still say the old thing. It quotes the sentence and opens it. Changelogs and passages about earlier versions are left alone. It compares names and plain values only and does not understand the text, so a sentence that is wrong in other words is missed.
 
 When a finding is fine, choose **Set aside** in VS Code and say why. The reason is signed as yours and saved in the map. The finding moves to a list below the others, where you can reopen it. Only you can do this: an agent that writes such an entry itself changes nothing, and the finding stays open. `revim review --strict` ends with an error while something under "Look at this first" is open. It accepts only decisions signed with a key that this computer trusts, so on a build server, which has none, everything counts as open.
 
@@ -214,7 +216,7 @@ Revim is an early version. This table separates what works from what is only pla
 | Tool library, Engineering Map and harness runs you approve | Works. Tested with a stand-in agent, and one small real run in which one Claude Code session wrote and another reviewed |
 | Newer versions, security notices and archived projects among your tools | Works with `revim updates`, only when you run it. It asks GitHub |
 | Importing scanner, test and crash reports | Works for SARIF, JUnit XML and stack traces |
-| A review of a change by fixed rules | Works with `revim review`, beside the canvas and for agents. [Measured](benchmarks/README.md#reviewing-a-change) with faults put into real code and on real commits. It cannot see a wrong calculation or a missing feature |
+| A review of a change by fixed rules | Works with `revim review`, beside the canvas and for agents. [Measured](benchmarks/README.md#reviewing-a-change) with faults put into real code and on real commits, also for [documents left behind](benchmarks/README.md#documents-that-a-change-left-behind). It cannot see a wrong calculation or a missing feature |
 | Which changed lines ran in your tests | Works with `revim import` and a coverage report as LCOV or Cobertura XML. Revim does not run the tests itself |
 | Claude Code working in the chat | Tested with a stand-in in a real VS Code window, and with one small real task and a follow-up in Claude Code 2.1.337. Larger tasks have not been tried |
 | Your own AI inside Revim | Built, and tested with stand-in models only |

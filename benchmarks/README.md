@@ -269,6 +269,22 @@ On ten projects that did inform the rules, the last one was named 31 of 42 times
 - Switched off protections, changed money figures and new packages were tested with small samples only.
 - The faults are simple. An agent that takes out a check while it rewrites the function around it is harder to catch.
 
+## Documents that a change left behind
+
+Measured on 30 December 2026 with `node scripts/bench/documents.mjs <git folders> --commits 60`. The answer comes from the authors of 14 projects that were not used to write the rules: caddyserver/certmagic, casey/just, encode/starlette, expressjs/cors, go-chi/chi, labstack/echo, pallets/jinja, pytest-dev/pluggy, python-poetry/poetry-core, sharkdp/hyperfine, sindresorhus/got, tj/commander.js, yargs/yargs and BurntSushi/xsv.
+
+| Question | Commits | Reported | Corrected by the authors |
+|---|---:|---:|---|
+| **Put back.** A commit changed code and documents. Its documents are put back to how they were | 603 | 26 | 24 in the same commit, 2 in a later one |
+| **As it was.** Every commit that changed code, with its documents as they were | 840 | 0 | |
+
+On 16 other projects, which did inform the rules, 16 sentences were reported in the second way while the rules were being written, and 11 of them were corrected later. In httpx, one renamed file had broken seven links.
+
+- The first run on the 14 projects gave two false reports: a private field in JavaScript was taken for a comment, and the word "name" for a value. Both were repaired, so the table is not a first look at those two projects.
+- It says how often a report is right and not how much is missed. Most lines that authors changed were additions or better wording, where nothing had become wrong, and nobody has sorted the rest by hand.
+- Few commits have a finding. In these projects the documents name little of what changes.
+- A line counts as corrected when it reads differently later. It may have been changed for another reason.
+
 ## Agents with and without Revim
 
 **Prepared, not run (RB-10).** Nothing here says yet that Revim makes an agent better. `npm run benchmark:agents -- <TypeScript projects>` lists the questions and the highest price. With `--pay <USD>` it runs them with Claude Code, and stops before that amount could be passed.

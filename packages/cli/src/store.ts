@@ -3,7 +3,7 @@ import { acceptRecords, checkReceipts, digestOf, prepareReceipts, recordsWarning
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { IGNORED_DIRECTORIES, LANGUAGE_FOLDER, MAX_CONFIG_FILES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SETTINGS_BYTES, MAX_SETTINGS_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, inspectCode, isCompatibleDocument, isConfigFile, isFormat, isSettingsFile, languageSet, unreadLanguage, mergeGeneratedDocument, settingsChanges, sourceChanges, type AnalysisCache, type AnalysisProblem, type LanguageSet, type SourceInput, type UseGraph } from "@revim/analyzer";
+import { IGNORED_DIRECTORIES, LANGUAGE_FOLDER, MAX_CONFIG_FILES, MAX_DOCUMENTS, MAX_DOCUMENT_BYTES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SETTINGS_BYTES, MAX_SETTINGS_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, inspectCode, isCompatibleDocument, isConfigFile, isDocument, isFormat, isSettingsFile, languageSet, unreadLanguage, mergeGeneratedDocument, settingsChanges, sourceChanges, staleDocuments, type AnalysisCache, type AnalysisProblem, type LanguageSet, type SourceInput, type UseGraph } from "@revim/analyzer";
 import { ENGINEERING, adviseTools, applyEdits, applyPatch, canonicalJson, compareMaps, compileContext, composeHarness, coverageSummary, coverageWarning, createPatch, currentFindings, describeChangeset, engineeringMap, fileFingerprint, findRenames, harnessFlows, HARNESS_PRESETS, isEmptyPatch, readHarness, readReport, resolveReference, toolStatuses, type Changeset, type CodeByPath, type CompiledContext, type ContextOptions, type DocumentPatch, type FindingRun, type Harness, type Reference, type RevimDocument, type ToolAdvice, type ToolSightings, type ToolStatus } from "@revim/core";
 import { parseRevim, serializeRevim } from "@revim/format";
 import { COVERAGE_LIMIT, FINDING_LIMIT, coverChanges, isCobertura, isFileCoverage, isLcov, placer, readCoverage, type AgentReport, type FileCoverage } from "@revim/core";
@@ -20,7 +20,9 @@ const INSPECTOR = "Revim";
 const MAX_MAP_BYTES = 100 * 1024 * 1024;
 const MAX_UNSAVED = 5 * 1024 * 1024;
 
-export interface Collected { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; skipped: string[]; unread: string[]; languages: LanguageSet; /** Layout and settings files beyond the limit. */ unlisted: number; /** Paths of settings files. They are read only when something is compared. */ settings: string[] }
+export interface Collected { sources: SourceInput[]; configFiles: SourceInput[]; truncated: boolean; skipped: string[]; unread: string[]; languages: LanguageSet; /** Layout and settings files beyond the limit. */ unlisted: number; /** Paths of settings files. They are read only when something is compared. */ settings: string[]; /** Paths of texts for people. They are read only when something is compared. */ documents: string[] }
+/** One version of the project, as far as its documents are concerned. */
+interface Written { sources: SourceInput[]; configFiles: SourceInput[]; settings: SourceInput[] }
 /** Descriptions of languages that the project brings itself. They are data, and are checked before use. */
 export function projectLanguages(root: string): LanguageSet {
   const folder = path.join(root, LANGUAGE_FOLDER);
@@ -30,7 +32,7 @@ export function projectLanguages(root: string): LanguageSet {
 }
 /** Reads source text below a folder. Symbolic links are not followed, so nothing outside the folder is read. */
 export function collectSources(root: string): Collected {
-  const result: Collected = { sources: [], configFiles: [], truncated: false, skipped: [], unread: [], languages: projectLanguages(root), unlisted: 0, settings: [] };
+  const result: Collected = { sources: [], configFiles: [], truncated: false, skipped: [], unread: [], languages: projectLanguages(root), unlisted: 0, settings: [], documents: [] };
   let formats = 0;
   const visit = (directory: string, relative: string): void => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -41,6 +43,7 @@ export function collectSources(root: string): Collected {
       if (entry.isFile() && unreadLanguage(entry.name)) result.unread.push(file);
       const language = config || !entry.isFile() ? undefined : result.languages.of(file);
       if (entry.isFile() && !language && result.settings.length < MAX_SETTINGS_FILES && isSettingsFile(file)) result.settings.push(file);
+      if (entry.isFile() && result.documents.length < MAX_DOCUMENTS && isDocument(file)) result.documents.push(file);
       if (!entry.isFile() || !config && !language) continue;
       if (isFormat(language) && ++formats > MAX_FORMAT_FILES) { result.unlisted += 1; continue; }
       if (config ? result.configFiles.length >= MAX_CONFIG_FILES : result.sources.length - Math.min(formats, MAX_FORMAT_FILES) >= MAX_SOURCE_FILES) { if (config) continue; result.truncated = true; return; }
@@ -186,14 +189,14 @@ export class MapStore {
   }
 
   /** The map as it would have been drawn at a commit, with today's names and groups so that the two line up. */
-  at(name: string, current?: RevimDocument): { document: RevimDocument; revision: Revision; truncated: boolean; sources: SourceInput[]; languages: LanguageSet; uses?: UseGraph; settings: Blob[] } {
+  at(name: string, current?: RevimDocument): { document: RevimDocument; revision: Revision; truncated: boolean; sources: SourceInput[]; languages: LanguageSet; uses?: UseGraph; settings: Blob[]; configFiles: SourceInput[]; documents: Blob[]; files: Set<string> } {
     const revision = resolveRevision(this.root, name);
-    const { sources, configFiles, truncated, languages, settings } = sourcesAt(this.root, revision.commit);
+    const { sources, configFiles, truncated, languages, settings, documents, files } = sourcesAt(this.root, revision.commit);
     let uses: UseGraph | undefined;
     const generated = analyzeSources(path.basename(this.root), sources, configFiles, { languages, uses: graph => { uses = graph; } });
     // Parts that people added by hand are not in any commit, so they appear unchanged on both sides.
     const document = mergeGeneratedDocument(generated, current as Parameters<typeof mergeGeneratedDocument>[1]);
-    return { document, revision, truncated, sources, languages, uses, settings };
+    return { document, revision, truncated, sources, languages, uses, settings, configFiles, documents, files };
   }
   /** Settings files that are not as they were in a commit, in both versions. New ones that Git ignores are the person's own and are left out. */
   private changedSettings(committed: Blob[], paths: string[]): { before: SourceInput[]; after: SourceInput[] } {
@@ -221,16 +224,38 @@ export class MapStore {
     return code;
   }
 
+  /** Adds what documents still say about the earlier version. Those of the earlier one are always read from the commit. */
+  private behind(map: RevimDocument, before: Written & { documents: Blob[]; files: Set<string> }, after: Written & { documents: Array<Blob | string>; /** Missing for the folder as it is. */ files?: Set<string> }, code: CodeByPath): void {
+    const known = new Map(before.documents.map(item => [item.path, item])), old = new Map<string, string>(), now = new Map<string, string>(), fetch: Blob[] = [];
+    for (const item of after.documents) {
+      const file = typeof item === "string" ? item : item.path, blob = known.get(file);
+      // What is said in a new document was written with the change.
+      if (!blob) continue;
+      if (typeof item !== "string") { fetch.push(blob); if (item.id !== blob.id) now.set(file, readBlobs(this.root, [item])[0].content); continue; }
+      try { const place = path.join(this.root, file); if (fs.statSync(place).size > MAX_DOCUMENT_BYTES) continue; const content = fs.readFileSync(place), text = content.toString("utf8"); now.set(file, text); if (sameContent(blob, content)) old.set(file, text); else fetch.push(blob); }
+      catch { /* It went away meanwhile. */ }
+    }
+    for (const { path: file, content } of readBlobs(this.root, fetch)) old.set(file, content);
+    const texts = [...old].map(([file, content]) => ({ path: file, before: content, after: now.get(file) ?? content }));
+    // A README is among the files that Revim reads for the map. It is what is asked about here, not what answers.
+    const all = (version: Written) => { const files = new Map([...version.sources, ...version.configFiles, ...version.settings].map(file => [file.path, file])); return [...files.values()].filter(file => !isDocument(file.path)); };
+    const found = staleDocuments(texts, all(before), all(after), code, { was: file => before.files.has(file), is: file => after.files?.has(file) ?? fs.existsSync(path.join(this.root, file)) });
+    // Instructions for agents are drawn on the map, and may have an entry of their own.
+    if (Object.keys(found).length) { const nodes = new Map(map.nodes.map(node => [node.id, node])); for (const [file, stale] of Object.entries(found)) code[file] = { ...code[file] ?? { fingerprint: fileFingerprint(nodes.get(`file:${file}`)) ?? "", changes: [] }, stale }; }
+  }
+
   /** What changed in the source between two commits, or between a commit and the files as they are now. */
   changes(options: { since?: string; until?: string; map?: string } = {}): { from: Revision; to?: Revision; changeset: Changeset; code: CodeByPath; before: RevimDocument; after: RevimDocument; /** The map as it is now, also when an earlier version is looked at. */ now: RevimDocument } {
     const known = this.exists(options.map) ? this.read(options.map).document : undefined;
-    const now = () => { const { document, uses, collected } = this.scan(known); return { document, uses, sources: collected.sources, languages: collected.languages, revision: undefined, truncated: false, settings: collected.settings }; };
+    const now = () => { const { document, uses, collected } = this.scan(known); return { document, uses, sources: collected.sources, languages: collected.languages, revision: undefined, truncated: false, settings: collected.settings, configFiles: collected.configFiles, documents: collected.documents, files: undefined }; };
     const after = options.until ? this.at(options.until, known) : now();
     const before = this.at(options.since ?? "HEAD", after.document);
     const ids = (list: Blob[]) => new Map(list.map(item => [item.path, item.id])), blobs = "revision" in after && after.revision ? after.settings as Blob[] : undefined;
     const differ = (list: Blob[], other: Blob[]) => { const known = ids(other); return readBlobs(this.root, list.filter(item => known.get(item.path) !== item.id)); };
     const settings = blobs ? { before: differ(before.settings, blobs), after: differ(blobs, before.settings) } : this.changedSettings(before.settings, after.settings as string[]);
-    const code = { ...this.inside(before, after), ...settingsChanges(settings.before, settings.after) }, changeset = compareMaps(before.document, after.document, { code });
+    const code = { ...this.inside(before, after), ...settingsChanges(settings.before, settings.after) };
+    this.behind(after.document, { ...before, settings: settings.before }, { sources: after.sources, configFiles: after.configFiles, settings: settings.after, documents: after.documents, files: after.files }, code);
+    const changeset = compareMaps(before.document, after.document, { code });
     if (before.truncated || after.truncated) changeset.limits.push(`Only the first ${MAX_SOURCE_FILES} files of a version were read.`);
     return { from: before.revision, ...(after.revision ? { to: after.revision } : {}), changeset, code, before: before.document, after: after.document, now: known ?? after.document };
   }
@@ -406,7 +431,7 @@ export class MapStore {
       return Object.fromEntries([...different.map(file => [file.path, file.content] as const), ...[...[...committed.keys()].filter(file => !here.has(file)), ...own.before.map(file => file.path).filter(file => !left.has(file))].map(file => [file, null] as const)]);
     } catch { return undefined; }
   }
-  private startedWith(commit: string | undefined, unsaved: Record<string, string | null> | undefined, now: Collected): { sources: SourceInput[]; settings: CodeByPath } | undefined {
+  private startedWith(commit: string | undefined, unsaved: Record<string, string | null> | undefined, now: Collected): { sources: SourceInput[]; settings: CodeByPath; written: Written & { documents: Blob[]; files: Set<string> }; later: SourceInput[] } | undefined {
     if (!commit || !unsaved || typeof unsaved !== "object") return undefined;
     try {
       const then = sourcesAt(this.root, commit), files = new Map(then.sources.map(file => [file.path, file.content])), { before, after } = this.changedSettings(then.settings, now.settings);
@@ -419,7 +444,7 @@ export class MapStore {
       }
       for (const [file, content] of old) if (later.get(file) === content) { old.delete(file); later.delete(file); }
       const list = (map: Map<string, string>) => [...map].map(([file, content]) => ({ path: file, content }));
-      return { sources: list(files), settings: settingsChanges(list(old), list(later)) };
+      return { sources: list(files), settings: settingsChanges(list(old), list(later)), written: { sources: list(files), configFiles: then.configFiles, settings: list(old), documents: then.documents, files: then.files }, later: list(later) };
     } catch { return undefined; }
   }
   /** Without an id, only work of this session can be meant. Another agent's task is never closed by guessing. */
@@ -438,6 +463,7 @@ export class MapStore {
     const now = report && this.scan(this.exists(map) ? this.read(map).document : undefined);
     const document = now?.document ?? this.read(map).document, { uses, collected } = now ?? this.scan(document), started = this.startedWith(task.revision, before.unsaved, collected);
     const code: CodeByPath | undefined = started && { ...this.inside({ document: before, sources: started.sources }, { document, sources: collected.sources, languages: collected.languages, uses }), ...started.settings };
+    if (started) this.behind(document, started.written, { sources: collected.sources, configFiles: collected.configFiles, settings: started.later, documents: collected.documents }, code!);
     task.changeset = compareMaps(before, document, { code });
     if (!started && task.changeset.areas.length) task.changeset.limits.push("What is different inside each file is only shown for a project in Git, up to 5 MB of files that were not committed when the work started.");
     if (!startFits(this.root, task.id, this.startingPoint(task.id))) task.changeset.limits.push("How the project was at the start was changed outside Revim, so this comparison may be wrong or leave something out.");

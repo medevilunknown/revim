@@ -363,3 +363,15 @@ A finding that is fine has to go away, or the list is no longer read. **Set asid
 **Not in the map:** the lines of code. An export promises to hold none, so an entry has digests, the rule, the path and the reason.
 
 **Limits.** It needs VS Code. A build server trusts no key and counts everything as open. Moving a file, or a new wording of a rule in a later version, asks again. A requirement that was confirmed before is settled by confirming it again and not by a reason.
+
+## 63. Documents are checked against what a change took away (2026-12-30)
+
+A change to a rate, a route or a name used to leave the README, the guides and `AGENTS.md` wrong without a word. People and agents then act on them. The review now lists such sentences.
+
+**The question is small on purpose.** Is something that the sentence names gone from the whole code, and does it still state the value from before? That needs no understanding of the language, works for every language that Revim reads, and has an answer. Whether a document was right to begin with is not asked: it would list old faults with every change.
+
+**Quiet on purpose.** A name counts only if the earlier code defined it and no later code has it, tests and comments aside. An ordinary word counts only where it stands alone as code. When a document uses just the words of a name, as in "a commission of 5%" for `COMMISSION_RATE`, the finding is a note that says "may be about". Changelogs, decisions, upgrade guides, and passages that say they are about an earlier version stay out.
+
+**Asked of the statement, not of the line.** The first version skipped every line that was edited together with the change. An agent that reformats a file would have hidden everything. What counts now is whether the document already said it.
+
+**Found on the way.** `AGENTS.md` has a place of its own on the map, and its findings were lost for that reason. RevimBreak S13 found it. **Alternative:** a language model that reads all documents. It would find more, for money, with a network, and with text in the documents that can talk to it.

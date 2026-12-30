@@ -440,6 +440,18 @@ export const SCENARIOS = [
     lab.write("src/order.ts", order("").replace("cancel", "refund").replace("order.drop", "order .drop") + order(guard).replace("cancel", "close").replace(guard, ""));
     assert.ok(JSON.parse(lab.run("review", "--json").stdout).findings.every(item => item.status !== "set-aside"), "it covers a change it was not made for");
   } },
+  { id: "S13", area: "trust", severity: "P1", title: "A change that makes the documents wrong is told, also when the documents were only put in another form", async run(lab) {
+    const code = (rate, route) => `export const COMMISSION_RATE = ${rate};\nexport function routes(app: { get(path: string, run: () => number): void }) { app.get("${route}", () => COMMISSION_RATE); }\n`;
+    const guide = mark => `# Shop\n\n${mark} \`COMMISSION_RATE\` is 0.05.\n${mark} Call \`GET /payout\`.\n`;
+    lab.write("src/fees.ts", code("0.05", "/payout")); lab.write("AGENTS.md", guide("-")); lab.write(".cursorrules", "Use `COMMISSION_RATE`.\n"); lab.write("docs/CHANGELOG.md", guide("-")); lab.commit(); lab.scan();
+    const agent = await lab.agent("Claude"), { id } = await agent.call("task", { action: "start", title: "New fee" });
+    lab.write("src/fees.ts", code("0.08", "/seller")); lab.write("AGENTS.md", guide("*  "));
+    const behind = list => list.filter(item => item.rule === "document-behind").map(item => [item.path, item.line]), expected = [["AGENTS.md", 3], ["AGENTS.md", 4]];
+    assert.deepEqual(behind((await agent.call("review")).findings), expected);
+    assert.equal((await agent.call("task", { action: "finish", id })).toReview.total, 3, "the record of the work has them too");
+    lab.git("commit", "-qam", "Documents are up to date"); assert.deepEqual(behind(JSON.parse(lab.run("review", "--json", "--since", "HEAD~1").stdout).findings), expected);
+    lab.write("AGENTS.md", guide("-").replace("0.05", "0.08").replace("/payout", "/seller")); assert.deepEqual(behind(JSON.parse(lab.run("review", "--json", "--since", "HEAD~1").stdout).findings), [], "corrected");
+  } },
   { id: "S04", area: "trust", severity: "P0", title: "A dependency an agent made up is not shown as confirmed", async run(lab) {
     lab.scan();
     const agent = await lab.agent();
