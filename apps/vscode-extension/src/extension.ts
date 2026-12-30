@@ -114,7 +114,7 @@ class RevimEditorProvider implements vscode.CustomTextEditorProvider {
         const request = [question, node && "This is about the part selected on the Revim map. Read it with the tool revim_selection.", files.length && `Look at: ${files.join(", ")}`, ...await project.notes(kinds),
           earlier && `Earlier in Revim, for background ("You" is the AI that answered there):\n${earlier}`].filter(Boolean).join("\n\n");
         if (signal.aborted) { show({ kind: "end", text: "Stopped." }); return; }
-        const record = await project.startWork(question);
+        const record = await project.startWork(question, node?.id);
         if (signal.aborted) { if (record) await project.dropWork(record); show({ kind: "end", text: "Stopped." }); return; }
         /** Compares the code itself, so that the reader does not have to take the agent's word for it. */
         const compare = async (tell: boolean) => {

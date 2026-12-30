@@ -8,6 +8,8 @@ import { OWN_TESTS } from "./outline.js";
 import { PROGRAM_FUNCTION, abilityText } from "./programs.js";
 import { fileFingerprint, findRenames } from "./renames.js";
 import { reviewChanges, type CodeSignal, type ReviewFinding } from "./review.js";
+import { sha256 } from "./digest.js";
+import { askedOf, beyondScope, type Asked, type TaskScope } from "./scope.js";
 import { criterionTests, hash, requirementStatus, type RequirementState } from "./vision.js";
 
 type Graph = Pick<RevimDocument, "nodes" | "relationships">;
@@ -90,6 +92,8 @@ export interface Changeset {
   requirements: RequirementEffect[];
   /** What deserves a second look. Missing in comparisons made by an older Revim, or without the code. */
   review?: ReviewFinding[];
+  /** What the request was taken to be about. Missing when no request is known. */
+  asked?: Asked;
   limits: string[];
 }
 
@@ -202,7 +206,7 @@ const kindsOf = (parts: PartChange[]) => [...new Set(parts.flatMap(part => part.
  * Compares two versions of a map. `after` may carry requirements and evidence, which are then used to say which
  * confirmations no longer hold. Everything stated comes from the two maps; nothing here says why a change was made.
  */
-export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>, options: { code?: CodeByPath } = {}): Changeset {
+export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>, options: { code?: CodeByPath; /** What the work was for. */ scope?: TaskScope } = {}): Changeset {
   // A cell is a detail of its notebook, whose own entry already says what changed in it.
   const [old, now] = comparable<Graph>(before, after).map(withoutCells);
   const oldIndex = new GraphIndex(old as RevimDocument), index = new GraphIndex(now as RevimDocument);
@@ -321,8 +325,13 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     ...(ran?.files.length ? [`Which lines ran comes from a coverage report imported on ${ran.importedAt.slice(0, 10)}. These files are as they were then; others may have changed. That a line ran does not mean that a test checks it.`] : []),
     ...(tests.length ? ["Tests were found by following imports. Revim has not run them."] : [])
   ];
+  let request: Parameters<typeof reviewChanges>[3];
+  if (options.scope && options.code) {
+    const { scope } = options, beyond = scope.parts.length ? beyondScope(oldIndex, index, parts.filter(part => !settings.includes(part)), scope) : undefined, print = (part: PartChange) => [part.nodeId, fileFingerprint(oldIndex.nodes.get(part.previousId ?? part.nodeId)) ?? null, fileFingerprint(index.nodes.get(part.nodeId)) ?? null];
+    request = { asked: askedOf(oldIndex, scope, beyond !== undefined), beyond: (beyond ?? []).map(item => ({ ...item, basis: sha256(JSON.stringify(item.parts.map(print).sort((a, b) => a[0]!.localeCompare(b[0]!)))) })) };
+  }
   const files = new Set(parts.flatMap(part => part.path ? [part.path] : [])).size;
-  return { id: `changes-${hash(JSON.stringify(parts))}`, headline: headline(areas, files, parts.length), counts, files, areas, affected, tests, untested, ...(ran ? { ran } : {}), requirements, ...(options.code ? { review: reviewChanges({ areas, requirements }, currentCode, index) } : {}), limits };
+  return { id: `changes-${hash(JSON.stringify(parts))}`, headline: headline(areas, files, parts.length), counts, files, areas, affected, tests, untested, ...(ran ? { ran } : {}), requirements, ...(options.code ? { review: reviewChanges({ areas, requirements }, currentCode, index, request) } : {}), ...(request ? { asked: request.asked } : {}), limits };
 }
 
 function headline(areas: ChangeArea[], files: number, parts: number): string {

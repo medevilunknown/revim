@@ -59,5 +59,6 @@ export function checkWork(changeset: Changeset, index: GraphIndex, nodeId?: stri
     if (outside.length === parts.length) lines.push(`Nothing changed in ${name}, which you selected.`);
     else if (outside.length) lines.push(`Also changed outside ${name}, which you selected: ${outside.slice(0, SHOWN).map(nameOf).join(", ")}${outside.length > SHOWN ? ` and ${outside.length - SHOWN} more` : ""}.`);
   }
+  for (const item of changeset.review ?? []) if (item.rule === "outside-request") lines.push(`Was this asked for? ${item.path}: ${item.text}.`);
   return lines;
 }

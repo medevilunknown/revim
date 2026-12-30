@@ -14,7 +14,7 @@ The Revim icon in the Activity Bar lists the same parts as text.
 
 - **Solid** wires are backed by a recorded import. **Dashed** wires are worked out from structure. **Dotted** wires are planned.
 - Select a part to see why it exists, what it connects to, what could be affected by a change, and its source.
-- Checking a change? Compare with a commit. **Worth a second look** lists checks that were taken out, access rules that changed, ignored errors, weaker tests and documents that still describe the earlier version, with no AI.
+- Checking a change? Compare with a commit. **Worth a second look** lists checks that were taken out, access rules that changed, ignored errors, weaker tests documents that still describe the earlier version, and work that nothing connects with your request, with no AI.
 - New to the project? Choose **Explain this project**. It says where the code starts, how its parts fit together and what to read first, with no AI.
 - The questions under **Ask Revim** are answered from the map itself, with no AI and no network. Each answer starts with a conclusion, such as what could break and which tests to run, and lists the lines of code behind it. Click one to open it.
 - Drag parts to arrange them, or press `A` to arrange the current view. Changes are saved for you, unless you turn off `revim.saveAutomatically`.

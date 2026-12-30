@@ -600,6 +600,16 @@ exports.run = async () => {
     await canvas(tools => pressText(tools, '.finding', 'Line 3'));
     await eventually(() => vscode.window.visibleTextEditors.some(editor => editor.document.uri.path.endsWith('/GUIDE.md') && editor.selection.active.line === 2), 'the document opens at the sentence');
     checks.push('A document that a change left behind is quoted and opens at its line');
+    const editorAsks = (action, input) => JSON.parse(execFileSync(process.execPath, [path.join(__dirname, '..', 'out', 'revim.cjs'), 'bridge', folder.uri.fsPath, action], { input: JSON.stringify(input), env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' }));
+    const work = editorAsks('work-start', { request: 'Raise it to 9%', nodeId: 'file:src/fee.ts' });
+    await write('src/fee.ts', fee('0.09')); await write('src/gate.ts', gate("  if (!user.isAdmin) throw new Error('never');\n"));
+    const { lines } = editorAsks('work-finish', { id: work.id, nodeId: 'file:src/fee.ts' });
+    assert.ok(lines.some(line => line.startsWith('Was this asked for? src/gate.ts')), lines.join('\n'));
+    await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); });
+    await panel('Raise it to 9%'); await canvas(tools => pressText(tools, '.timeline', 'What changed'));
+    await panel('Was this asked for?'); await panel('Held against src/fee.ts, which was selected for this work');
+    if (process.env.REVIM_HOST_SHOT) await fs.writeFile(`${process.env.REVIM_HOST_SHOT}.asked.html`, await canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').innerHTML`)));
+    checks.push('Work that nothing connects with the selected part is questioned in the chat and beside the canvas');
     await canvas(async tools => { await tools.press('[aria-label="More actions"]'); await pressText(tools, '.menu', 'Parts library (L)'); });
     await panel('tools described');
     await canvas(tools => pressText(tools, '.inspector', 'Open the Engineering Map'));

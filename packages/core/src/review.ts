@@ -1,9 +1,11 @@
 // What in a change deserves a second look, and why. Rules over the two versions; no AI, and nothing the author said about the work is used.
+// A request can add findings about work that it does not cover. It never takes one away.
 import type { CodeByPath, Changeset, PartChange } from "./changes.js";
 import { userName, type CodeChange, type CodeUser } from "./code.js";
 import type { FindingLevel } from "./findings.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimCertainty, RevimDocument } from "./index.js";
+import { askedAbout, askedText, type Asked, type Beyond } from "./scope.js";
 import { sha256 } from "./digest.js";
 import { reviewState, sortReview } from "./setaside.js";
 
@@ -21,6 +23,7 @@ export const REVIEW_RULES = {
   "opposite": { title: "A condition now says the opposite", why: "What happened before in one case now happens in the other.", fix: "If the case was not meant to be turned around, put the condition back.", check: "Try both cases." },
   "new-package": { title: "A new package is used", why: "Code from outside the project now runs in it, with what it may do and the faults it has.", fix: "If the project can do without it, leave it out.", check: "Look at who publishes it, its license, and whether it has known faults." },
   "document-behind": { title: "A document was left behind", why: "Whoever follows it, a person or an agent, will do or expect something that is no longer so.", fix: "Correct the document. If it was right, the change to the code is the mistake.", check: "Read the sentence next to the code as it is now." },
+  "outside-request": { title: "Was this asked for?", why: "Work that nobody asked for is easily missed, and nobody expects what it changes.", fix: "Take it out, or make it a piece of work of its own.", check: "Ask whoever made the change what this is for." },
   "confirmed-before": { title: "Something that was confirmed needs another look", why: "It was confirmed for code that is different now.", fix: "Check it again and confirm it, or change the code.", check: "Go through its criteria with the new version." }
 } as const;
 export type ReviewRule = keyof typeof REVIEW_RULES;
@@ -53,7 +56,7 @@ export interface ReviewFinding {
  * `catch`, or the text was cut or hidden. Setting one of them aside must not cover the other.
  */
 export const needsBasis = ({ rule, text, before, after, says }: Pick<ReviewFinding, "rule" | "text" | "before" | "after" | "says">): boolean =>
-  rule !== "new-package" && (["test-weaker", "error-hidden", "check-silenced", "protection-off"].includes(rule) || rule === "guard-removed" && !text.includes(" in ") || [text, before, after, says].some(item => item !== undefined && /…|\[(?:hidden|removed)\]| and \d+ more/.test(item)));
+  rule !== "new-package" && (["outside-request", "test-weaker", "error-hidden", "check-silenced", "protection-off"].includes(rule) || rule === "guard-removed" && !text.includes(" in ") || [text, before, after, says].some(item => item !== undefined && /…|\[(?:hidden|removed)\]| and \d+ more/.test(item)));
 export const REVIEW_LEVELS: Record<FindingLevel, string> = { error: "Look at this first", warning: "Look at this", note: "Good to know" };
 const LEVELS: FindingLevel[] = ["error", "warning", "note"];
 const MAX_REVIEW = 200;
@@ -76,7 +79,7 @@ const loosened = (change: CodeChange): boolean => {
   return was !== is && / and /.test(was) && was.replace(/ and /g, " or ") === is.replace(/ and /g, " or ") && (is.match(/ or /g) ?? []).length > (was.match(/ or /g) ?? []).length;
 };
 
-export function reviewChanges(changeset: Pick<Changeset, "areas" | "requirements">, code: CodeByPath, index: GraphIndex): ReviewFinding[] {
+export function reviewChanges(changeset: Pick<Changeset, "areas" | "requirements">, code: CodeByPath, index: GraphIndex, request?: { asked: Asked; beyond: Array<Beyond & { /** Digest of all versions of its files. */ basis: string }> }): ReviewFinding[] {
   const found: ReviewFinding[] = [], taken = new Map<string, number>(), tests = new Map<string, string[]>();
   const testsOf = (id: string): string[] => {
     let known = tests.get(id);
@@ -134,15 +137,20 @@ export function reviewChanges(changeset: Pick<Changeset, "areas" | "requirements
     const place = `${item.path}${item.codeLine ? `, line ${item.codeLine}` : ""}`, again = item.more ? `. ${item.more} more line${item.more === 1 ? " says" : "s say"} the same` : "";
     add("document-behind", item.loose ? "note" : "warning", "inferred", item.what === "value" ? `Says ${item.before}${item.loose ? ", which may be about" : " for"} ${item.name}. In the code it is ${item.after} now (${place})${again}` : `${GONE[item.what]}${item.name} is no longer in the ${item.what === "file" ? "project" : `code. It was in ${place}`}${again}`, { nodeId: `file:${path}`, path }, { line: item.line, says: item.text });
   }
+  for (const { parts: own, basis } of request?.beyond ?? []) {
+    const names = own.map(part => part.path!), main = own.find(part => !isTest(part)) ?? own[0], others = names.filter(name => name !== main.path);
+    add("outside-request", request!.asked.shared ? "note" : "warning", "inferred", `${others.length ? `Changed together with ${others.slice(0, 5).join(", ")}${others.length > 5 ? ` and ${others.length - 5} more` : ""}. ` : ""}Revim found nothing in the change that connects ${others.length ? "them" : "it"} with ${askedAbout(request!.asked)}${request!.asked.shared ? ". Another task was open at the same time, so it may belong to that one" : ""}`, main, { basis });
+  }
   for (const item of changeset.requirements) if (item.effect === "check-again" || item.effect === "link-lost") add("confirmed-before", "warning", "confirmed", `${item.title}: ${item.effect === "link-lost" ? "the part it was linked to is gone" : "confirmed for an earlier version"}`, undefined);
   return found.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || (a.path ?? "").localeCompare(b.path ?? "") || (a.line ?? 0) - (b.line ?? 0)).slice(0, MAX_REVIEW);
 }
 
 /** What the rules cannot see. Said with every review, also one that found nothing. */
-export const REVIEW_LIMIT = "Revim compared the two versions by fixed rules. It does not know what was asked for, and it cannot see a wrong calculation, a missing feature or a rule that was always missing. No findings does not mean that the change is right.";
-export function describeReview(all: ReviewFinding[], options: { limit?: number; /** The map, for what a person set aside. */ document?: Pick<RevimDocument, "project" | "setAside"> } = {}): string {
+export const REVIEW_LIMIT = "Revim compared the two versions by fixed rules. It does not know whether the request was met, and it cannot see a wrong calculation, a missing feature or a rule that was always missing. No findings does not mean that the change is right.";
+export function describeReview(all: ReviewFinding[], options: { limit?: number; /** The map, for what a person set aside. */ document?: Pick<RevimDocument, "project" | "setAside">; asked?: Asked } = {}): string {
   const { limit = 30, document } = options, lines: string[] = [], sorted = document && sortReview(document, all), findings = sorted ? sorted.open.map(item => item.finding) : all, aside = sorted?.aside ?? [];
-  if (!all.length) return `Nothing stood out.\n\n${REVIEW_LIMIT}`;
+  const request = options.asked ? [askedText(options.asked), ""] : [];
+  if (!all.length) return ["Nothing stood out.", "", ...request, REVIEW_LIMIT].join("\n");
   lines.push(`${findings.length || "No"} thing${findings.length === 1 ? "" : "s"} to look at${aside.length ? `, ${aside.length} set aside by a person` : ""}.`);
   const listed = findings.slice(0, limit);
   for (const level of LEVELS) {
@@ -164,6 +172,6 @@ export function describeReview(all: ReviewFinding[], options: { limit?: number; 
   }
   if (findings.length > limit) lines.push("", `And ${findings.length - limit} more.`);
   if (aside.length) lines.push("", "Set aside by a person:", ...aside.slice(0, limit).map(({ finding, decision }) => `  ${REVIEW_RULES[finding.rule].title}${finding.path ? ` (${finding.path}${finding.line ? `, line ${finding.line}${finding.earlier ? " before the change" : ""}` : ""})` : ""}\n    ${finding.text}.\n    ${decision!.statedBy}, ${decision!.statedAt.slice(0, 10)}: ${decision!.reason.replace(/\s+/g, " ")}`), ...(aside.length > limit ? [`  And ${aside.length - limit} more.`] : []));
-  lines.push("", REVIEW_LIMIT);
+  lines.push("", ...request, REVIEW_LIMIT);
   return lines.join("\n");
 }

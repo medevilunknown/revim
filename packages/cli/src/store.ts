@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { IGNORED_DIRECTORIES, LANGUAGE_FOLDER, MAX_CONFIG_FILES, MAX_DOCUMENTS, MAX_DOCUMENT_BYTES, MAX_FORMAT_FILES, MAX_LANGUAGE_FILES, MAX_SETTINGS_BYTES, MAX_SETTINGS_FILES, MAX_SOURCE_BYTES, MAX_SOURCE_FILES, analyzeSources, inspectCode, isCompatibleDocument, isConfigFile, isDocument, isFormat, isSettingsFile, languageSet, unreadLanguage, mergeGeneratedDocument, settingsChanges, sourceChanges, staleDocuments, type AnalysisCache, type AnalysisProblem, type LanguageSet, type SourceInput, type UseGraph } from "@revim/analyzer";
 import { ENGINEERING, adviseTools, applyEdits, applyPatch, canonicalJson, compareMaps, compileContext, composeHarness, coverageSummary, coverageWarning, createPatch, currentFindings, describeChangeset, engineeringMap, fileFingerprint, findRenames, harnessFlows, HARNESS_PRESETS, isEmptyPatch, readHarness, readReport, resolveReference, toolStatuses, type Changeset, type CodeByPath, type CompiledContext, type ContextOptions, type DocumentPatch, type FindingRun, type Harness, type Reference, type RevimDocument, type ToolAdvice, type ToolSightings, type ToolStatus } from "@revim/core";
 import { parseRevim, serializeRevim } from "@revim/format";
-import { COVERAGE_LIMIT, FINDING_LIMIT, coverChanges, isCobertura, isFileCoverage, isLcov, placer, readCoverage, type AgentReport, type FileCoverage } from "@revim/core";
+import { COVERAGE_LIMIT, FINDING_LIMIT, coverChanges, isCobertura, isFileCoverage, isLcov, placer, readCoverage, GraphIndex, readScope, type AgentReport, type FileCoverage, type TaskScope } from "@revim/core";
 import { detectTools, loadTools } from "./detect.js";
 import { runHarness, type RunOptions, type RunRecord } from "./runner.js";
 import { exclusively, isRunning, lockOf, pause } from "./lock.js";
@@ -67,6 +67,8 @@ export interface Task {
   title: string;
   /** What the person asked for, when the agent passed it on. */
   request?: string;
+  /** The parts that the request was about, read when the work began. What is said later does not widen it. */
+  about?: TaskScope;
   author: string;
   /** One connection of an agent. Two windows of the same product share a name and differ here. */
   session?: string;
@@ -245,7 +247,7 @@ export class MapStore {
   }
 
   /** What changed in the source between two commits, or between a commit and the files as they are now. */
-  changes(options: { since?: string; until?: string; map?: string } = {}): { from: Revision; to?: Revision; changeset: Changeset; code: CodeByPath; before: RevimDocument; after: RevimDocument; /** The map as it is now, also when an earlier version is looked at. */ now: RevimDocument } {
+  changes(options: { since?: string; until?: string; map?: string; /** What the change was for, in the words of the person who asks. */ request?: string } = {}): { from: Revision; to?: Revision; changeset: Changeset; code: CodeByPath; before: RevimDocument; after: RevimDocument; /** The map as it is now, also when an earlier version is looked at. */ now: RevimDocument } {
     const known = this.exists(options.map) ? this.read(options.map).document : undefined;
     const now = () => { const { document, uses, collected } = this.scan(known); return { document, uses, sources: collected.sources, languages: collected.languages, revision: undefined, truncated: false, settings: collected.settings, configFiles: collected.configFiles, documents: collected.documents, files: undefined }; };
     const after = options.until ? this.at(options.until, known) : now();
@@ -255,7 +257,7 @@ export class MapStore {
     const settings = blobs ? { before: differ(before.settings, blobs), after: differ(blobs, before.settings) } : this.changedSettings(before.settings, after.settings as string[]);
     const code = { ...this.inside(before, after), ...settingsChanges(settings.before, settings.after) };
     this.behind(after.document, { ...before, settings: settings.before }, { sources: after.sources, configFiles: after.configFiles, settings: settings.after, documents: after.documents, files: after.files }, code);
-    const changeset = compareMaps(before.document, after.document, { code });
+    const changeset = compareMaps(before.document, after.document, { code, ...(options.request?.trim() ? { scope: readScope(new GraphIndex(before.document), options.request, "person") } : {}) });
     if (before.truncated || after.truncated) changeset.limits.push(`Only the first ${MAX_SOURCE_FILES} files of a version were read.`);
     return { from: before.revision, ...(after.revision ? { to: after.revision } : {}), changeset, code, before: before.document, after: after.document, now: known ?? after.document };
   }
@@ -405,10 +407,10 @@ export class MapStore {
     return this.update<Task>("tasks", tasks => { const next = change(tasks); written = prepareReceipts(this.root, tasks, next, started); return next; }, () => written?.());
   }
   private startingPoint(id: string): string { try { return fs.readFileSync(path.join(this.root, ".revim", `before-${id}.json`), "utf8"); } catch { return ""; } }
-  startTask(title: string, author: string, request?: string): Task & { damaged?: string; warning?: string } {
+  startTask(title: string, author: string, request?: string, person?: { /** The part that the person had selected. */ nodeId?: string }): Task & { damaged?: string; warning?: string } {
     const { document, collected } = this.scan(this.exists() ? this.read().document : undefined);
     const now = new Date().toISOString(), commit = headCommit(this.root);
-    const task: Task = { id: `task-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`, title: title.slice(0, 200), ...(request ? { request: request.slice(0, 2000) } : {}), author: author.slice(0, 80), session: this.session, startedAt: now, ...(commit ? { revision: commit } : {}) };
+    const task: Task = { id: `task-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`, title: title.slice(0, 200), ...(request ? { request: request.slice(0, 2000) } : {}), about: readScope(new GraphIndex(document), `${title}\n${request ?? ""}`, person ? "person" : "agent", person?.nodeId), author: author.slice(0, 80), session: this.session, startedAt: now, ...(commit ? { revision: commit } : {}) };
     this.keep(`before-${task.id}`, { nodes: document.nodes, relationships: document.relationships, ...(commit ? { unsaved: this.unsaved(commit, collected) } : {}) });
     const { warning } = this.checkedTasks();
     const damaged = this.updateTasks(tasks => latest([...tasks, task]), { [task.id]: digestOf(this.startingPoint(task.id)) });
@@ -464,7 +466,8 @@ export class MapStore {
     const document = now?.document ?? this.read(map).document, { uses, collected } = now ?? this.scan(document), started = this.startedWith(task.revision, before.unsaved, collected);
     const code: CodeByPath | undefined = started && { ...this.inside({ document: before, sources: started.sources }, { document, sources: collected.sources, languages: collected.languages, uses }), ...started.settings };
     if (started) this.behind(document, started.written, { sources: collected.sources, configFiles: collected.configFiles, settings: started.later, documents: collected.documents }, code!);
-    task.changeset = compareMaps(before, document, { code });
+    const shared = this.tasks().some(item => item.id !== task.id && (item.finishedAt ?? "~") > task.startedAt);
+    task.changeset = compareMaps(before, document, { code, ...(task.about ? { scope: { ...task.about, ...(shared ? { shared } : {}) } } : {}) });
     if (!started && task.changeset.areas.length) task.changeset.limits.push("What is different inside each file is only shown for a project in Git, up to 5 MB of files that were not committed when the work started.");
     if (!startFits(this.root, task.id, this.startingPoint(task.id))) task.changeset.limits.push("How the project was at the start was changed outside Revim, so this comparison may be wrong or leave something out.");
     if (report) task.report = report;

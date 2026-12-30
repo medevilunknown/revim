@@ -19,6 +19,7 @@ Specification deliverable 15. Results are in [DEVELOPMENT.md](DEVELOPMENT.md).
 | Out-of-date notes | `npm run benchmark:memory -- <folders>` | Whether notes stop counting when their code changes |
 | Comparison with other tools | `scripts/bench/others/` | Which files use a definition, for Revim, GitNexus and Serena. The other tools are installed by hand |
 | Reviewing a change | `node scripts/bench/review.mjs <folder with projects>` | Whether the review names faults that were put into real code |
+| Work beyond the request | `node scripts/bench/scope.mjs <git folders> [--commits 15] [--list]` | Whether the files of another commit are named as unasked, and how often those of the commit itself are |
 | Documents left behind | `node scripts/bench/documents.mjs <git folders> [--commits 200] [--list]` | Whether a sentence that Revim reports was corrected by the project's own authors |
 | Changed lines that ran | `python3 scripts/bench/coverage.py <folder with coverage and diff-cover>` | Random edits to Python modules, against diff-cover |
 | Inspection | `npm run benchmark:inspect -- <folders>` | Unused code and circular imports against the TypeScript compiler |

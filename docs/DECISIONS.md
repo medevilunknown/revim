@@ -375,3 +375,15 @@ A change to a rate, a route or a name used to leave the README, the guides and `
 **Asked of the statement, not of the line.** The first version skipped every line that was edited together with the change. An agent that reformats a file would have hidden everything. What counts now is whether the document already said it.
 
 **Found on the way.** `AGENTS.md` has a place of its own on the map, and its findings were lost for that reason. RevimBreak S13 found it. **Alternative:** a language model that reads all documents. It would find more, for money, with a network, and with text in the documents that can talk to it.
+
+## 64. A request can add findings, and never take one away (2026-12-30)
+
+Decision 61 keeps the author's words out of the review. Work beyond the request cannot be seen without the request, and most requests reach Revim through the agent that does the work. So the request got one power only: files that changed without a connection to it are listed under **Was this asked for?** Every other finding is the same with any request, or none.
+
+**Read once, at the start.** The part that a person selected, and the paths, names in the code and rare words of the request, become a list of parts in the record of the work. What is said later does not widen it. An agent can still word the request widely, so Revim always says what it understood, and whether an agent passed it on.
+
+**A connection** is an import, a call or another link on the map, before or after the change, directly or through other changed files. New files side by side, and the same name in the changed code of both, count too. That is generous, because a list of false accusations is not read. It is a question and not a verdict: a new formatter touches everything, rightly.
+
+**No guess.** When the request names nothing on the map, or nothing that it names has changed, Revim says so and lists nothing.
+
+**Limit.** Most extra work is missed, above all in small projects, where everything is connected. **Alternative:** a language model that compares request and change. It would understand more, for money, with a network, and could be talked round by either text.
