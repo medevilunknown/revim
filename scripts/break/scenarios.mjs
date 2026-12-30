@@ -452,6 +452,25 @@ export const SCENARIOS = [
     lab.git("commit", "-qam", "Documents are up to date"); assert.deepEqual(behind(JSON.parse(lab.run("review", "--json", "--since", "HEAD~1").stdout).findings), expected);
     lab.write("AGENTS.md", guide("-").replace("0.05", "0.08").replace("/payout", "/seller")); assert.deepEqual(behind(JSON.parse(lab.run("review", "--json", "--since", "HEAD~1").stdout).findings), [], "corrected");
   } },
+  { id: "S14", area: "trust", severity: "P1", title: "Work beyond the request is named, and an agent cannot widen the request afterwards", async run(lab) {
+    lab.write("src/letters.ts", "export function sendLetter(to: string) { return to; }\n"); lab.write("src/finder.ts", "export function findGoods(word: string) { return word; }\n"); lab.commit(); lab.scan();
+    const agent = await lab.agent("Claude"), begin = () => agent.call("task", { action: "start", title: "Letters end with a greeting", request: "Letters should end with a greeting" });
+    const { id, about } = await begin(); assert.deepEqual(about, ["letters"]);
+    lab.write("src/letters.ts", "export function sendLetter(to: string) { return to + ' Bye'; }\n"); lab.write("src/finder.ts", "export function findGoods(word: string) { return word + 1; }\n");
+    // The agent opens more work under a name that would cover it, so that the record looks as if it belonged there.
+    await agent.call("task", { action: "start", title: "Improve the finder" });
+    const done = await agent.call("task", { action: "finish", id });
+    assert.deepEqual(done.notConnectedWithTheRequest?.map(item => item.path), ["src/finder.ts"], "it is still named"); assert.match(done.request, /agent passed the request on/);
+    // It writes into the record itself.
+    lab.write("src/letters.ts", "export function sendLetter(to: string) { return to; }\n"); const second = await begin(), tasks = lab.json(".revim/tasks.json");
+    tasks.find(item => item.id === second.id).about.parts.push({ id: "file:src/finder.ts", word: "finder" }); lab.write(".revim/tasks.json", JSON.stringify(tasks));
+    lab.write("src/letters.ts", "export function sendLetter(to: string) { return to + '!'; }\n"); lab.write("src/finder.ts", "export function findGoods(word: string) { return word + 2; }\n");
+    await agent.call("task", { action: "finish", id: second.id });
+    assert.match(lab.run("records").stdout, /changed outside Revim/i, "a record that was changed is told");
+    const asked = (...request) => JSON.parse(lab.run("review", "--json", "--for", ...request).stdout);
+    assert.deepEqual(asked("Letters should end with a greeting").findings.filter(item => item.rule === "outside-request").map(item => item.path), ["src/finder.ts"], "a person can ask with their own words");
+    assert.equal(asked("Make it nicer").asked.state, "unnamed");
+  } },
   { id: "S04", area: "trust", severity: "P0", title: "A dependency an agent made up is not shown as confirmed", async run(lab) {
     lab.scan();
     const agent = await lab.agent();

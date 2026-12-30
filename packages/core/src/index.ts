@@ -184,6 +184,7 @@ export * from "./project.js";
 export * from "./digest.js";
 export * from "./review.js";
 export * from "./setaside.js";
+export * from "./scope.js";
 export * from "./layout.js";
 export * from "./graph.js";
 export * from "./follow.js";

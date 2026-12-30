@@ -48,8 +48,9 @@ const HELP = `Revim: see what your AI builds.
   revim memory [folder]                    List what was decided and learned, and which of it still counts
   revim changes [--since <commit>] [--until <commit>] [--json] [folder]
                                            Say what changed in the code since a commit (default: the last one)
-  revim review [--since <commit>] [--until <commit>] [--strict] [--json] [folder]
+  revim review [--since <commit>] [--until <commit>] [--for <request>] [--strict] [--json] [folder]
                                            Say what in a change deserves a second look and why, by fixed rules.
+                                           --for also names changes that nothing connects with the request.
                                            --strict ends with an error when something should be looked at first
   revim explain [part] [--folder <folder>] Explain the whole project to a newcomer, or one part of it
   revim outline [part] [--folder <folder>] Print the whole map as short text: every file, what it is and what it uses
@@ -113,7 +114,7 @@ function bridge(root: string, action: string): void {
       case "harness": return store.addHarness(String(input.preset));
       case "changes": { const { from, changeset, after } = store.changes(); const names = new Map(after.nodes.map(node => [node.id, node.sources?.[0]?.path ?? node.title])); return { text: `Since ${from.commit.slice(0, 7)} ${from.subject}:\n${describeChangeset(changeset, { nameOf: id => names.get(id) ?? id, limit: 40, code: false })}` }; }
       case "select": store.share(input.references, input.objective); return {};
-      case "work-start": return { id: store.startTask(String(input.request).replace(/\s+/g, " ").trim(), "Claude Code", String(input.request)).id };
+      case "work-start": return { id: store.startTask(String(input.request).replace(/\s+/g, " ").trim(), "Claude Code", String(input.request), { nodeId: input.nodeId }).id };
       case "work-drop": store.dropTask(String(input.id)); return {};
       case "work-finish": { const { task, document } = store.finish(input.id, input.map, input.report); return { lines: checkWork(task.changeset!, new GraphIndex(document), input.nodeId) }; }
       case "inspect": { const { findings, omitted } = store.inspect(input.map); return { found: findings.length + omitted }; }
@@ -265,11 +266,11 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   if (command === "review") {
-    const { options, positional } = readOptions(rest, ["since", "until"], ["json", "strict"]);
+    const { options, positional } = readOptions(rest, ["since", "until", "for"], ["json", "strict"]);
     if (positional.length > 1) throw new Error("Provide at most one project folder.");
-    const { from, to, changeset, now } = new MapStore(positional[0] ?? process.cwd()).changes({ since: options.since, until: options.until }), findings = changeset.review ?? [], { open, aside } = sortReview(now, findings);
-    if (options.json) console.log(JSON.stringify({ from, to, findings: [...open, ...aside].map(({ finding, state, decision }) => ({ ...finding, status: state, ...(decision ? { setAside: { reason: decision.reason, by: decision.statedBy, at: decision.statedAt } } : {}) })), limits: [REVIEW_LIMIT, ...changeset.limits] }, null, 2));
-    else console.log(`Since ${from.commit.slice(0, 9)} (${from.subject})${to ? ` up to ${to.commit.slice(0, 9)} (${to.subject})` : ""}. ${changeset.headline}\n\n${describeReview(findings, { document: now })}${changeset.limits.length ? `\n\n${changeset.limits.join("\n")}` : ""}`);
+    const { from, to, changeset, now } = new MapStore(positional[0] ?? process.cwd()).changes({ since: options.since, until: options.until, request: options.for }), findings = changeset.review ?? [], { open, aside } = sortReview(now, findings);
+    if (options.json) console.log(JSON.stringify({ from, to, findings: [...open, ...aside].map(({ finding, state, decision }) => ({ ...finding, status: state, ...(decision ? { setAside: { reason: decision.reason, by: decision.statedBy, at: decision.statedAt } } : {}) })), ...(changeset.asked ? { asked: changeset.asked } : {}), limits: [REVIEW_LIMIT, ...changeset.limits] }, null, 2));
+    else console.log(`Since ${from.commit.slice(0, 9)} (${from.subject})${to ? ` up to ${to.commit.slice(0, 9)} (${to.subject})` : ""}. ${changeset.headline}\n\n${describeReview(findings, { document: now, asked: changeset.asked })}${changeset.limits.length ? `\n\n${changeset.limits.join("\n")}` : ""}`);
     if (options.strict && open.some(item => item.finding.level === "error")) process.exitCode = 1;
     return;
   }

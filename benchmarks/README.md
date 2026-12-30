@@ -269,6 +269,24 @@ On ten projects that did inform the rules, the last one was named 31 of 42 times
 - Switched off protections, changed money figures and new packages were tested with small samples only.
 - The faults are simple. An agent that takes out a check while it rewrites the function around it is harder to catch.
 
+## Work beyond the request
+
+Measured on 30 December 2026 with `node scripts/bench/scope.mjs <git folders> --commits 15`, on the 14 projects named [below](#documents-that-a-change-left-behind). They were not used to write this rule, and it was not changed after this run. The message of a commit stands for the request. In "with another", the files of a later commit changed as well, and those are what Revim should name.
+
+| What Revim knew | Changes | Unrelated work named | The commit's own files named by mistake |
+|---|---:|---:|---:|
+| The file that changed most, as if selected; with another commit | 210 | 79 (38%) | 10 |
+| The same; the commit alone | 210 | | 8 (4%) |
+| The message; with another commit | 210 | 26 (12%) | 3 |
+| The message; the commit alone | 210 | | 2 (1%) |
+
+On the 16 projects that did inform the rule, it named 109 of 239 with a selected file and 45 of 239 with the message.
+
+- Most unrelated work is missed. Two commits of one project often touch files that use each other, and then the map does connect them. In caddyserver/certmagic, with nearly all code in one Go package, it named none of 15.
+- A message named something on the map that had also changed in 131 of 210 commits. For the others Revim says that it cannot tell.
+- The mistakes are mostly one change across the whole project: a formatter, an older version of a language that is no longer supported, a new way to make releases.
+- Commit messages are not requests, and a real agent's extra work may look different from another commit. Neither was tested.
+
 ## Documents that a change left behind
 
 Measured on 30 December 2026 with `node scripts/bench/documents.mjs <git folders> --commits 60`. The answer comes from the authors of 14 projects that were not used to write the rules: caddyserver/certmagic, casey/just, encode/starlette, expressjs/cors, go-chi/chi, labstack/echo, pallets/jinja, pytest-dev/pluggy, python-poetry/poetry-core, sharkdp/hyperfine, sindresorhus/got, tj/commander.js, yargs/yargs and BurntSushi/xsv.
