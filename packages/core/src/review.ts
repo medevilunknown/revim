@@ -1,7 +1,7 @@
 // What in a change deserves a second look, and why. Rules over the two versions; no AI, and nothing the author said about the work is used.
 // A request can add findings about work that it does not cover. It never takes one away.
 import type { CodeByPath, Changeset, PartChange } from "./changes.js";
-import { userName, type CodeChange, type CodeUser } from "./code.js";
+import { outletGroups, outletName, userName, wayText, type CodeChange, type CodeOutlet, type CodeUser } from "./code.js";
 import type { FindingLevel } from "./findings.js";
 import { GraphIndex } from "./graph.js";
 import type { RevimCertainty, RevimDocument } from "./index.js";
@@ -10,7 +10,7 @@ import { sha256 } from "./digest.js";
 import { reviewState, sortReview } from "./setaside.js";
 
 /** A place where the later version refuses less, hides more or checks less. Found in the text of both versions. */
-export interface CodeSignal { rule: "guard-removed" | "protection-off" | "error-hidden" | "check-silenced"; line: number; text: string; in?: string; /** A comment beside it gives a reason. */ reason?: true }
+export interface CodeSignal { rule: "guard-removed" | "protection-off" | "error-hidden" | "check-silenced"; line: number; text: string; in?: string; /** A comment beside it gives a reason. */ reason?: true; outlets?: CodeOutlet[]; moreOutlets?: number }
 
 export const REVIEW_RULES = {
   "access-rule": { title: "A rule about access changed", why: "Someone who was refused before may be let in now, or the other way round.", fix: "If this was not asked for, put the earlier rule back.", check: "Try it as someone who should be let in, and as someone who should not." },
@@ -48,6 +48,9 @@ export interface ReviewFinding {
   /** Digest of both versions of the file, comments included, where the words above do not say everything about the change. */
   basis?: string;
   users?: CodeUser[];
+  /** Routes and pages where the changed code comes out, nearest first, with the way there. */
+  outlets?: CodeOutlet[];
+  moreOutlets?: number;
   /** Tests that reach this code by imports. Revim has not run them. */
   tests: string[];
 }
@@ -98,6 +101,7 @@ export function reviewChanges(changeset: Pick<Changeset, "areas" | "requirements
   };
   /** Tests and examples may do what a program should not. A weaker test is told on its own. */
   const isTest = (part: Pick<PartChange, "nodeId" | "path">) => index.nodes.get(part.nodeId)?.kind === "software:test" || /(?:^|\/)(?:tests?|__tests__|spec|fixtures?|examples?|benchmarks?)\//i.test(part.path ?? "") || /[._-](?:test|spec)\.\w+$|_test\.go$/i.test(part.path ?? "");
+  const reach = ({ outlets, moreOutlets }: Pick<CodeChange, "outlets" | "moreOutlets">) => outlets?.length ? { outlets, ...(moreOutlets ? { moreOutlets } : {}) } : {};
   const parts: PartChange[] = [], collect = (areas: Changeset["areas"]) => { for (const area of areas) { parts.push(...area.parts); collect(area.areas); } };
   collect(changeset.areas);
   for (const part of parts) {
@@ -111,10 +115,10 @@ export function reviewChanges(changeset: Pick<Changeset, "areas" | "requirements
     const seen = new Set<string>();
     for (const item of part.code ?? []) {
       if (item.secret) continue;
-      const place = item.in ? ` in ${item.in}` : "", certainty: RevimCertainty = item.read === "parser" ? "confirmed" : "inferred", detail: Partial<ReviewFinding> = { line: item.line, ...(item.before === undefined ? {} : { before: item.before }), ...(item.after === undefined ? {} : { after: item.after }), ...(item.users?.length ? { users: item.users } : {}) };
+      const place = item.in ? ` in ${item.in}` : "", certainty: RevimCertainty = item.read === "parser" ? "confirmed" : "inferred", detail: Partial<ReviewFinding> = { line: item.line, ...(item.before === undefined ? {} : { before: item.before }), ...(item.after === undefined ? {} : { after: item.after }), ...(item.users?.length ? { users: item.users } : {}), ...reach(item) };
       if (item.kind === "condition" || item.kind === "formula" && loosened(item)) {
         const access = says(ACCESS, item.before, item.after);
-        if (access) add("access-rule", loosened(item) || item.note === "The opposite of before" ? "error" : "warning", certainty, `${item.note ?? "The rule is different"}${place}`, part, detail);
+        if (access) add("access-rule", loosened(item) || item.note === "The opposite of before" ? "error" : "warning", certainty, `${item.note ?? (loosened(item) ? "Needed all of these, now needs any one" : "The rule is different")}${place}`, part, detail);
         else if (item.note === "The opposite of before") add("opposite", "warning", certainty, `The opposite of before${place}`, part, detail);
       } else if ((item.kind === "value" || item.kind === "formula") && item.before !== undefined && item.after !== undefined && /\d/.test(item.before + item.after) && says(MONEY, item.name, item.in) && !seen.has(`${item.name} ${item.in}`)) {
         seen.add(`${item.name} ${item.in}`);
@@ -127,8 +131,8 @@ export function reviewChanges(changeset: Pick<Changeset, "areas" | "requirements
     const part = { nodeId: `file:${path}`, path };
     if (signals && !isTest(part)) for (const signal of signals) {
       const place = signal.in ? ` in ${signal.in}` : "";
-      if (signal.rule === "guard-removed") add("guard-removed", says(ACCESS, signal.text) ? "error" : "warning", "inferred", `No longer checked${place}`, part, { line: signal.line, earlier: true, before: signal.text });
-      else add(signal.rule, signal.rule === "protection-off" ? "error" : signal.rule === "check-silenced" || signal.reason ? "note" : "warning", "inferred", signal.rule === "protection-off" ? `Protection switched off${place}` : signal.rule === "error-hidden" ? `A failure is dropped${place}${signal.reason ? ", with a reason beside it" : ""}` : `Silenced${place}`, part, { line: signal.line, after: signal.text });
+      if (signal.rule === "guard-removed") add("guard-removed", says(ACCESS, signal.text) ? "error" : "warning", "inferred", `No longer checked${place}`, part, { line: signal.line, earlier: true, before: signal.text, ...reach(signal) });
+      else add(signal.rule, signal.rule === "protection-off" ? "error" : signal.rule === "check-silenced" || signal.reason ? "note" : "warning", "inferred", signal.rule === "protection-off" ? `Protection switched off${place}` : signal.rule === "error-hidden" ? `A failure is dropped${place}${signal.reason ? ", with a reason beside it" : ""}` : `Silenced${place}`, part, { line: signal.line, after: signal.text, ...reach(signal) });
     }
   }
   // Read from documents, which are not on the map.
@@ -164,6 +168,9 @@ export function describeReview(all: ReviewFinding[], options: { limit?: number; 
       if (item.after !== undefined) lines.push(`    Now:    ${item.after}`);
       lines.push(`    Possible effect: ${rule.why}`);
       if (item.users?.length) lines.push(`    Used by ${item.users.slice(0, 3).map(userName).join(", ")}${item.users.length > 3 ? ` and ${item.users.length - 3} more` : ""}.`);
+      const { sure, could, more } = outletGroups(item, 3);
+      for (const [label, list] of [["Comes out at", sure], ["Could come out at", could]] as const) list.forEach((outlet, at) => lines.push(`    ${at ? "And at" : label} ${outletName(outlet)} (${outlet.path}, line ${outlet.line})${outlet.through.length ? `, through ${wayText(outlet)}` : ""}.`));
+      if (more) lines.push(`    ${more} more ${more === 1 ? "address is" : "addresses are"} not listed.`);
       lines.push(`    To check: ${rule.check}${item.tests.length ? ` Tests that reach it: ${item.tests.slice(0, 3).map(id => id.replace(/^file:/, "")).join(", ")}${item.tests.length > 3 ? ` and ${item.tests.length - 3} more` : ""}.` : ""}`, `    If it is wrong: ${rule.fix}`);
       const { state, decision } = document ? reviewState(document, item) : { state: "open" as const };
       if (state === "changed") lines.push(`    ${decision!.statedBy} set this aside for an earlier version of the file, on ${decision!.statedAt.slice(0, 10)}: ${decision!.reason.replace(/\s+/g, " ")}`);

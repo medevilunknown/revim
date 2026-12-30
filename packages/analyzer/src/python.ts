@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import { readPythonFlow } from "./pyflow.js";
-import { lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type ImportTarget, type LanguageAdapter, type Masking, type RouteReference, type SymbolReference } from "./facts.js";
+import { below, lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type ImportTarget, type LanguageAdapter, type Masking, type RouteReference, type SymbolReference } from "./facts.js";
 
 const STANDARD = new Set("abc argparse array ast asyncio base64 bisect builtins calendar cmath cmd codecs collections concurrent configparser contextlib contextvars copy copyreg csv ctypes curses dataclasses datetime decimal difflib dis email enum errno faulthandler filecmp fileinput fnmatch fractions ftplib functools gc getopt getpass gettext glob graphlib grp gzip hashlib heapq hmac html http imaplib importlib inspect io ipaddress itertools json keyword linecache locale logging lzma mailbox marshal math mimetypes mmap multiprocessing netrc numbers operator os pathlib pdb pickle pkgutil platform plistlib poplib posixpath pprint profile pstats pty pwd py_compile queue random re readline reprlib resource runpy sched secrets select selectors shelve shlex shutil signal site smtplib socket socketserver sqlite3 ssl stat statistics string struct subprocess symtable sys sysconfig syslog tarfile tempfile textwrap threading time timeit tkinter token tokenize tomllib trace traceback tracemalloc tty turtle types typing unicodedata unittest urllib uuid venv warnings wave weakref webbrowser winreg wsgiref xml xmlrpc zipapp zipfile zipimport zlib zoneinfo __future__".split(" "));
 
@@ -20,9 +20,11 @@ export const python: LanguageAdapter = {
       else if (match[1]?.trim()) imports.push({ specifier: match[1].replace(/\s/g, ""), line, names: names(match[2].split(";")[0]), takes: names(match[2].split(";")[0]) });
     }
     const symbols: SymbolReference[] = [...code.matchAll(/^(?:async[ \t]+)?(?:def|class)[ \t]+([A-Za-z]\w*)/gm)].map(match => ({ name: match[1], line: lineAt(match.index) }));
-    const routes: RouteReference[] = [...content.matchAll(/^[ \t]*@[\w.]+\.(get|post|put|patch|delete|route|websocket)\(\s*(?:path\s*=\s*)?["'](\/[^"'\n]*)["']([^\n]*)/gm)]
+    // `router = APIRouter(prefix="/users")` and `bp = Blueprint("users", __name__, url_prefix="/users")`.
+    const prefixes = new Map([...content.matchAll(/^(\w+)\s*(?::[^=\n]+)?=\s*(?:\w+\.)?(?:APIRouter|Blueprint|APIBlueprint)\(([^()]*)/gm)].flatMap(match => { const prefix = code[match.index] === " " ? undefined : /\b(?:url_)?prefix\s*=\s*["']([^"'\n]*)["']/.exec(match[2])?.[1]; return prefix ? [[match[1], prefix] as const] : []; }));
+    const routes: RouteReference[] = [...content.matchAll(/^[ \t]*@[\w.]+\.(get|post|put|patch|delete|route|websocket)\(\s*(?:path\s*=\s*)?["'](\/[^"'\n]*|)["']([^\n]*)/gm)]
       .filter(match => code[match.index + match[0].indexOf("@")] === "@")
-      .map(match => ({ method: match[1] === "route" ? /methods\s*=\s*\[([^\]]*)\]/.exec(match[3])?.[1].replace(/["'\s]/g, "").replace(/,/g, "/") || "GET" : match[1].toUpperCase(), path: match[2], line: lineAt(match.index) }));
+      .map(match => ({ method: match[1] === "route" ? /methods\s*=\s*\[([^\]]*)\]/.exec(match[3])?.[1].replace(/["'\s]/g, "").replace(/,/g, "/") || "GET" : match[1].toUpperCase(), path: below(prefixes.get(/@(\w+)/.exec(match[0])![1]) ?? "", match[2] || "/"), line: lineAt(match.index) }));
     // Each step takes one whole line and in one way only. With two ways to read a blank line, the many blank lines of a notebook never end.
     const docstring = /^(?:[^\S\n]*(?:#[^\n]*)?\n)*[^\S\n]*[rRuU]?("""|''')([\s\S]*?)\1/.exec(content);
     const text = docstring && purposeSentence(docstring[2]);

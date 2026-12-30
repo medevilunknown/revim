@@ -320,6 +320,7 @@ export function compareMaps(before: Graph, after: Graph & Partial<RevimDocument>
     ...(outdated ? [`${plural(outdated, "file")} changed again after this comparison was made. Compare again to see what is different inside.`] : []),
     ...(parts.some(part => part.code?.some(item => item.note === NOT_COMPARED)) ? [`${some(parts.filter(part => part.code?.some(item => item.note === NOT_COMPARED)).map(part => part.path ?? part.title))}: nested too deeply to be read, so nothing is known about what changed inside.`] : []),
     ...(parts.some(part => part.code?.some(item => item.users?.length)) ? ["Uses were followed by name through functions, methods and imports. A value passed along at run time, or chosen by a name built in code, is not followed. \"Could\" means that a whole file was handed on as one value, or that a name was not found."] : []),
+    ...(parts.some(part => part.code?.some(item => item.outlets?.length)) || Object.values(options.code ?? {}).some(item => item.signals?.some(signal => signal.outlets?.length)) ? ["Routes and pages were found by following certain uses to the code that answers them, and requests to an address on the same server. An address that another file completes is shown without that part. Code that a framework connects by itself, for example for every request, is not seen."] : []),
     ...(settings.length ? ["Settings and data files are not on the map. Revim does not know which code reads them, and compared them once, when you asked."] : []),
     ...(Object.values(options.code ?? {}).some(item => item.stale?.length) ? ["Documents were compared once, when you asked. Revim looks in them for names, routes, options, files, commands and plain values that this change took away. It does not understand their sentences."] : []),
     ...(ran?.files.length ? [`Which lines ran comes from a coverage report imported on ${ran.importedAt.slice(0, 10)}. These files are as they were then; others may have changed. That a line ran does not mean that a test checks it.`] : []),
@@ -349,7 +350,7 @@ const EFFECTS: Record<RequirementEffect["effect"], string> = {
 };
 export const requirementEffectText = (effect: RequirementEffect): string => EFFECTS[effect.effect];
 
-const sameUsers = (one: CodeChange, other: CodeChange): boolean => one.users?.length === other.users?.length && (one.users ?? []).every((user, at) => user.path === other.users![at].path && user.maybe === other.users![at].maybe && user.symbol === other.users![at].symbol);
+const sameUsers = (one: CodeChange, other: CodeChange): boolean => one.users?.length === other.users?.length && (one.users ?? []).every((user, at) => user.path === other.users![at].path && user.maybe === other.users![at].maybe && user.symbol === other.users![at].symbol) && JSON.stringify(one.outlets) === JSON.stringify(other.outlets);
 /** The changed lines that ran and those that did not, in as few lines as possible. */
 export function ranText(ran: NonNullable<Changeset["ran"]>, name: (id: string) => string, limit = 8): string[] {
   const size = (ranges: LineRange[]) => ranges.reduce((sum, [from, to]) => sum + to - from + 1, 0);

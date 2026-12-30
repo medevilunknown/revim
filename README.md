@@ -100,6 +100,8 @@ Choose **Explain this project**, or run `revim explain`. Revim says what the pro
 
 Compare with a commit, or run `revim review`. Revim puts what deserves a second look first: a rule about access that changed, a check that was taken out, a protection switched off, an error that is now ignored, a silenced warning, a weaker test, a changed price or fee, a new package, a document that still describes the earlier version, work that nothing connects with the request. Each has its place, what it was and is, a possible effect, and a way to find out. It works by fixed rules on the code itself, without an AI, and does not use what an agent said about its work. It does not know whether your request was met, so finding nothing does not mean that the change is right.
 
+**Where it comes out.** For a changed rule or figure, and for a check that was taken out, Revim follows the code that uses it to the routes and pages of your app, and names the way there: `Comes out at POST /checkout, through commission, sellerPayout, checkout`. From a route it goes on to the page that sends the request. "Could come out at" means that a whole object is on the way, and its user may need another part of it. [Measured](benchmarks/README.md#where-a-change-comes-out) on 22 projects in TypeScript, Python, Java and Go. What a framework runs for every request, such as `app.use(check)`, is not followed.
+
 **Was this asked for?** For work that an agent did under a request, Revim reads once, at the start, which parts the request is about: the part you selected, and the files, functions and folders that it names. Files that changed without any connection to those are then listed as a question. Always read what Revim took the request to mean; it stands below the findings. For a change without a recorded request, use `revim review --for "what you asked for"`. Much extra work is still missed, mostly where it is connected with what you asked for or the request is short.
 
 Documents are part of it. When a change gives a rate another value, renames a function or takes away a route, an option, a command or a file, Revim looks for sentences in your README, your guides and your instructions for agents (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`) that still say the old thing. It quotes the sentence and opens it. Changelogs and passages about earlier versions are left alone. It compares names and plain values only and does not understand the text, so a sentence that is wrong in other words is missed.
@@ -151,7 +153,7 @@ Open **What this map covers** to see what was read, what is missing because Revi
 
 Open a Python notebook on the map to see its cells, what each one needs from the others, and which project files and packages it uses. Revim never runs a notebook and never opens its outputs, so it cannot know in which order you ran the cells.
 
-Revim also finds the routes of Express, Next.js, Flutter (go_router and `MaterialApp`), ASP.NET, Laravel, Symfony, Rails, Sinatra, Actix, Rocket and Axum, and shows which page calls which route and which code uses which table.
+Revim also finds the routes of Express, Next.js, FastAPI, Flask, Spring, Gin, Echo, Chi, Flutter (go_router and `MaterialApp`), ASP.NET, Laravel, Symfony, Rails, Sinatra, Actix, Rocket and Axum, and shows which page calls which route and which code uses which table.
 
 ## Connect your coding agent
 

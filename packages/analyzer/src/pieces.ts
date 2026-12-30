@@ -2,8 +2,8 @@
 import { redact, type CodeChange } from "@revim/core";
 
 /** Many are collected so that the weightiest can be kept. */
-export const MAX_FOUND = 400, MAX_CHANGES = 40, MAX_USERS_LISTED = 12, MAX_TEXT = 160, MAX_ALIGN = 250_000;
-export type Piece = Omit<CodeChange, "read" | "users" | "moreUsers">;
+export const MAX_FOUND = 400, MAX_CHANGES = 40, MAX_USERS_LISTED = 12, MAX_OUTLETS_LISTED = 5, MAX_STEPS = 12, MAX_TEXT = 160, MAX_ALIGN = 250_000;
+export type Piece = Omit<CodeChange, "read" | "users" | "moreUsers" | "outlets" | "moreOutlets">;
 
 export const SECRET_NAME = /pass(?:word|wd|phrase)?$|secret|token|credential|api[-_]?key|private[-_]?key|access[-_]?key|signing[-_]?key|encryption[-_]?key/i;
 /** A long run of letters and digits without words is more likely a key than text. */

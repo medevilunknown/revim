@@ -1,5 +1,5 @@
 // Which definition uses which other one, inside a file and across files. Read from syntax; nothing is executed.
-import type { CodeUser } from "@revim/core";
+import type { CodeOutlet, CodeUser } from "@revim/core";
 import ts from "typescript";
 import { ClassIndex, type ClassFacts } from "./classes.js";
 import type { CsFacts } from "./csflow.js";
@@ -13,6 +13,7 @@ import { KtIndex, toJava } from "./ktindex.js";
 import { GoIndex } from "./goindex.js";
 import { CsIndex } from "./csindex.js";
 import { digest, type SourceFacts } from "./facts.js";
+import { definitionAt, hungOn, names, registration, standsAbove, type Ways } from "./outlets.js";
 
 /** One top-level definition, or a method as `Class.method`. The empty name stands for code that runs when the file loads. */
 export interface Definition { name: string; line: number; fingerprint: string; uses: string[] }
@@ -233,7 +234,7 @@ export class UseGraph {
   /** Filled while one name is looked up: definitions that stand for a whole file. */
   private guesses = new Set<string>();
 
-  constructor(private readonly facts: Map<string, SourceFacts>, private readonly resolve: (file: string, reference: { specifier: string; line: number; whole?: true }) => string | undefined) {
+  constructor(private readonly facts: Map<string, SourceFacts>, private readonly resolve: (file: string, reference: { specifier: string; line: number; whole?: true }) => string | undefined, private readonly ways?: Ways) {
     const java: Array<[string, ClassFacts]> = [], csharp: Array<[string, CsFacts]> = [], go: Array<[string, GoFacts]> = [], kotlin: Array<[string, KtFacts]> = [], dart: Array<[string, DartFacts]> = [], rust: Array<[string, RustFacts]> = [];
     for (const [file, { flow }] of facts) if (flow?.classes) { if (!("language" in flow.classes)) java.push([file, flow.classes]); else if (flow.classes.language === "go") go.push([file, flow.classes]); else if (flow.classes.language === "kotlin") kotlin.push([file, flow.classes]); else if (flow.classes.language === "dart") dart.push([file, flow.classes]); else if (flow.classes.language === "rust") rust.push([file, flow.classes]); else if (flow.classes.language === "csharp") csharp.push([file, flow.classes]); }
     const inJava = new ClassIndex(java.length ? [...java, ...kotlin.map(([file, facts]) => [file, toJava(file, facts)] as [string, ClassFacts])] : []), inCsharp = new CsIndex(csharp), inGo = new GoIndex(go, (file, reference) => resolve(file, { ...reference, whole: true })), inKotlin = new KtIndex(kotlin, java), inDart = new DartIndex(dart, resolve), inRust = new RustIndex(rust, resolve);
@@ -337,6 +338,8 @@ export class UseGraph {
 
   /** Whether uses in this file are followed, and the file could be read completely. */
   follows(file: string): boolean { const fact = this.facts.get(file); return Boolean(fact?.flow) && !fact!.problem; }
+  /** Whether the types in this file are known, so that a use names the part of a class and not only the class. */
+  typed(file: string): boolean { return Boolean(this.facts.get(file)?.flow?.classes); }
   /** For a language of classes, where files of one package need no import: which parts of this file use a part of which other file. */
   across(file: string): Array<{ from: string; line: number; target: string; name: string }> {
     const flow = this.facts.get(file)?.flow;
@@ -370,6 +373,89 @@ export class UseGraph {
       found.push({ path, symbol, line: this.definition(user)?.line ?? 1, distance: distance.get(user)!, ...(maybe ? { maybe } : {}) });
     }
     return found;
+  }
+
+  /** Kept for the changes of one comparison, which often lie in the same function. */
+  private readonly found = new Map<string, { outlets: CodeOutlet[]; more: number }>();
+  private answers?: Map<string, CodeOutlet[]>;
+  /** What routes are hung on. Every route uses it, but what built it does not come out at each of them. */
+  private readonly hooks = new Set<string>();
+  /** The definitions that answer each route: the one below its decorator, or those named where it is registered. */
+  private answering(): Map<string, CodeOutlet[]> {
+    if (this.answers) return this.answers;
+    const found = this.answers = new Map<string, CodeOutlet[]>();
+    for (const { file, route } of this.ways?.served ?? []) {
+      const flow = this.facts.get(file)?.flow;
+      if (!flow) continue;
+      const outlet: CodeOutlet = { method: route.method, route: route.path, path: file, line: route.line, through: [] };
+      const inPart: CodeOutlet = { ...outlet, maybe: true }, put = (id: string, one = outlet) => { const list = found.get(id); if (!list) found.set(id, [one]); else if (!list.includes(one)) list.push(one); };
+      const content = this.ways!.contentOf(file), hook = hungOn(content, route);
+      if (hook) for (const id of lookup(flow).byName.has(hook) ? [file + SEPARATOR + hook] : Object.hasOwn(flow.bindings, hook) ? this.behindBinding(file, flow.bindings[hook], new Set()) : []) {
+        const [place, name] = id.split(SEPARATOR), line = this.definition(id)?.line;
+        // `APIRouter(dependencies=[…])` asks something of every route on it.
+        if (name && line && !/^[^\n]*\([^)]*\bdependencies\s*=/.test(this.ways!.contentOf(place).split("\n").slice(line - 1, line + 9).join(" "))) this.hooks.add(id);
+      }
+      if (standsAbove(content, route.line)) {
+        const below = flow.definitions.reduce<Definition | undefined>((best, item) => item.name && item.line >= route.line && (!best || item.line < best.line) ? item : best, undefined);
+        if (below) put(file + SEPARATOR + below.name);
+        continue;
+      }
+      // A framework that reads routes from the folders asks for the exported name, or for what the file offers by default.
+      const own = lookup(flow).byName.has(route.method) ? [route.method] : [], text = route.names ? "" : registration(content, route), here = route.names ? new Set(route.names) : names(text);
+      if (own.length || !text && !route.names && (route.method === "PAGE" || route.method === "ANY")) { for (const id of own.length ? own.map(name => file + SEPARATOR + name) : this.exported(file, "default", new Set())) put(id); this.guesses.clear(); continue; }
+      const near = definitionAt(flow, route.line);
+      for (const from of new Set(["", near?.name ?? ""])) {
+        const item = lookup(flow).byName.get(from), sure = this.uses.get(file + SEPARATOR + from) ?? [];
+        if (!item) continue;
+        if (flow.classes) for (const id of sure) { const name = id.slice(id.indexOf(SEPARATOR) + 1); if (name && here.has(name.split(".").at(-1)!)) put(id); }
+        for (const name of item.uses) if (name && (here.has(name) || name.startsWith("import ") && here.has("require"))) {
+          const binding = Object.hasOwn(flow.bindings, name) && !lookup(flow).byName.has(name) ? flow.bindings[name] : undefined;
+          for (const id of binding ? this.behindBinding(file, binding, new Set()) : [file + SEPARATOR + name]) if (sure.includes(id)) {
+            // `rules.isOwner` asks for one part of `rules`. Where only the whole is known, the rest of it is not meant.
+            const own = id.slice(id.indexOf(SEPARATOR) + 1).split(".").at(-1)!, part = binding ? binding.name.includes(".") && binding.name.split(".").at(-1) !== own : [...here].some(item => item.startsWith(`${name}.`));
+            put(id, part ? inPart : outlet);
+          }
+        }
+      }
+    }
+    this.guesses.clear();
+    return found;
+  }
+  /**
+   * The routes and pages where a definition comes out, nearest first, each with the shortest way there. Those that
+   * are only possible come last and say so. From a route it goes on to the code that sends requests to it.
+   */
+  outletsOf(file: string, name: string, most = Infinity): { outlets: CodeOutlet[]; more: number } {
+    if (!this.ways?.served.length) return { outlets: [], more: 0 };
+    const start = file + SEPARATOR + name, known = most === Infinity ? undefined : this.found.get(`${most} ${start}`);
+    if (known) return known;
+    const from = new Map<string, { id: string; asks?: string } | undefined>([[start, undefined]]), queue = [start], outlets: CodeOutlet[] = [], seen = new Set<string>(), answering = this.answering();
+    const wayTo = (id: string): CodeUser[] => { const way: CodeUser[] = []; for (let at = id; at !== start;) { const step = from.get(at)!, [path, symbol] = at.split(SEPARATOR); way.unshift({ path, symbol, line: this.definition(at)?.line ?? 1, distance: 0, ...(step.asks ? { asks: step.asks } : {}) }); at = step.id; } return way.map((step, at) => ({ ...step, distance: at + 1 })); };
+    for (const maybe of [false, true]) for (let at = 0; at < queue.length; at += 1) {
+      const id = queue[at], cut = id.indexOf(SEPARATOR), typed = this.typed(id.slice(0, cut));
+      for (const outlet of answering.get(id) ?? []) {
+        // `""` and `"/"` of one group, registered for the same code, are one address to a reader.
+        const key = `${outlet.path} ${outlet.method} ${outlet.route} ${id}`;
+        if (seen.has(key) || outlet.maybe && !maybe) continue;
+        // Something that everything uses comes out everywhere. The way is worked out only for what will be shown.
+        seen.add(key); if (outlets.length < most) outlets.push({ ...outlet, through: wayTo(id), ...(maybe ? { maybe } : {}) });
+        for (const request of this.ways.asked) if (request.answers.some(item => item.file === outlet.path && item.route.line === outlet.line && item.route.path === outlet.route)) {
+          const flow = this.facts.get(request.file)?.flow, asker = `${request.file}${SEPARATOR}${flow && definitionAt(flow, request.line)?.name || ""}`;
+          if (flow && !from.has(asker)) { from.set(asker, { id, asks: `${outlet.method} ${outlet.route}` }); queue.push(asker); }
+        }
+      }
+      for (const user of this.usedBy.get(id) ?? []) {
+        // Where types are known, code that uses a class names the part it uses. The class as a whole says nothing about that part.
+        const whole = id.startsWith(`${user}.`);
+        if (from.has(user) || typed && whole || this.hooks.has(user)) continue;
+        // Elsewhere, code that has the object may use another part of it, and what runs on load may set something else.
+        if (!maybe && (whole || id.length === cut + 1 && user.startsWith(id) || this.loose.get(user)?.has(id))) continue;
+        from.set(user, { id }); queue.push(user);
+      }
+    }
+    const result = { outlets, more: seen.size - outlets.length };
+    if (most !== Infinity) this.found.set(`${most} ${start}`, result);
+    return result;
   }
 
   /**

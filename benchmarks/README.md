@@ -269,6 +269,30 @@ On ten projects that did inform the rules, the last one was named 31 of 42 times
 - Switched off protections, changed money figures and new packages were tested with small samples only.
 - The faults are simple. An agent that takes out a check while it rewrites the function around it is harder to catch.
 
+## Where a change comes out
+
+Measured on 30 December 2026 with `node scripts/bench/outlets.mjs <project folders>`. The question: at which routes does a definition come out? The answer comes from TypeScript's checker, Python's parser, the Java compiler or Go's type checker, followed from the code that answers each route. Each pair of a definition and a route counts once. Where the judge had nothing to compare, the project is left out: two TypeScript projects that keep their handlers in classes.
+
+Projects that were never used to write this:
+
+| Project | Routes read | Pairs | "Comes out at", of them right | "Could", of them right |
+|---|---:|---:|---:|---:|
+| fief-dev/fief (Python) | 102 of 102 | 9,432 | 6,579, 6,072 | 3,572, 3,360 |
+| open-webui/open-webui (Python) | 816 of 816 | 693,335 | 184,581, 184,320 | 1,109,948, 483,316 |
+| getmaxun/maxun (TypeScript) | 97 of 97 | 8,940 | 2,404, 2,404 | 12,191, 6,536 |
+| gogs/gogs (Go) | 121 of 121 | 26,700 | 26,700, 26,700 | 0 |
+| in28minutes/spring-boot-examples (Java) | 73 of 74 | 193 | 262, 184 | 0 |
+| sivaprasadreddy/spring-boot-microservices-course (Java) | 14 of 14 | 184 | 201, 184 | 0 |
+
+- **This is not a first look.** The runs found four faults, which were repaired before these numbers: memory ran out on open-webui, one route ran into the next when a text held a quote (122 false pairs in maxun), one part of an object was taken for all of it, and routes with an empty path, `f.Get("", …)` in Gogs, were first not read (16 of 121) and then partly tied to the code of a later route. The benchmark itself had made that last fault hard to see, because it counted all routes of a file with the same address as one. It now does so only when they also have the same handler.
+- **"Could" is right about half of the time** where much goes through shared objects (44% in open-webui, 54% in maxun). It is a hint and is worded as one.
+- **In Java the judge knows less than Revim**, because the libraries are not there to give it types. Of 118 pairs that it does not have, in four projects, the source itself names every step in 114. In fief, the routers state the checks that they depend on, and the judge does not count those.
+- The judge counts a class in TypeScript and Python as one definition, so it cannot tell whether the right method was meant.
+
+On the first ten projects, which did inform the rules in part, every certain pair was right in Netflix/dispatch (25,659 of 32,261 pairs, and 6,372 more as possible), eddycjy/go-gin-example, fastapi-users, greyli/albumy, macrozheng/mall-tiny, sqshq/piggymetrics and testdrivenio/fastapi-crud-async. One question takes 1.6 ms on average and 0.15 s at most in open-webui, with 816 routes. A review of 60 changed files there took 9.2 to 9.3 s in three of four runs and 10.7 s in one, against 8.9 to 9.1 s with the release before; peak memory was about the same, at most 609 and 601 MB. That review had only one finding, so it says little about a review with many.
+
+What is not measured: requests from pages to routes, frameworks in other languages, and whether the answer helps a person.
+
 ## Work beyond the request
 
 Measured on 30 December 2026 with `node scripts/bench/scope.mjs <git folders> --commits 15`, on the 14 projects named [below](#documents-that-a-change-left-behind). They were not used to write this rule, and it was not changed after this run. The message of a commit stands for the request. In "with another", the files of a later commit changed as well, and those are what Revim should name.
