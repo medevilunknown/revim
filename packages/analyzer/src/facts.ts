@@ -27,7 +27,7 @@ export interface ImportReference {
   /** What the statement takes from the module, for a reader. */
   takes?: string[];
 }
-export interface RouteReference { method: string; path: string; line: number }
+export interface RouteReference { method: string; path: string; line: number; /** Names in the call that registers it, where a parser read them, such as `users.create`. */ names?: string[] }
 /** A request to a path on the project's own server. */
 export interface RequestReference { method: string; path: string; line: number }
 export interface TableReference {
@@ -106,6 +106,9 @@ export function normalizeSourcePath(sourcePath: string): string {
   }
   return parts.join("/");
 }
+
+/** A route below the address that its file states for all of them. */
+export const below = (prefix: string, route: string): string => { const base = `/${prefix.replace(/^\/+|\/+$/g, "")}`; return base === "/" ? route : route === "/" ? base : `${base}/${route.replace(/^\//, "")}`; };
 
 /** Turns a raw comment into one quotable sentence, or nothing when it does not state a purpose. */
 export function purposeSentence(raw: string): string | undefined {

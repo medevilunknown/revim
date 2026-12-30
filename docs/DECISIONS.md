@@ -387,3 +387,15 @@ Decision 61 keeps the author's words out of the review. Work beyond the request 
 **No guess.** When the request names nothing on the map, or nothing that it names has changed, Revim says so and lists nothing.
 
 **Limit.** Most extra work is missed, above all in small projects, where everything is connected. **Alternative:** a language model that compares request and change. It would understand more, for money, with a network, and could be talked round by either text.
+
+## 65. A consequence is a way through the code, and says when it is only possible (2026-12-30)
+
+"Used by twelve functions" does not tell a person what to try. A route or a page does. So a changed rule, figure or removed check is followed to the code that answers a route, and from there through requests to pages.
+
+**Two groups.** "Comes out at" is used when every step names the one before it. "Could come out at" is used when the way leads through a whole object, class or file, or through code that runs on load. The first version had one group. It said that a function of a service comes out at every route of the controller that holds it, which was false for most of them.
+
+**What routes hang on is no way.** Every handler uses `app`. Following that would lead from anything that builds the app to every route. Only a router that states what it depends on, as in FastAPI, passes that on.
+
+**The way is shown**, so that a person can disagree with a step. Five addresses at most are listed, nearest first, with the number of the others.
+
+**Limit.** This says where code is used, not what a visitor will notice. No address does not mean that nothing changes. **Alternative:** traces of the running program. They would be exact for what ran and silent about the rest, and Revim never runs a project by itself.

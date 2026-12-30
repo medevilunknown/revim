@@ -1,6 +1,6 @@
 // Panels for working with an agent: what changed, a selection with its context, and the tools around the project.
 import {
-  CHANGE_KINDS, CODE_KINDS, INTENTS, PROGRAM_FUNCTION, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, describeReport, formatReference, isKnownScan, ranText, rangesText, readHarness, requirementEffectText,
+  CHANGE_KINDS, CODE_KINDS, INTENTS, PROGRAM_FUNCTION, STEP_TYPES, TOOL_JOBS, TOOL_KINDS, TOOL_PERMISSIONS, TOOL_STATES, compileContext, describeChangeset, outletGroups, outletName, wayText, describeReport, formatReference, isKnownScan, ranText, rangesText, readHarness, requirementEffectText,
   type CodeChange, type ChangeArea, type ChangeKind, type Changeset, type CompiledContext, type ContextSectionId, type GraphIndex, type Intent, type PartChange, type PlacedFinding, type Reference, type RevimDocument, type RevimNode, type RevimStep, type ToolState, type ToolStatus,
   askedText, REVIEW_LEVELS, REVIEW_LIMIT, REVIEW_RULES, REVIEW_STATES, canSetAside, reviewState, sortReview, type GraphEdit, type ReviewFinding, type RevimSetAside
 } from "@revim/core";
@@ -76,8 +76,16 @@ export function createWorkPanels({ heading, section, nodeRow, capped, show }: Pa
         open ? el("button", { type: "button", class: "text-button", title: `Open ${part.path}, line ${item.line}`, onclick: () => host.post({ type: "openSource", source: { path: part.path!, line: item.line } }) }, `Line ${item.line}`) : null),
       item.secret ? text("Changed. It looks like a password or key, so it is not shown.", "quiet") : el("div", { class: "before-after" }, item.before === undefined ? null : el("del", { "aria-label": `Before: ${item.before}` }, item.before), item.after === undefined ? null : el("ins", { "aria-label": `Now: ${item.after}` }, item.after)),
       item.note ? text(item.note, "code-note") : null,
-usersRow("Used by", users.filter(user => !user.maybe), could ? 0 : more), usersRow("Could also be used by", users.filter(user => user.maybe), more),
+usersRow("Used by", users.filter(user => !user.maybe), could ? 0 : more), usersRow("Could also be used by", users.filter(user => user.maybe), more), ...outletsRow(item),
       part.state !== "removed" && ctx.index().nodes.has(part.nodeId) ? el("button", { type: "button", class: "text-button", onclick: () => ctx.workOnCode(part.nodeId, codeRequest(part, item)) }, icon("send"), "Change this with your agent") : null);
+  }
+  /** Where the change can be noticed. The way there is in the tooltip, and the chip leads to the code that answers. */
+  function outletsRow(item: Pick<CodeChange, "outlets" | "moreOutlets">): Node[] {
+    const { sure, could, more } = outletGroups(item, 5);
+    return ([["Comes out at", sure], ["Could come out at", could]] as const).filter(([, list]) => list.length).map(([label, list], at, rows) => el("div", { class: "code-users" }, el("small", {}, label), ...list.map(outlet => {
+      const id = `file:${outlet.path}`, name = outletName(outlet), way = `${outlet.path}, line ${outlet.line}${outlet.through.length ? `, through ${wayText(outlet)}` : ""}`;
+      return ctx.index().nodes.has(id) ? el("button", { type: "button", class: "chip", title: way, "aria-label": `${name}: ${way}`, onclick: () => ctx.reveal(id) }, name) : el("span", { class: "chip", title: way }, name);
+    }), more && at === rows.length - 1 ? el("small", {}, `${more} more not listed`) : null));
   }
   function codeRequest(part: PartChange, item: CodeChange): string {
     const where = `${part.path ?? part.title}, line ${item.line}${item.in ? `, in ${item.in}` : ""}`, name = item.name ?? CODE_KINDS[item.kind].toLowerCase();
@@ -96,7 +104,7 @@ usersRow("Used by", users.filter(user => !user.maybe), could ? 0 : more), usersR
       item.says === undefined ? null : el("blockquote", { class: "finding-says" }, item.says),
       item.before === undefined && item.after === undefined ? null : el("div", { class: "before-after" }, item.before === undefined ? null : el("del", { "aria-label": `Before: ${item.before}` }, item.before), item.after === undefined ? null : el("ins", { "aria-label": `Now: ${item.after}` }, item.after)),
       text(`Possible effect: ${rule.why}`, "quiet"), text(`To check: ${rule.check}`, "quiet"), text(`If it is wrong: ${rule.fix}`, "quiet"),
-      reach("Used by", users.map(path => `file:${path}`)), reach("Tests that reach it", item.tests.filter(id => ctx.index().nodes.has(id))),
+      reach("Used by", users.map(path => `file:${path}`)), ...outletsRow(item), reach("Tests that reach it", item.tests.filter(id => ctx.index().nodes.has(id))),
       state === "changed" ? text(`Set aside for an earlier version of the file: ${decision!.reason}`, "finding-again") : state === "unsigned" ? el("p", { class: "finding-again", title: REVIEW_STATES.unsigned.detail }, "The map says that this was set aside. That is not verified here.") : null,
       ...settle(item, decision));
   }

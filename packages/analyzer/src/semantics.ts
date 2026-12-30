@@ -1,11 +1,11 @@
 // Compares two versions of one file piece by piece: which value, condition or step is different. Nothing is executed.
-import { NOT_COMPARED, redact, type CodeByPath, type CodeChange, type CodeChangeKind } from "@revim/core";
+import { NOT_COMPARED, redact, type CodeByPath, type CodeChange, type CodeChangeKind, type CodeSignal } from "@revim/core";
 import { createHash } from "node:crypto";
 import ts from "typescript";
 import { countChecks, movedChecks, weakerChecks } from "./checks.js";
 import { codeOnly, digest, unlessTooDeep, type LanguageAdapter, type Masking, type SourceFacts, type SourceInput } from "./facts.js";
 import { isFormat, languageSet, type LanguageSet } from "./languages.js";
-import { MAX_ALIGN, MAX_CHANGES, MAX_FOUND, MAX_USERS_LISTED, SECRET_NAME, align, cut, flatten, focus, lastWord, numberNote, secretText, type Piece } from "./pieces.js";
+import { MAX_ALIGN, MAX_CHANGES, MAX_FOUND, MAX_OUTLETS_LISTED, MAX_STEPS, MAX_USERS_LISTED, SECRET_NAME, align, cut, flatten, focus, lastWord, numberNote, secretText, type Piece } from "./pieces.js";
 import { signalsOf, type SignalInput } from "./signals.js";
 import { compareSettings, isSettingsFile, readsAsSettings } from "./settings.js";
 import type { UseGraph } from "./uses.js";
@@ -275,12 +275,27 @@ function dropBlocks(content: string, style: Masking): string {
 }
 
 /** What is different between two versions of a file. Empty when Revim cannot tell: broken code, or a language without a reader. */
-function usersOfChange(file: string, change: Piece, uses: UseGraph | undefined): Pick<CodeChange, "users" | "moreUsers"> {
+function usersOfChange(file: string, change: Piece, uses: UseGraph | undefined): Pick<CodeChange, "users" | "moreUsers" | "outlets" | "moreOutlets"> {
   if (!uses || change.kind === "added" && !change.in) return {};
   // The longest name that is a definition of the file: `Shop.open`, then `Shop`.
-  const names = [change.in, change.in?.split(".").slice(0, 2).join("."), change.in?.split(".")[0], change.in ? undefined : change.name?.split(".")[0]].filter((name): name is string => Boolean(name));
-  const users = names.map(name => uses.usersOf(file, name)).find(list => list.length) ?? [];
-  return users.length ? { users: users.slice(0, MAX_USERS_LISTED), ...(users.length > MAX_USERS_LISTED ? { moreUsers: users.length - MAX_USERS_LISTED } : {}) } : {};
+  const names = [change.in && change.name && `${change.in}.${change.name}`, change.in, change.in?.split(".").slice(0, 2).join("."), change.in?.split(".")[0], change.in ? undefined : change.name?.split(".")[0]].filter((name): name is string => Boolean(name));
+  const all = names.map(name => uses.usersOf(file, name)).find(list => list.length) ?? [], typed = uses.typed(file), idOf = (path: string, symbol: string) => `${path}\0${symbol}`;
+  // A class contains its parts, which is no use of them. Its name says nothing beside theirs.
+  const around = new Set([...names.map(name => ({ path: file, symbol: name })), ...all].flatMap(({ path, symbol }) => { const at = symbol.lastIndexOf("."); return at > 0 ? [idOf(path, symbol.slice(0, at))] : []; }));
+  const users = typed ? all.filter(user => !around.has(idOf(user.path, user.symbol))) : all;
+  return { ...(users.length ? { users: users.slice(0, MAX_USERS_LISTED), ...(users.length > MAX_USERS_LISTED ? { moreUsers: users.length - MAX_USERS_LISTED } : {}) } : {}), ...outletsOfNames(file, names, uses) };
+}
+/** The first name that the file defines counts. Only where types are not known, the class around it stands for it as well. */
+function outletsOfNames(file: string, names: string[], uses: UseGraph): Pick<CodeChange, "outlets" | "moreOutlets"> {
+  const defined = new Set(uses.definedIn(file)), known = names.filter(name => defined.has(name));
+  const { outlets, more } = (uses.typed(file) ? known.slice(0, 1) : known).map(name => uses.outletsOf(file, name, MAX_OUTLETS_LISTED)).find(found => found.outlets.length) ?? { outlets: [], more: 0 };
+  return outlets.length ? { outlets: outlets.map(outlet => ({ ...outlet, through: outlet.through.slice(-MAX_STEPS) })), ...(more ? { moreOutlets: more } : {}) } : {};
+}
+/** A check that was taken out is known by the name of the function around it. Two of that name in one file mean that Revim does not know which. */
+function outletsOfSignal(file: string, signal: CodeSignal, uses: UseGraph | undefined): CodeSignal {
+  if (!uses || !signal.in) return signal;
+  const names = uses.definedIn(file).filter(name => name === signal.in || name.endsWith(`.${signal.in}`));
+  return names.length === 1 ? { ...signal, ...outletsOfNames(file, names, uses) } : signal;
 }
 export function codeChanges(file: string, before: string, after: string, uses?: UseGraph, languages: LanguageSet = DEFAULT_SET): CodeChange[] {
   return unlessTooDeep(() => compareCode(file, before, after, uses, languages), () => [{ kind: "formula", note: NOT_COMPARED, line: 1, read: "text" }]);
@@ -360,6 +375,6 @@ export function sourceChanges(before: SourceInput[], after: SourceInput[], finge
     const moved = movedChecks(files.filter(file => /test|spec/i.test(file.path)).map(({ path, before: earlier, after: later, style }) => ({ path, before: count(earlier, style), after: count(later, style) })));
     for (const path of moved) if (result[path]?.weaker) { delete result[path].weaker; if (!result[path].changes.length) delete result[path]; }
   }
-  for (const [path, signals] of signalsOf(files)) { const fingerprint = fingerprintOf(path); if (fingerprint !== undefined) result[path] = { ...result[path] ?? { fingerprint, changes: [] }, signals }; }
+  for (const [path, signals] of signalsOf(files)) { const fingerprint = fingerprintOf(path); if (fingerprint !== undefined) result[path] = { ...result[path] ?? { fingerprint, changes: [] }, signals: signals.map(signal => outletsOfSignal(path, signal, options.uses)) }; }
   return versioned(result, after, path => old.get(path) ?? old.get(origin.get(path) ?? ""));
 }

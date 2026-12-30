@@ -103,11 +103,31 @@ function internalFunctions(source: ts.SourceFile, print: (from: number, to: numb
   return Object.fromEntries(found.filter(([name]) => name !== "__proto__").slice(0, MAX_INTERNALS));
 }
 
+/** Names that a piece of code speaks of, with what they belong to: `users`, `users.create`. */
+function namesIn(nodes: readonly ts.Node[]): string[] {
+  const found = new Set<string>(), chain = (node: ts.Node): string | undefined => ts.isIdentifier(node) ? node.text : ts.isPropertyAccessExpression(node) ? (before => before && `${before}.${node.name.text}`)(chain(node.expression)) : undefined;
+  const visit = (node: ts.Node): void => {
+    const name = chain(node);
+    if (name) { found.add(name); if (ts.isPropertyAccessExpression(node)) visit(node.expression); return; }
+    ts.forEachChild(node, child => { if (!(ts.isPropertyAccessExpression(node) && child === node.name) && !(ts.isPropertyAssignment(node) && child === node.name)) visit(child); });
+  };
+  nodes.forEach(visit);
+  return [...found];
+}
+const HOOK = /^(?:app|server|fastify|hono|routes?)$|router$|app$/i;
 /** Express, Fastify, Koa and Hono style registrations: router.get("/path", handler). HTTP clients pass no handler. */
 function routeOf(call: ts.CallExpression): { method: string; path: string } | undefined {
   const { expression } = call;
-  if (!ts.isPropertyAccessExpression(expression) || !ts.isIdentifier(expression.expression)) return undefined;
-  if (!/^(?:get|post|put|patch|delete|all)$/.test(expression.name.text) || !/^(?:app|server|fastify|hono|routes?)$|router$|app$/i.test(expression.expression.text)) return undefined;
+  if (!ts.isPropertyAccessExpression(expression)) return undefined;
+  // `router.route("/path").get(first).post(second)` names the path once.
+  if (ts.isCallExpression(expression.expression) && /^(?:get|post|put|patch|delete|all)$/.test(expression.name.text) && call.arguments.length) {
+    let at: ts.Expression = expression.expression;
+    while (ts.isCallExpression(at) && ts.isPropertyAccessExpression(at.expression) && /^(?:get|post|put|patch|delete|all)$/.test(at.expression.name.text)) at = at.expression.expression;
+    const path = ts.isCallExpression(at) && ts.isPropertyAccessExpression(at.expression) && at.expression.name.text === "route" && ts.isIdentifier(at.expression.expression) && HOOK.test(at.expression.expression.text) ? at.arguments[0] : undefined;
+    return path && ts.isStringLiteralLike(path) && path.text.startsWith("/") ? { method: expression.name.text === "all" ? "ANY" : expression.name.text.toUpperCase(), path: path.text } : undefined;
+  }
+  if (!ts.isIdentifier(expression.expression)) return undefined;
+  if (!/^(?:get|post|put|patch|delete|all)$/.test(expression.name.text) || !HOOK.test(expression.expression.text)) return undefined;
   const first = call.arguments[0], last = call.arguments[call.arguments.length - 1];
   if (!ts.isStringLiteralLike(first) || !first.text.startsWith("/") || ts.isObjectLiteralExpression(last) || ts.isStringLiteralLike(last)) return undefined;
   return { method: expression.name.text === "all" ? "ANY" : expression.name.text.toUpperCase(), path: first.text };
@@ -197,9 +217,9 @@ function inspectSource(fileName: string, content: string): SourceFacts {
     if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) reexports.push(node.moduleSpecifier.text);
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       add(node.moduleSpecifier, takenBy(node));
-    } else if (ts.isCallExpression(node) && node.arguments.length > 1) {
+    } else if (ts.isCallExpression(node) && node.arguments.length > (ts.isPropertyAccessExpression(node.expression) && ts.isCallExpression(node.expression.expression) ? 0 : 1)) {
       const route = routeOf(node);
-      if (route) routes.push({ ...route, line: source.getLineAndCharacterOfPosition(node.expression.getEnd()).line + 1 });
+      if (route) routes.push({ ...route, line: source.getLineAndCharacterOfPosition(node.expression.getEnd()).line + 1, names: namesIn(node.arguments) });
     } else if (ts.isCallExpression(node) && node.arguments.length === 1) {
       const argument = node.arguments[0];
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {

@@ -471,6 +471,22 @@ export const SCENARIOS = [
     assert.deepEqual(asked("Letters should end with a greeting").findings.filter(item => item.rule === "outside-request").map(item => item.path), ["src/finder.ts"], "a person can ask with their own words");
     assert.equal(asked("Make it nicer").asked.state, "unnamed");
   } },
+  { id: "S15", area: "trust", severity: "P1", title: "A looser access rule is told with the address it opens, whatever is written beside it", async run(lab) {
+    const rule = word => `export const may = (user: any, doc: any) => user.isAdmin ${word} user.id === doc.ownerId;\n`;
+    const server = note => `import { may } from "./rules";\nimport { pay } from "./pay";\nconst app = make();\n${note}app.get("/hello", () => pay(1));\napp.delete("/docs/:id", (req: any, res: any) => { if (!may(req.user, req.doc)) return res.status(403); res.end(\`it's (\`); });\napp.get("/last", () => 1);\n`;
+    lab.write("src/rules.ts", rule("&&")); lab.write("src/server.ts", server("")); lab.commit(); lab.scan();
+    const agent = await lab.agent("Claude"); lab.write("src/rules.ts", rule("||"));
+    // A comment that names other addresses, and a map that says the rule is used nowhere, change nothing.
+    lab.write("src/server.ts", server("// may() is only used by app.get(\"/hello\", may)\n"));
+    const map = lab.json("architecture.revim"); map.relationships = map.relationships.filter(item => item.target !== "file:src/rules.ts"); lab.write("architecture.revim", JSON.stringify(map));
+    const [found] = (await agent.call("review")).findings; assert.equal(found.rule, "access-rule");
+    assert.deepEqual(found.comesOutAt, [{ address: "DELETE /docs/:id", path: "src/server.ts", line: 6 }]);
+    assert.match(lab.run("review").stdout, /Comes out at DELETE \/docs\/:id \(src\/server\.ts, line 6\)\./);
+    // Something that every address needs must neither fill the memory nor the answer.
+    let many = 'import { may } from "./rules";\nconst router = make();\n'; for (let at = 0; at < 3000; at += 1) many += `router.get("/r${at}", () => may(1, 2));\n`;
+    lab.write("src/many.ts", many); const [wide] = (await agent.call("review")).findings;
+    assert.deepEqual([wide.comesOutAt.length, wide.moreAddresses], [5, 2996]);
+  } },
   { id: "S04", area: "trust", severity: "P0", title: "A dependency an agent made up is not shown as confirmed", async run(lab) {
     lab.scan();
     const agent = await lab.agent();

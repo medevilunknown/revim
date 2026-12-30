@@ -8,6 +8,7 @@ import { languageSet as makeSet, isGeneratedCode, type LanguageSet } from "./lan
 import { fileRoute, nextRoots, workspacePackages } from "./typescript.js";
 import { addPurpose, addStarts } from "./starts.js";
 import { UseGraph } from "./uses.js";
+import type { Asked } from "./outlets.js";
 
 const DEFAULT_SET = makeSet();
 /** Facts by path. Pass the same cache again and only files whose text changed are read again. */
@@ -157,19 +158,21 @@ export function analyzeSources(projectName: string, inputs: SourceInput[], confi
     }
   }
   const served = [...facts].flatMap(([file, fact]) => [...(fact.routes ?? []), ...fileRoute(file, fact, webRoots)].map(route => ({ file, route })));
+  const asked: Asked[] = [];
   for (const [file, fact] of facts) for (const request of fact.requests ?? []) {
     const matches = served.filter(item => item.file !== file && matchesRoute(request, item.route));
     const fixed = matches.filter(item => !segmentsOf(item.route.path).some(isVariable));
     const targets = new Set((fixed.length ? fixed : matches).map(item => item.file));
     // Two files that could answer mean Revim does not know which one does.
     if (targets.size !== 1) continue;
+    asked.push({ file, line: request.line, answers: fixed.length ? fixed : matches });
     link("request", `file:${file}`, `file:${[...targets][0]}`, "calls", "inferred", record(`request-site:${file}:${request.line}`, `requests ${request.method === "ANY" ? "" : `${request.method} `}${request.path}`, file, request.line), `${request.method === "ANY" ? "requests" : request.method} ${request.path}`);
   }
 
   const uses = new UseGraph(facts, (file, reference) => {
     const targets = resolvers.get(languages.get(file)!.id)!(file, reference), first = targets === "skip" ? undefined : targets.find(target => "file" in target);
     return first && "file" in first && first.file !== file ? first.file : undefined;
-  });
+  }, { served, asked, contentOf: file => content.get(file) ?? "" });
   for (const [file, digest] of uses.relies()) nodeById.get(`file:${file}`)!.sources![0].relies = digest;
   for (const file of facts.keys()) {
     const shown = new Map<string, number>();

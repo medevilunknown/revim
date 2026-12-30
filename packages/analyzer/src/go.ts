@@ -25,9 +25,10 @@ export const go: LanguageAdapter = {
       const start = block.index + block[0].indexOf("(") + 1;
       for (const match of block[1].matchAll(/^(?:\t| {1,4})([A-Z]\w*)/gm)) symbols.push({ name: match[1], line: lineAt(start + match.index) });
     }
-    const routes: RouteReference[] = [...content.matchAll(/\.(GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete|HandleFunc|Handle)\(\s*"(?:(GET|POST|PUT|PATCH|DELETE)[ \t]+)?(\/[^"\n]*)"\s*,/g)]
-      .filter(match => code[match.index] === ".")
-      .map(match => ({ method: match[2] ?? (/^Handle/.test(match[1]) ? "ANY" : match[1].toUpperCase()), path: match[3], line: lineAt(match.index) }));
+    const routes: RouteReference[] = [...content.matchAll(/\.(GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete|HandleFunc|Handle)\(\s*"(?:(GET|POST|PUT|PATCH|DELETE)[ \t]+)?(\/[^"\n]*|)"\s*,/g)]
+      // A group's own address is an empty text. Other `Get("", …)` calls look something up.
+      .filter(match => code[match.index] === "." && (match[3] || /^[A-Z]+$/.test(match[1]) || /\b(?:[a-z]|app|api|mux|router|group)$/i.test(code.slice(Math.max(0, match.index - 20), match.index))))
+      .map(match => ({ method: match[2] ?? (/^Handle/.test(match[1]) ? "ANY" : match[1].toUpperCase()), path: match[3] || "/", line: lineAt(match.index) }));
     const comment = /((?:^\/\/[^\n]*\n)+|^\/\*[\s\S]*?\*\/\n)package\s/m.exec(content);
     const text = comment && purposeSentence(comment[1].trim());
     const flow = readGoFlow(file, content);

@@ -171,3 +171,30 @@ export function score(expected, found) {
   const right = [...found].filter(item => expected.has(item)).length;
   return { expected: expected.size, found: found.size, right, precision: found.size ? right / found.size : null, recall: expected.size ? right / expected.size : null };
 }
+
+/** Every `something.get("/path", …)` with the top-level definitions that its other arguments name, according to the checker. */
+export function checkerRoutes(root, sources, configs = []) {
+  const files = sources.map(source => path.join(root, source.path)), known = new Set(sources.map(source => source.path)), resolve = resolver(root, known, configs), inside = file => path.relative(root, file).split(path.sep).join("/");
+  const options = { target: 99, module: 99, moduleResolution: 100, jsx: 1, allowImportingTsExtensions: true, noLib: true, types: [], skipLibCheck: true, noEmit: true };
+  const program = ts.createProgram(files, options, { ...ts.createCompilerHost(options, true), resolveModuleNameLiterals: (names, file) => names.map(name => resolve(name.text, file)) }), checker = program.getTypeChecker(), routes = [];
+  for (const { path: file } of sources) {
+    const source = program.getSourceFile(path.join(root, file));
+    const visit = node => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && /^(?:get|post|put|patch|delete)$/.test(node.expression.name.text) && node.arguments.length > 1 && ts.isStringLiteralLike(node.arguments[0]) && node.arguments[0].text.startsWith("/") && /^(?:app|router|route|server)$/i.test(node.expression.expression.getText(source))) {
+        const handlers = new Set(), look = inner => {
+          if (ts.isIdentifier(inner)) {
+            let symbol = checker.getSymbolAtLocation(inner);
+            if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+            for (const declared of symbol?.declarations ?? []) for (const name of ownersOf(declared) ?? []) if (name && isTop(declared)) handlers.add(key(inside(declared.getSourceFile().fileName), name));
+          }
+          ts.forEachChild(inner, look);
+        };
+        node.arguments.slice(1).forEach(look);
+        routes.push({ id: `${file}:${source.getLineAndCharacterOfPosition(node.expression.getEnd()).line + 1}`, handlers: [...handlers] });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return routes;
+}

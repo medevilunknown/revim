@@ -591,12 +591,15 @@ exports.run = async () => {
     await canvas(tools => pressText(tools, '.finding', 'gate.ts')); await panel('src/gate.ts');
     checks.push('A review of the change names a check that was taken out, and leads to its part');
     const fee = rate => `export const COMMISSION_RATE = ${rate};\n`;
-    await write('src/fee.ts', fee('0.05')); await write('GUIDE.md', '# Shop\n\n`COMMISSION_RATE` is 0.05.\n'); git('add', 'src', 'GUIDE.md'); git('commit', '-qm', 'Fee'); await write('src/fee.ts', fee('0.08'));
+    await write('src/fee.ts', fee('0.05')); await write('src/shop.ts', "import { COMMISSION_RATE } from './fee';\nconst total = (price: number) => price * COMMISSION_RATE;\nconst app = make();\napp.post('/checkout', (req: any, res: any) => res.json(total(req.body.price)));\n"); await write('GUIDE.md', '# Shop\n\n`COMMISSION_RATE` is 0.05.\n'); git('add', 'src', 'GUIDE.md'); git('commit', '-qm', 'Fee'); await write('src/fee.ts', fee('0.08'));
     await eventually(() => graph().nodes.some(node => node.id === 'file:src/fee.ts'), 'the fee is on the map');
     await canvas(async tools => { await tools.press('[aria-label="Visual history"]'); await pressText(tools, '.inspector', 'Since the last commit'); });
     await panel('A document was left behind'); await panel('Says 0.05 for COMMISSION_RATE. In the code it is 0.08 now');
     if (process.env.REVIM_HOST_SHOT) await fs.writeFile(`${process.env.REVIM_HOST_SHOT}.behind.html`, await canvas(({ evaluate }) => evaluate(`return document.querySelector('.inspector').innerHTML`)));
     assert.equal(await canvas(({ evaluate }) => evaluate(`return document.querySelector('.finding-says').textContent`)), '`COMMISSION_RATE` is 0.05.');
+    await panel('Comes out at');
+    assert.deepEqual(await canvas(({ evaluate }) => evaluate(`const row = [...document.querySelectorAll('.finding .code-users')].find(item => item.textContent.startsWith('Comes out at')), chip = row.querySelector('button'); return [chip.textContent, chip.title]`)), ['POST /checkout', 'src/shop.ts, line 4, through total']);
+    checks.push('A changed figure names the address where it comes out, and the way there');
     await canvas(tools => pressText(tools, '.finding', 'Line 3'));
     await eventually(() => vscode.window.visibleTextEditors.some(editor => editor.document.uri.path.endsWith('/GUIDE.md') && editor.selection.active.line === 2), 'the document opens at the sentence');
     checks.push('A document that a change left behind is quoted and opens at its line');

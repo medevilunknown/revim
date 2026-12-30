@@ -1,6 +1,6 @@
 import { readJavaFlow } from "./classes.js";
 import { readKotlinFlow } from "./ktflow.js";
-import { lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference } from "./facts.js";
+import { below, lineCounter, mask, purposeSentence, withFingerprints, type ImportReference, type LanguageAdapter, type Masking, type RouteReference } from "./facts.js";
 
 const TYPE = /^(?:(?:public|private|protected|internal|abstract|final|sealed|non-sealed|static|strictfp|open|data|value|inline|annotation|expect|actual)[ \t]+)*(?:class|interface|enum(?:[ \t]+class)?|record|object|@interface|fun[ \t]+interface)[ \t]+(\w+)/gm;
 
@@ -14,8 +14,15 @@ export const jvm: LanguageAdapter = {
     const imports: ImportReference[] = [...code.matchAll(/^import[ \t]+(?:static[ \t]+)?(\w+(?:\.\w+)*(?:\.\*)?)/gm)].map(match => ({ specifier: match[1], line: lineAt(match.index) }));
     const types = [...code.matchAll(TYPE)].map(match => ({ name: match[1], line: lineAt(match.index), offset: match.index }));
     const functions = file.endsWith(".java") ? [] : [...code.matchAll(/^(?:(?:public|internal|suspend|inline|operator|infix)[ \t]+)*fun[ \t]+(?:<[^>\n]*>[ \t]*)?(?:[\w.<>?]+\.)?(\w+)[ \t]*\(/gm)].map(match => ({ name: match[1], line: lineAt(match.index) }));
-    const routes: RouteReference[] = [...content.matchAll(/@(Get|Post|Put|Patch|Delete)Mapping(?:\(\s*(?:(?:value|path)\s*=\s*)?\{?\s*"([^"\n]*)")?/g)]
-      .filter(match => code[match.index] === "@").map(match => ({ method: match[1].toUpperCase(), path: match[2] || "/", line: lineAt(match.index) }));
+    // `@RequestMapping("/users")` above a class holds for every method in it.
+    const prefixes = [...content.matchAll(/@RequestMapping\(\s*(?:(?:value|path)\s*=\s*)?\{?\s*"([^"\n]*)"[^()]*\)(?:\s*@[\w.]+(?:\([^()]*\))?)*\s*(?:(?:public|open|final|abstract|internal)\s+)*(?:class|interface)\b/g)].filter(match => code[match.index] === "@");
+    const prefixAt = (offset: number) => prefixes.filter(match => match.index < offset).at(-1)?.[1] ?? "";
+    // `@RequestMapping(value = "/users", method = RequestMethod.POST)` above a method.
+    const mapped = [...content.matchAll(/@RequestMapping\(([^()]*)\)/g)].filter(match => code[match.index] === "@" && /\bmethod\s*=/.test(match[1]) && !prefixes.some(prefix => prefix.index === match.index)).map(match => ({ method: [...match[1].matchAll(/\b(GET|POST|PUT|PATCH|DELETE)\b(?=\s*[,}\s)]|$)/g)].map(item => item[1]).join("/") || "ANY", path: below(prefixAt(match.index), /(?:^|[,(]|\b(?:value|path)\s*=)\s*\{?\s*"([^"\n]*)"/.exec(match[1])?.[1] || "/"), line: lineAt(match.index) }));
+    // A client describes what it asks of another server in the same way as a server its answers.
+    const client = /^[ \t]*@(?:FeignClient|RegisterRestClient|HttpExchange)\b/m.test(code);
+    const routes: RouteReference[] = client ? [] : [...content.matchAll(/@(Get|Post|Put|Patch|Delete)Mapping(?:\(\s*(?:(?:value|path)\s*=\s*)?\{?\s*"([^"\n]*)")?/g)]
+      .filter(match => code[match.index] === "@").map(match => ({ method: match[1].toUpperCase(), path: below(prefixAt(match.index), match[2] || "/"), line: lineAt(match.index) })).concat(mapped).sort((a, b) => a.line - b.line);
     // The comment on the first type documents the file, because Java keeps one public type in each.
     const comment = types[0] && /(\/\*\*(?:(?!\*\/)[\s\S])*\*\/)\s*(?:@[\w.]+(?:\([^)]*\))?\s*)*$/.exec(content.slice(0, types[0].offset));
     const text = comment && purposeSentence(comment[1]), flow = file.endsWith(".java") ? readJavaFlow(content) : file.endsWith(".kt") ? readKotlinFlow(content) : undefined;
